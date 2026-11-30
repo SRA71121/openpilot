@@ -28,6 +28,46 @@ from openpilot.system.version import is_dirty, get_commit, get_version, get_orig
 from openpilot.selfdrive.frogpilot.functions.frogpilot_functions import DEFAULT_MODEL
 
 
+# Smart Eco fork: one-time "clean test" settings, applied the first boot after this update only.
+# Strips speed control back to basics (no Power Ceiling/Glide, Standard personality, no Smoother Braking,
+# default curve handling) and restores the smoothest steering setup from the 2026-11-27 logs (learned steer
+# ratio, NNFF off). Anything changed by hand afterwards sticks: the marker below prevents re-applying.
+TEST_BASELINE_VERSION = "1"
+TEST_BASELINE = {
+  "SmartEcoLimiter": "0",          # Power Ceiling off
+  "SmartEcoGlide": "0",            # Glide off
+  "LongitudinalPersonality": "1",  # Standard
+  "SmoothBraking": "0",            # Smoother Braking Behind Lead off
+  "CurveSensitivity": "100",
+  "TurnAggressiveness": "100",
+  "MTSCAggressiveness": "100",
+  "AccelerationProfile": "1",      # Eco
+  "DecelerationProfile": "1",      # Eco
+  "ExperimentalLongitudinalEnabled": "1",
+  "NNFF": "0",
+  "UseLateralJerk": "1",
+  "ForceAutoTune": "1",
+}
+
+
+def apply_test_baseline(params, params_storage) -> None:
+  try:
+    if (params.get("SmartEcoTestBaseline", encoding="utf-8") or "") == TEST_BASELINE_VERSION:
+      return
+    for k, v in TEST_BASELINE.items():
+      params.put(k, v)
+      params_storage.put(k, v)
+    # Steer ratio back to stock = use the ratio the comma learned for this car (~18.0) instead of a fixed override
+    stock = params.get("SteerRatioStock")
+    if stock is not None:
+      params.put("SteerRatio", stock)
+      params_storage.put("SteerRatio", stock)
+    params.put("SmartEcoTestBaseline", TEST_BASELINE_VERSION)
+    cloudlog.warning("Smart Eco: applied clean test baseline v" + TEST_BASELINE_VERSION)
+  except Exception:
+    cloudlog.exception("Smart Eco: test baseline failed")
+
+
 def manager_init() -> None:
   save_bootlog()
 
@@ -331,6 +371,8 @@ def manager_init() -> None:
         params_storage.put(k, params.get(k))
     except Exception:
       cloudlog.exception(f"settings backup failed for {k}")
+
+  apply_test_baseline(params, params_storage)
 
   # Create folders needed for msgq
   try:

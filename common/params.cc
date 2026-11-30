@@ -455,6 +455,7 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"EcoTime30", PERSISTENT},
     {"NightMode", PERSISTENT},
     {"BoltEV", PERSISTENT},
+    {"SmartEcoTestBaseline", PERSISTENT},
     {"NightBrightness", PERSISTENT},
     {"EcoTime60", PERSISTENT},
     {"TetheringEnabled", PERSISTENT},

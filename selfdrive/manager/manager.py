@@ -30,9 +30,9 @@ from openpilot.selfdrive.frogpilot.functions.frogpilot_functions import DEFAULT_
 
 # Smart Eco fork: one-time "clean test" settings, applied the first boot after this update only.
 # Strips speed control back to basics (no Power Ceiling/Glide, Standard personality, no Smoother Braking,
-# default curve handling) and restores the smoothest steering setup from the 2026-11-27 logs (learned steer
+# no curve slowdowns - steady set speed) and restores the smoothest steering setup from the 2026-11-27 logs (learned steer
 # ratio, NNFF off). Anything changed by hand afterwards sticks: the marker below prevents re-applying.
-TEST_BASELINE_VERSION = "1"
+TEST_BASELINE_VERSION = "2"
 TEST_BASELINE = {
   "SmartEcoLimiter": "0",          # Power Ceiling off
   "SmartEcoGlide": "0",            # Glide off
@@ -41,6 +41,8 @@ TEST_BASELINE = {
   "CurveSensitivity": "100",
   "TurnAggressiveness": "100",
   "MTSCAggressiveness": "100",
+  "VisionTurnControl": "0",        # no slowing down / speeding up in curves: hold the set speed
+  "MTSCEnabled": "0",
   "AccelerationProfile": "1",      # Eco
   "DecelerationProfile": "1",      # Eco
   "ExperimentalLongitudinalEnabled": "1",

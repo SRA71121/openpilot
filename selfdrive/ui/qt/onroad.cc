@@ -79,6 +79,9 @@ OnroadWindow::OnroadWindow(QWidget *parent) : QWidget(parent), scene(uiState()->
   // setup stacking order
   alerts->raise();
 
+  // Smart Eco fork: "Before you drive" maintenance card (floats above everything, positioned by itself)
+  maintCard = new MaintenanceCard(this);
+
   setAttribute(Qt::WA_OpaquePaintEvent);
   QObject::connect(uiState(), &UIState::uiUpdate, this, &OnroadWindow::updateState);
   QObject::connect(uiState(), &UIState::offroadTransition, this, &OnroadWindow::offroadTransition);
@@ -92,6 +95,7 @@ OnroadWindow::OnroadWindow(QWidget *parent) : QWidget(parent), scene(uiState()->
 }
 
 void OnroadWindow::updateState(const UIState &s) {
+  maintCard->updateCard(s.scene.started, (*s.sm)["carState"].getCarState().getVEgo() > 1.0, s.scene.night_mode);
   if (!s.scene.started) {
     return;
   }
@@ -903,8 +907,10 @@ void AnnotatedCameraWidget::drawLaneLines(QPainter &painter, const UIState *s) {
   const QColor modeEdge = scene.night_mode ? QColor(0x00, 0x00, 0x00) : ELECTRIC_BLUE;  // day: tree-frog blue flanks; night: black edges on the blue path
   const bool modeOff = !(mode == STATUS_LATERAL_ACTIVE || mode == STATUS_ENGAGED || mode == STATUS_OVERRIDE);
   bg = QLinearGradient(0, height(), 0, 0);
-  bg.setColorAt(0.0, QColor(modeFill.red(), modeFill.green(), modeFill.blue(), modeOff ? 30 : 140));
-  bg.setColorAt(0.5, QColor(modeFill.red(), modeFill.green(), modeFill.blue(), modeOff ? 20 : 110));
+  // Day lime is far brighter than the night blue, so it gets less opacity to look equally see-through
+  const bool dayLime = mode == STATUS_LATERAL_ACTIVE && !scene.night_mode;
+  bg.setColorAt(0.0, QColor(modeFill.red(), modeFill.green(), modeFill.blue(), modeOff ? 30 : (dayLime ? 90 : 140)));
+  bg.setColorAt(0.5, QColor(modeFill.red(), modeFill.green(), modeFill.blue(), modeOff ? 20 : (dayLime ? 65 : 110)));
   bg.setColorAt(1.0, QColor(modeFill.red(), modeFill.green(), modeFill.blue(), 0));
 
   painter.setBrush(bg);

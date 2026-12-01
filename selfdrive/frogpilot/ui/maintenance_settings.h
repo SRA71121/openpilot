@@ -1,0 +1,62 @@
+#pragma once
+
+#include <map>
+#include <vector>
+
+#include <QButtonGroup>
+#include <QLabel>
+#include <QPushButton>
+#include <QTimer>
+
+#include "selfdrive/frogpilot/ui/frogpilot_ui_functions.h"
+#include "selfdrive/ui/qt/offroad/settings.h"
+#include "selfdrive/ui/qt/widgets/toggle.h"
+#include "selfdrive/ui/ui.h"
+
+// One maintenance item: title + status on the left; interval choices, action buttons and an on/off switch on the right.
+class MaintRow : public QFrame {
+  Q_OBJECT
+
+public:
+  MaintRow(const QString &title, const QString &onParam, QWidget *parent = nullptr);
+  void addChoices(const QString &param, const QStringList &labels, const QString &customParam = "", const QString &customPrompt = "");
+  QPushButton *addButton(const QString &text, bool green);
+  void setStatus(const QString &text, bool due);
+  void refreshEnabled();
+  Toggle *toggle = nullptr;
+
+private:
+  QLabel *titleLabel, *statusLabel;
+  QHBoxLayout *right;
+  std::vector<QWidget*> extras;   // hidden when this item's reminder is off
+  QString onParam;
+  QString status;
+  bool due = false;
+  Params params;
+};
+
+// Smart Eco fork: "Service" panel - maintenance reminders. Logic lives in maintenanced.
+class FrogPilotMaintenancePanel : public FrogPilotListWidget {
+  Q_OBJECT
+
+public:
+  explicit FrogPilotMaintenancePanel(SettingsWindow *parent);
+
+protected:
+  void showEvent(QShowEvent *event) override;
+  void hideEvent(QHideEvent *event) override;
+
+private:
+  void refresh();
+  void sendAction(const QString &action);
+  void confirmDone(const QString &prompt, const QString &yes, const QString &action);
+  void updateVisibility();
+
+  std::map<QString, MaintRow*> rows;   // status key -> row
+  std::vector<QWidget*> itemRows;      // hidden when the master switch is off
+  QPushButton *torqueBtn, *psiBtn;
+
+  QTimer *timer;
+  Params params;
+  Params paramsMemory{"/dev/shm/params"};
+};

@@ -13,6 +13,7 @@
 #include "selfdrive/ui/qt/widgets/cameraview.h"
 
 #include "selfdrive/frogpilot/screenrecorder/screenrecorder.h"
+#include "selfdrive/frogpilot/ui/maintenance_card.h"
 
 const int btn_size = 192;
 const int img_size = (btn_size / 4) * 3;
@@ -310,6 +311,7 @@ private:
 
   // FrogPilot widgets
   void updateFPSCounter();
+  MaintenanceCard *maintCard;
 
   // FrogPilot variables
   UIScene &scene;

@@ -109,6 +109,24 @@ def manager_init() -> None:
     ("AccelerationProfile", "2"),
     ("SmartEcoCruise", "1"),
     ("Battery12VMonitor", "1"),
+    ("MaintEnabled", "1"),
+    ("MaintTireRotOn", "1"),
+    ("MaintAfterRotOn", "1"),
+    ("MaintPressureOn", "1"),
+    ("MaintMonthlyOn", "1"),
+    ("MaintCabinOn", "1"),
+    ("MaintBrakeFluidOn", "1"),
+    ("MaintWipersOn", "1"),
+    ("MaintKitOn", "1"),
+    ("MaintTireRotInterval", "1"),
+    ("MaintPressureWeeks", "1"),
+    ("MaintCabinInterval", "1"),
+    ("MaintBrakeFluidYears", "1"),
+    ("MaintWipersMonths", "0"),
+    ("MaintLugTorque", "100"),
+    ("MaintPressureTarget", "38"),
+    ("MaintTireRotCustom", "6000"),
+    ("MaintCabinCustom", "15000"),
     ("CameraAutoExposure", "0"),
     ("FollowWarning", "1"),
     ("FollowWarningGap", "1.0"),
@@ -338,7 +356,7 @@ def manager_init() -> None:
   # Also protect settings/learned values that aren't in the list above, so a reinstall
   # keeps how the car drives: back up when present, restore only when missing.
   for k in ("ExperimentalLongitudinalEnabled", "ExperimentalMode", "ExperimentalModeConfirmed", "IsMetric",
-            "IsLdwEnabled", "CalibrationParams", "LiveParameters", "LiveTorqueParameters"):
+            "IsLdwEnabled", "CalibrationParams", "LiveParameters", "LiveTorqueParameters", "MaintState"):
     try:
       if params.get(k) is None:
         if params_storage.get(k) is not None:

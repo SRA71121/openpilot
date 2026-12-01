@@ -1,0 +1,129 @@
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import maintenance as m  # noqa: E402
+
+DAY = 86400.0
+MI = 1 / m.KM_TO_MI  # km per mile
+
+
+def cfg(**kw):
+  raw = {"MaintEnabled": "1"}
+  raw.update(kw)
+  return m.config_from(raw)
+
+
+def ids(s, c, now, km):
+  return [r["id"] for r in m.reminders(s, c, now, km)]
+
+
+class TestMaintenance(unittest.TestCase):
+  def setUp(self):
+    self.t0 = 1_800_000_000.0
+    self.s = m.new_state(self.t0, 1000.0)
+    self.c = cfg()
+
+  def test_nothing_on_day_one(self):
+    self.assertEqual(ids(self.s, self.c, self.t0, 1000.0), [])
+
+  def test_tire_countdown_milestones_once_each(self):
+    m.apply_action(self.s, "done:tire_rotation", self.t0, 1000.0)
+    m.apply_action(self.s, "done:after_rotation", self.t0, 1000.0)   # lug check done
+    seen = []
+    for left in (600, 480, 400, 240, 99, 49, 24, 0, -50):
+      km = 1000.0 + (5000 - left) * MI
+      m.apply_action(self.s, "done:after_rotation", self.t0, km)     # clear the +50 mi re-check
+      cards = [r for r in m.reminders(self.s, self.c, self.t0, km) if r["id"] == "tire_rotation"]
+      if cards:
+        seen.append((left, cards[0]["done"]))
+        if cards[0]["done"] == "Got it":
+          m.apply_action(self.s, cards[0]["action"], self.t0, km)
+    self.assertEqual([x[0] for x in seen], [480, 240, 99, 49, 24, 0, -50])
+    self.assertEqual(seen[-1][1], "Rotated")
+    # acknowledging 480 doesn't re-show at 400 (same 500 milestone)
+    self.assertNotIn(400, [x[0] for x in seen])
+
+  def test_rotation_triggers_lug_check_then_recheck_at_50(self):
+    m.apply_action(self.s, "done:tire_rotation", self.t0, 1000.0)
+    c = cfg(MaintLugTorque="80")
+    r = m.reminders(self.s, c, self.t0, 1000.0)
+    self.assertEqual(r[0]["id"], "after_rotation")
+    self.assertIn("80 ft-lb", r[0]["text"])
+    self.assertIn("38 psi", r[0]["text"])
+    m.apply_action(self.s, "done:after_rotation", self.t0, 1000.0)
+    self.assertNotIn("after_rotation", ids(self.s, c, self.t0, 1000.0 + 30 * MI))
+    r = m.reminders(self.s, c, self.t0, 1000.0 + 51 * MI)
+    self.assertEqual(r[0]["title"], "Re-check lug nut torque")
+    m.apply_action(self.s, "done:after_rotation", self.t0, 1000.0 + 51 * MI)
+    self.assertNotIn("after_rotation", ids(self.s, c, self.t0, 1000.0 + 60 * MI))
+
+  def test_time_items_and_reset(self):
+    later = self.t0 + 22 * DAY
+    self.assertIn("pressure", ids(self.s, self.c, later, 1000.0))
+    self.assertNotIn("monthly", ids(self.s, self.c, later, 1000.0))
+    self.assertIn("monthly", ids(self.s, self.c, self.t0 + 31 * DAY, 1000.0))
+    self.assertIn("kit", ids(self.s, self.c, self.t0 + 92 * DAY, 1000.0))
+    m.apply_action(self.s, "done:pressure", later, 1000.0)
+    self.assertNotIn("pressure", ids(self.s, self.c, later + DAY, 1000.0))
+    self.assertIn("pressure", ids(self.s, self.c, later + 21 * DAY, 1000.0))
+
+  def test_two_week_pressure_option(self):
+    self.assertIn("pressure", ids(self.s, cfg(MaintPressureWeeks="0"), self.t0 + 15 * DAY, 1000.0))
+
+  def test_remind_me_later_until_next_drive(self):
+    later = self.t0 + 22 * DAY
+    m.apply_action(self.s, "later:pressure", later, 1000.0)
+    self.assertNotIn("pressure", ids(self.s, self.c, later, 1000.0))
+    m.new_drive(self.s)
+    self.assertIn("pressure", ids(self.s, self.c, later, 1000.0))
+
+  def test_switches(self):
+    later = self.t0 + 400 * DAY
+    self.assertTrue(len(ids(self.s, self.c, later, 1000.0)) >= 3)
+    self.assertEqual(ids(self.s, cfg(MaintEnabled="0"), later, 1000.0), [])
+    self.assertNotIn("pressure", ids(self.s, cfg(MaintPressureOn="0"), later, 1000.0))
+
+  def test_cabin_by_miles_or_two_years(self):
+    self.assertIn("cabin", ids(self.s, self.c, self.t0, 1000.0 + 22600 * MI))
+    self.assertIn("cabin", ids(self.s, self.c, self.t0 + 731 * DAY, 1000.0))
+    self.assertIn("cabin", ids(self.s, cfg(MaintCabinInterval="0"), self.t0, 1000.0 + 12100 * MI))
+
+  def test_odometer_and_past_rotation(self):
+    m.apply_action(self.s, "odo:41236", self.t0, 1000.0)
+    self.assertEqual(m.status(self.s, self.c, self.t0, 1000.0)["odometer"], "41,236 mi")
+    self.assertEqual(m.status(self.s, self.c, self.t0, 1000.0 + 100 * MI)["odometer"], "41,336 mi")
+    m.apply_action(self.s, "lastrot:37000", self.t0, 1000.0)          # rotated 4,236 mi ago
+    left = m.tire_miles_left(self.s, self.c, 1000.0)
+    self.assertAlmostEqual(left, 764, delta=1)
+    self.assertFalse(m.apply_action(self.s, "lastrot:50000", self.t0, 1000.0))  # in the future: rejected
+
+  def test_custom_intervals(self):
+    self.assertEqual(cfg(MaintTireRotInterval="3", MaintTireRotCustom="6000")["tire_mi"], 6000)
+    self.assertEqual(cfg(MaintTireRotInterval="3", MaintTireRotCustom="junk")["tire_mi"], 5000)
+    self.assertEqual(cfg(MaintCabinInterval="2", MaintCabinCustom="15000")["cabin_mi"], 15000)
+
+  def test_due_list_ignores_snooze(self):
+    later = self.t0 + 22 * DAY
+    m.apply_action(self.s, "later:pressure", later, 1000.0)
+    self.assertIn("pressure", m.status(self.s, self.c, later, 1000.0)["due"])
+    self.assertNotIn("pressure", ids(self.s, self.c, later, 1000.0))
+
+  def test_loadtest_log(self):
+    m.apply_action(self.s, "loadtest:pass", self.t0, 1000.0)
+    self.assertIn("Pass", m.status(self.s, self.c, self.t0 + 21 * DAY, 1000.0)["loadtest"])
+    self.assertIn("3 weeks ago", m.last_loadtest_age_text(self.s, self.t0 + 21 * DAY))
+
+  def test_state_roundtrip_and_garbage(self):
+    import json
+    m.apply_action(self.s, "done:tire_rotation", self.t0, 1000.0)
+    s2 = m.load_state(json.dumps(self.s), self.t0, 2000.0)
+    self.assertTrue(s2["tire_known"])
+    s3 = m.load_state("not json", self.t0, 2000.0)
+    self.assertFalse(s3["tire_known"])
+    self.assertEqual(ids(s3, self.c, self.t0, 2000.0), [])
+
+
+if __name__ == "__main__":
+  unittest.main()

@@ -1,0 +1,315 @@
+"""
+Smart Eco fork: scheduled-maintenance reminders (pure logic, no openpilot imports so it can be tested anywhere).
+
+Miles come from the comma's own distance counter (FrogPilotKilometers). Mileage items remember the
+comma's km count when they were last done, so "Rotated" works even before the odometer is synced;
+syncing the odometer only matters for showing odometer readings and entering a past rotation.
+
+Reminders are shown on the "Before you drive" card while parked. "Remind me later" hides an item
+until the next drive starts. Tire rotation counts down: 500, 250, 100, 50, 25, then due.
+"""
+import json
+import time
+
+KM_TO_MI = 0.621371
+DAY = 86400.0
+
+TIRE_INTERVALS_MI = [2500, 5000, 7500]
+PRESSURE_DAYS = [14, 21]
+CABIN_INTERVALS_MI = [12000, 22500]
+CABIN_MAX_DAYS = 730
+BRAKE_FLUID_YEARS = [3, 5]
+WIPER_MONTHS = [6, 12]
+MONTHLY_DAYS = 30
+KIT_DAYS = 91
+RECHECK_MI = 50.0
+COUNTDOWN_MI = [500, 250, 100, 50, 25, 0]
+
+TIME_ITEMS = ("pressure", "monthly", "cabin", "brake_fluid", "wipers", "kit")
+ALL_ITEMS = ("tire_rotation", "after_rotation") + TIME_ITEMS
+
+# param that turns each item's reminders on/off
+ITEM_PARAM = {
+  "tire_rotation": "MaintTireRotOn", "after_rotation": "MaintAfterRotOn", "pressure": "MaintPressureOn",
+  "monthly": "MaintMonthlyOn", "cabin": "MaintCabinOn", "brake_fluid": "MaintBrakeFluidOn",
+  "wipers": "MaintWipersOn", "kit": "MaintKitOn",
+}
+
+
+def _idx(cfg, key, options, default):
+  try:
+    return options[int(cfg.get(key, default))]
+  except (ValueError, IndexError, TypeError):
+    return options[default]
+
+
+def _custom(cfg, key, options, default, custom_key):
+  """Preset buttons plus a last "Custom" button whose miles live in custom_key."""
+  try:
+    i = int(cfg.get(key, default))
+  except (ValueError, TypeError):
+    i = default
+  if i == len(options):
+    try:
+      v = int(float(cfg.get(custom_key)))
+      if 500 <= v <= 100000:
+        return v
+    except (ValueError, TypeError):
+      pass
+    return options[default]
+  return options[i] if 0 <= i < len(options) else options[default]
+
+
+def config_from(cfg):
+  """cfg: dict of raw param strings -> typed settings."""
+  def on(k, d=True):
+    v = cfg.get(k)
+    return d if v in (None, "") else v in ("1", "true", "True", True, 1)
+
+  def num(k, d):
+    try:
+      return float(cfg.get(k, d))
+    except (TypeError, ValueError):
+      return float(d)
+
+  return {
+    "enabled": on("MaintEnabled"),
+    "on": {item: on(p) for item, p in ITEM_PARAM.items()},
+    "tire_mi": _custom(cfg, "MaintTireRotInterval", TIRE_INTERVALS_MI, 1, "MaintTireRotCustom"),
+    "pressure_days": _idx(cfg, "MaintPressureWeeks", PRESSURE_DAYS, 1),
+    "cabin_mi": _custom(cfg, "MaintCabinInterval", CABIN_INTERVALS_MI, 1, "MaintCabinCustom"),
+    "brake_days": _idx(cfg, "MaintBrakeFluidYears", BRAKE_FLUID_YEARS, 1) * 365,
+    "wiper_days": _idx(cfg, "MaintWipersMonths", WIPER_MONTHS, 0) * 30,
+    "torque": num("MaintLugTorque", 100),
+    "psi": num("MaintPressureTarget", 38),
+  }
+
+
+def new_state(now, km):
+  """First run: start every time-based clock now so nothing fires on day one."""
+  return {
+    "v": 1,
+    "odo": None,                         # {"odo_mi": odometer at sync, "km": comma km at sync}
+    "items": {i: {"t": now, "km": km, "acked": None} for i in ("tire_rotation",) + TIME_ITEMS},
+    "tire_known": False,                 # becomes True once a rotation is logged or entered
+    "after_rot": {"stage": 0, "km": None},
+    "loadtests": [],
+    "snoozed": [],
+  }
+
+
+def load_state(raw, now, km):
+  try:
+    s = json.loads(raw) if raw else None
+  except (ValueError, TypeError):
+    s = None
+  if not isinstance(s, dict) or s.get("v") != 1:
+    return new_state(now, km)
+  base = new_state(now, km)
+  for k, v in base.items():
+    s.setdefault(k, v)
+  for i, v in base["items"].items():
+    s["items"].setdefault(i, v)
+  return s
+
+
+def odometer(s, km):
+  o = s.get("odo")
+  if not o:
+    return None
+  return o["odo_mi"] + (km - o["km"]) * KM_TO_MI
+
+
+def tire_miles_left(s, cfg, km):
+  if not s.get("tire_known"):
+    return None
+  done_km = s["items"]["tire_rotation"]["km"]
+  return cfg["tire_mi"] - (km - done_km) * KM_TO_MI
+
+
+def _countdown_level(left):
+  levels = [m for m in COUNTDOWN_MI if left <= m]
+  return min(levels) if levels else None
+
+
+def _days_left(s, item, days, now):
+  return days - (now - s["items"][item]["t"]) / DAY
+
+
+def apply_action(s, action, now, km):
+  """action strings come from the UI: done:<item>, ack:<item>, later:<item>, odo:<miles>,
+  lastrot:<odometer miles>, loadtest:pass|fail. Returns True if state changed."""
+  if not action or ":" not in action:
+    return False
+  kind, _, arg = action.partition(":")
+  if kind == "later":
+    if arg not in s["snoozed"]:
+      s["snoozed"].append(arg)
+    return True
+  if kind == "ack" and arg == "tire_rotation":
+    lvl = s["items"]["tire_rotation"].get("pending_level")
+    if lvl is None:
+      return False
+    s["items"]["tire_rotation"]["acked"] = lvl
+    return True
+  if kind == "done":
+    if arg == "tire_rotation":
+      s["items"]["tire_rotation"].update({"t": now, "km": km, "acked": None, "pending_level": None})
+      s["tire_known"] = True
+      s["after_rot"] = {"stage": 1, "km": km}
+    elif arg == "after_rotation":
+      st = s["after_rot"]["stage"]
+      s["after_rot"]["stage"] = 2 if st == 1 else 0
+    elif arg in s["items"]:
+      s["items"][arg].update({"t": now, "km": km})
+    else:
+      return False
+    if arg in s["snoozed"]:
+      s["snoozed"].remove(arg)
+    return True
+  if kind == "odo":
+    try:
+      s["odo"] = {"odo_mi": float(arg), "km": km}
+      return True
+    except ValueError:
+      return False
+  if kind == "lastrot":
+    o = odometer(s, km)
+    try:
+      at = float(arg)
+    except ValueError:
+      return False
+    if o is None or at > o + 1:
+      return False
+    back_km = (o - at) / KM_TO_MI
+    s["items"]["tire_rotation"].update({"km": km - back_km, "acked": None, "pending_level": None})
+    s["tire_known"] = True
+    return True
+  if kind == "loadtest" and arg in ("pass", "fail"):
+    s["loadtests"].append({"t": now, "result": arg})
+    s["loadtests"] = s["loadtests"][-20:]
+    return True
+  return False
+
+
+def new_drive(s):
+  """Called when a drive starts: 'Remind me later' items come back."""
+  s["snoozed"] = []
+
+
+def _fmt_days(d):
+  d = int(round(d))
+  if d >= 365:
+    y, m = divmod(d, 365)
+    m = m // 30
+    return f"{y} yr {m} mo" if m else f"{y} yr"
+  if d >= 60:
+    return f"{d // 30} months"
+  if d >= 14:
+    return f"{d // 7} weeks"
+  return f"{d} day" + ("" if d == 1 else "s")
+
+
+def _ago(now, t):
+  return _fmt_days((now - t) / DAY) + " ago" if now - t >= DAY else "today"
+
+
+def reminders(s, cfg, now, km):
+  """List of cards for the 'Before you drive' screen, most urgent first."""
+  if not cfg["enabled"]:
+    return []
+  out = []
+
+  def add(item, title, text, done_label, done_action):
+    if item not in s["snoozed"] and cfg["on"].get(item, True):
+      out.append({"id": item, "title": title, "text": text, "done": done_label, "action": done_action})
+
+  left = tire_miles_left(s, cfg, km)
+  if left is not None:
+    lvl = _countdown_level(left)
+    acked = s["items"]["tire_rotation"].get("acked")
+    s["items"]["tire_rotation"]["pending_level"] = lvl
+    if left <= 0:
+      add("tire_rotation", "Tire rotation due" if left > -100 else f"Tire rotation overdue by {-left:,.0f} miles",
+          f"Every {cfg['tire_mi']:,} mi. Inspect the brakes while the wheels are off.", "Rotated", "done:tire_rotation")
+    elif lvl is not None and (acked is None or acked > lvl):
+      nxt = [m for m in COUNTDOWN_MI if m < lvl]
+      nxt_txt = f"Next reminder at {nxt[0]} mi." if nxt and nxt[0] > 0 else "Next reminder when it's due."
+      add("tire_rotation", f"Tire rotation due in {left:,.0f} miles", f"Every {cfg['tire_mi']:,} mi. {nxt_txt}",
+          "Got it", "ack:tire_rotation")
+
+  ar = s["after_rot"]
+  if ar["stage"] == 1:
+    add("after_rotation", "Check lug nuts and tire pressures",
+        f"Torque lug nuts to {cfg['torque']:.0f} ft-lb and set tires to {cfg['psi']:.0f} psi.",
+        "Checked", "done:after_rotation")
+  elif ar["stage"] == 2 and ar["km"] is not None and (km - ar["km"]) * KM_TO_MI >= RECHECK_MI:
+    add("after_rotation", "Re-check lug nut torque",
+        f"{cfg['torque']:.0f} ft-lb. It's been 50 miles since the rotation.", "Checked", "done:after_rotation")
+
+  if _days_left(s, "pressure", cfg["pressure_days"], now) <= 0:
+    add("pressure", "Time to check tire pressures", f"Target {cfg['psi']:.0f} psi (cold).", "Checked", "done:pressure")
+  if _days_left(s, "monthly", MONTHLY_DAYS, now) <= 0:
+    add("monthly", "Monthly vehicle check",
+        "Check fluid levels: coolant, brake fluid, washer fluid. See your owner's manual for proper levels and service intervals.",
+        "Checked", "done:monthly")
+  cabin_mi_left = cfg["cabin_mi"] - (km - s["items"]["cabin"]["km"]) * KM_TO_MI
+  if cabin_mi_left <= 0 or _days_left(s, "cabin", CABIN_MAX_DAYS, now) <= 0:
+    add("cabin", "Cabin air filter due", f"Every {cfg['cabin_mi']:,} mi or 2 years. A clogged filter weakens the defroster.",
+        "Replaced", "done:cabin")
+  if _days_left(s, "brake_fluid", cfg["brake_days"], now) <= 0:
+    add("brake_fluid", "Brake fluid replacement due", f"Every {cfg['brake_days'] // 365} years. Brake fluid absorbs moisture over time.",
+        "Replaced", "done:brake_fluid")
+  if _days_left(s, "wipers", cfg["wiper_days"], now) <= 0:
+    add("wipers", "Check your wiper blades", "Streaks or chatter mean it's time for new ones.", "Checked", "done:wipers")
+  if _days_left(s, "kit", KIT_DAYS, now) <= 0:
+    add("kit", "Emergency kit check",
+        "Tire gauge, inflator, flashlight, basic tools, jump pack, sealant kit or spare, gloves, triangle, winter blanket. "
+        "Charge your jump pack and cordless inflator: lithium packs lose charge sitting in the car.",
+        "Checked", "done:kit")
+  return out
+
+
+def status(s, cfg, now, km):
+  """Short text per item for the settings panel (shown next to each row, so keep it brief)."""
+  st = {}
+  o = odometer(s, km)
+  st["odometer"] = f"{o:,.0f} mi" if o is not None else "Not set"
+  left = tire_miles_left(s, cfg, km)
+  if left is None:
+    st["tire_rotation"] = "No rotation logged"
+  elif left <= 0:
+    st["tire_rotation"] = "Due now" if left > -100 else f"Overdue {-left:,.0f} mi"
+  else:
+    st["tire_rotation"] = f"{left:,.0f} mi left"
+  ar = s["after_rot"]
+  st["after_rotation"] = ("" if ar["stage"] == 0 else "Check now" if ar["stage"] == 1 else
+                          f"Re-check in {max(0.0, RECHECK_MI - (km - (ar['km'] or km)) * KM_TO_MI):.0f} mi")
+
+  def days(item, n):
+    d = _days_left(s, item, n, now)
+    return "Due now" if d <= 0 else f"Due in {_fmt_days(d)}"
+  st["pressure"] = days("pressure", cfg["pressure_days"])
+  st["monthly"] = days("monthly", MONTHLY_DAYS)
+  cabin_left = cfg["cabin_mi"] - (km - s["items"]["cabin"]["km"]) * KM_TO_MI
+  cabin_days = _days_left(s, "cabin", CABIN_MAX_DAYS, now)
+  st["cabin"] = "Due now" if cabin_left <= 0 or cabin_days <= 0 else f"{cabin_left:,.0f} mi left"
+  st["brake_fluid"] = days("brake_fluid", cfg["brake_days"])
+  st["wipers"] = days("wipers", cfg["wiper_days"])
+  st["kit"] = days("kit", KIT_DAYS)
+  if s["loadtests"]:
+    lt = s["loadtests"][-1]
+    st["loadtest"] = f"{time.strftime('%b %d, %Y', time.localtime(lt['t']))} · {'Pass' if lt['result'] == 'pass' else 'Fail'}"
+  else:
+    st["loadtest"] = "None logged"
+  saved = s["snoozed"]
+  s["snoozed"] = []
+  st["due"] = [r["id"] for r in reminders(s, cfg, now, km)]
+  s["snoozed"] = saved
+  return st
+
+
+def last_loadtest_age_text(s, now):
+  if not s.get("loadtests"):
+    return "No load test on record."
+  return f"Last load test: {_ago(now, s['loadtests'][-1]['t'])} ({s['loadtests'][-1]['result']})."

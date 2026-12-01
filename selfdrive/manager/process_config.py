@@ -112,6 +112,7 @@ procs = [
   PythonProcess("mapd", "selfdrive.frogpilot.functions.mapd", osm),
   PythonProcess("smart_ecod", "selfdrive.frogpilot.functions.smart_ecod", smart_eco),
   PythonProcess("battery12vd", "selfdrive.frogpilot.functions.battery12vd", battery_12v_monitor),
+  PythonProcess("maintenanced", "selfdrive.frogpilot.functions.maintenanced", always_run),
 ]
 
 managed_processes = {p.name: p for p in procs}

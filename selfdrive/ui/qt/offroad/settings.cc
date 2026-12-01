@@ -27,6 +27,7 @@
 
 #include "selfdrive/frogpilot/navigation/ui/navigation_settings.h"
 #include "selfdrive/frogpilot/ui/control_settings.h"
+#include "selfdrive/frogpilot/ui/maintenance_settings.h"
 #include "selfdrive/frogpilot/ui/vehicle_settings.h"
 #include "selfdrive/frogpilot/ui/visual_settings.h"
 
@@ -653,6 +654,7 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
     {tr("Navigation"), new FrogPilotNavigationPanel(this)},
     {tr("Vehicles"), new FrogPilotVehiclesPanel(this)},
     {tr("Visuals"), frogpilotVisuals},
+    {tr("Service"), new FrogPilotMaintenancePanel(this)},
   };
 
   nav_btns = new QButtonGroup(this);

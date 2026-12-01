@@ -42,21 +42,52 @@ void ScreenRecorder::applyColor() {
 }
 
 void ScreenRecorder::paintEvent(QPaintEvent *event) {
+  // Smart Eco fork: the record button is a frog eye - red-eyed tree frog by day, blue poison dart frog at night.
+  // While recording, the outer ring flashes white/black like before.
   QPainter p(this);
   p.setRenderHint(QPainter::Antialiasing);
 
-  QRect fullRect(0, 0, 192 / 2, 192 / 2);
-  QColor outerColor = recording ? recording_color : QColor::fromRgbF(1, 1, 1, 1);
-  int outerRedWidth = fullRect.width() * 0.05;
+  const bool night = uiState()->scene.night_mode;
+  const QRectF full(0, 0, 192 / 2, 192 / 2);
+  const QPointF c = full.center();
+  const qreal R = full.width() / 2.0;
 
-  QRect outerRect = fullRect;
-  p.setBrush(outerColor);
+  // dark button base
   p.setPen(Qt::NoPen);
-  p.drawEllipse(outerRect);
+  p.setBrush(QColor(20, 20, 20, 230));
+  p.drawEllipse(full);
 
-  QRect middleRect = fullRect.marginsRemoved(QMargins(outerRedWidth, outerRedWidth, outerRedWidth, outerRedWidth));
-  p.setBrush(QColor::fromRgbF(1, 0, 0, 1));
-  p.drawEllipse(middleRect);
+  // ring: gold (day) / electric blue skin (night); flashes while recording
+  const QColor ring = recording ? recording_color : (night ? QColor(0x1F, 0x6B, 0xFF) : QColor(0xE8, 0xC1, 0x3A));
+  p.setBrush(ring);
+  p.drawEllipse(c, R * 0.84, R * 0.84);
+
+  const qreal ri = R * 0.68;  // eye radius
+  if (!night) {
+    // red iris, brighter in the middle
+    QRadialGradient iris(c, ri);
+    iris.setColorAt(0.0, QColor(255, 60, 40));
+    iris.setColorAt(0.75, QColor(200, 20, 15));
+    iris.setColorAt(1.0, QColor(120, 0, 0));
+    p.setBrush(iris);
+    p.drawEllipse(c, ri, ri);
+    // vertical slit pupil
+    p.setBrush(QColor(5, 5, 5));
+    p.drawEllipse(c, ri * 0.20, ri * 0.82);
+  } else {
+    // big glossy black eye
+    QRadialGradient eye(c, ri);
+    eye.setColorAt(0.0, QColor(36, 36, 44));
+    eye.setColorAt(0.7, QColor(10, 10, 14));
+    eye.setColorAt(1.0, QColor(2, 2, 4));
+    p.setBrush(eye);
+    p.drawEllipse(c, ri, ri);
+  }
+  // glints
+  p.setBrush(QColor(255, 255, 255, 230));
+  p.drawEllipse(QPointF(c.x() - ri * 0.42, c.y() - ri * 0.48), ri * 0.20, ri * 0.13);
+  p.setBrush(QColor(255, 255, 255, 140));
+  p.drawEllipse(QPointF(c.x() + ri * 0.40, c.y() + ri * 0.42), ri * 0.07, ri * 0.07);
 }
 
 void ScreenRecorder::openEncoder(const char *filename) {
@@ -132,6 +163,10 @@ void ScreenRecorder::stop() {
 }
 
 void ScreenRecorder::update_screen() {
+  if (uiState()->scene.night_mode != last_night_mode) {  // repaint the eye when day/night switches
+    last_night_mode = uiState()->scene.night_mode;
+    update();
+  }
   if (!uiState()->scene.started) {
     if (recording) {
       stop();

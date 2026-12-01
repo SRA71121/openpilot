@@ -37,6 +37,7 @@ private:
   void stop();
 
   bool recording;
+  bool last_night_mode = false;
   int frame;
   int recording_height;
   int recording_width;

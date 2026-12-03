@@ -644,7 +644,9 @@ class Controls:
       # Smart Eco fork: once per stop, only after a real stop and a steady "go" (no repeats while waiting)
       green_light = self.green_light_gate.update(DT_CTRL, frogpilot_plan.redLight, CS.standstill, CS.vEgo)
 
-      self.previously_enabled |= (self.enabled or self.FPCC.alwaysOnLateral) and CS.vEgo > CRUISING_SPEED
+      # Smart Eco fork: also when you're driving yourself with cruise off - that's when a heads-up matters most.
+      # Armed by any real driving in a forward gear, not just openpilot being engaged.
+      self.previously_enabled |= CS.vEgo > CRUISING_SPEED
       self.previously_enabled &= self.driving_gear
 
       green_light &= self.previously_enabled

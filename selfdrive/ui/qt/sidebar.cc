@@ -178,6 +178,27 @@ void Sidebar::offroadTransition(bool offroad) {
 }
 
 void Sidebar::updateState(const UIState &s) {
+  // Smart Eco fork: after a hard stop, automatically bookmark the drive (same as tapping the flag) so that
+  // stretch of footage is preserved and not overwritten. Runs even while the sidebar is hidden onroad.
+  {
+    static int hard_frames = 0;
+    static uint64_t last_flag_frame = 0;
+    auto &sm0 = *(s.sm);
+    if (s.scene.started && sm0.alive("carState")) {
+      const auto cs = sm0["carState"].getCarState();
+      const bool hard = cs.getAEgo() < -4.0f && cs.getVEgo() > 4.5f;  // ~0.4 g while above ~10 mph
+      hard_frames = hard ? hard_frames + 1 : 0;
+      if (hard_frames == 6 && sm0.frame - last_flag_frame > 30 * UI_FREQ) {  // held 0.3 s; at most once per 30 s
+        MessageBuilder msg;
+        msg.initEvent().initUserFlag();
+        pm->send("userFlag", msg);
+        last_flag_frame = sm0.frame;
+      }
+    } else {
+      hard_frames = 0;
+    }
+  }
+
   if (!isVisible()) return;
 
   auto &sm = *(s.sm);

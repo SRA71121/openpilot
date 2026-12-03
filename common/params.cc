@@ -488,6 +488,7 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"RainMode", CLEAR_ON_MANAGER_START},
     {"RainModeAuto", CLEAR_ON_MANAGER_START},
     {"RainAutoWipers", PERSISTENT},
+    {"BrakeCleanMode", CLEAR_ON_MANAGER_START},
     {"RainFollow", PERSISTENT},
     {"NightBrightness", PERSISTENT},
     {"EcoTime60", PERSISTENT},

@@ -18,7 +18,7 @@ class MaintRow : public QFrame {
   Q_OBJECT
 
 public:
-  MaintRow(const QString &title, const QString &onParam, QWidget *parent = nullptr);
+  MaintRow(const QString &title, const QString &onParam, QWidget *parent = nullptr, const QString &offText = "");
   void addChoices(const QString &param, const QStringList &labels, const QString &customParam = "", const QString &customPrompt = "");
   QPushButton *addButton(const QString &text, bool green);
   void setStatus(const QString &text, bool due);
@@ -30,6 +30,7 @@ private:
   QHBoxLayout *right;
   std::vector<QWidget*> extras;   // hidden when this item's reminder is off
   QString onParam;
+  QString offText;
   QString status;
   bool due = false;
   Params params;
@@ -55,6 +56,7 @@ private:
   std::map<QString, MaintRow*> rows;   // status key -> row
   std::vector<QWidget*> itemRows;      // hidden when the master switch is off
   QPushButton *torqueBtn, *psiBtn;
+  MaintRow *cleanRow = nullptr;
 
   QTimer *timer;
   Params params;

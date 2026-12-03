@@ -720,6 +720,17 @@ void AnnotatedCameraWidget::drawHud(QPainter &p) {
       p.setFont(InterFont(30, QFont::DemiBold));
       p.drawText(tag, Qt::AlignCenter, scene.rain_auto ? tr("RAIN · AUTO") : tr("RAIN MODE"));
     }
+    // Smart Eco fork: "BRAKE CLEAN" tag (stacks under the rain tag if both are on)
+    if (scene.brake_clean) {
+      const int y0 = set_speed_rect.bottom() + 14 + (scene.rain_mode ? 66 : 0);
+      const QRect tag(set_speed_rect.x(), y0, set_speed_rect.width(), 52);
+      p.setPen(Qt::NoPen);
+      p.setBrush(QColor(0x8A, 0x8F, 0x96, 220));
+      p.drawRoundedRect(tag, 18, 18);
+      p.setPen(Qt::white);
+      p.setFont(InterFont(30, QFont::DemiBold));
+      p.drawText(tag, Qt::AlignCenter, tr("BRAKE CLEAN"));
+    }
 
     const QRect sign_rect = set_speed_rect.adjusted(sign_margin, default_size.height(), -sign_margin, -sign_margin);
     // US/Canada (MUTCD style) sign

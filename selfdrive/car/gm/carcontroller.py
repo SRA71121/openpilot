@@ -173,6 +173,13 @@ class CarController:
             else:
               self.apply_gas = int(round(interp(accel if frogpilot_variables.long_pitch else cmd_accel, self.params.GAS_LOOKUP_BP, self.params.GAS_LOOKUP_V)))
             self.apply_brake = int(round(interp(brake_accel if frogpilot_variables.long_pitch else cmd_accel, self.params.BRAKE_LOOKUP_BP, self.params.BRAKE_LOOKUP_V)))
+          # Smart Eco fork: Brake Clean Mode - no regen at all; any slowing goes to the friction brakes so the
+          # rotors get scrubbed (Bolts rarely use them). Coast (ZERO_GAS) instead of regen, pads for the rest.
+          if getattr(frogpilot_variables, "brake_clean", False) and self.CP.carFingerprint in EV_CAR:
+            clean_accel = brake_accel if frogpilot_variables.long_pitch else cmd_accel
+            if clean_accel < 0:
+              self.apply_gas = self.params.ZERO_GAS
+              self.apply_brake = int(round(interp(clean_accel, [self.params.ACCEL_MIN, 0.], [self.params.MAX_BRAKE, 0.])))
           # Don't allow any gas above inactive regen while stopping
           # FIXME: brakes aren't applied immediately when enabling at a stop
           if stopping:

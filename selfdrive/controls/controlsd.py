@@ -157,6 +157,9 @@ class CarD:
     return actuators_output
 
 
+BRAKE_CLEAN_S = 30 * 60  # Smart Eco fork: Brake Clean Mode runs for 30 minutes
+
+
 class Controls:
   def __init__(self, CI=None):
     self.card = CarD(CI)
@@ -196,6 +199,10 @@ class Controls:
     self.green_light_gate = GreenLightGate()
     self.green_wake_gate = GreenWakeGate()
     self.lead_departed_shown = False
+    # Smart Eco fork: Brake Clean Mode (all slowing on the friction brakes while openpilot drives) - 30 min max
+    self.frogpilot_variables.brake_clean = False
+    self.brake_clean_s = 0.0
+    self.brake_clean_frame = 0
 
     self.drive_distance = 0
     self.drive_time = 0
@@ -1209,6 +1216,26 @@ class Controls:
     fpcs_send.frogpilotCarControl = self.FPCC
     self.pm.send('frogpilotCarControl', fpcs_send)
 
+  def update_brake_clean(self):
+    # Checked once a second. Only time with openpilot controlling speed counts: the clock starts at the first
+    # engagement and adds up across every engagement until it reaches 30 minutes, then the mode turns itself
+    # off and shows "Brake maintenance completed". Steering-only time doesn't count. Resets when the comma shuts off.
+    self.brake_clean_frame += 1
+    if self.brake_clean_frame % 100:
+      return
+    on = self.params.get_bool("BrakeCleanMode")
+    if not on:
+      self.brake_clean_s = 0.0
+    else:
+      if self.enabled:
+        self.brake_clean_s += 1.0
+      if self.brake_clean_s >= BRAKE_CLEAN_S:
+        on = False
+        self.brake_clean_s = 0.0
+        self.params.put_bool("BrakeCleanMode", False)
+        self.events.add(EventName.brakeCleanDone)
+    self.frogpilot_variables.brake_clean = on
+
   def step(self):
     start_time = time.monotonic()
 
@@ -1217,6 +1244,7 @@ class Controls:
     cloudlog.timestamp("Data sampled")
 
     self.update_events(CS)
+    self.update_brake_clean()  # after update_events, which clears the event list
     cloudlog.timestamp("Events updated")
 
     if not self.CP.passive and self.initialized:

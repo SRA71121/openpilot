@@ -289,6 +289,7 @@ static void update_state(UIState *s) {
       scene.eco_shown_frame = sm.frame;
       scene.rain_mode = Params().getBool("RainMode");  // follows the button; resets when the comma starts
       scene.rain_auto = Params("/dev/shm/params").getBool("RainModeAuto");  // turned on by the wipers
+      scene.brake_clean = Params().getBool("BrakeCleanMode");
       scene.eco_score_shown = scene.eco_score_avg;
       scene.eco_kw_shown = scene.eco_kw_avg;
       // mi/kWh only makes sense while the motor is pulling; coasting/regen shows "--"

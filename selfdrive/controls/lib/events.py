@@ -1101,6 +1101,14 @@ EVENTS: Dict[int, Dict[str, Union[Alert, AlertCallbackType]]] = {
       Priority.LOW, VisualAlert.none, AudibleAlert.warningSoft, .1),
   },
 
+  EventName.brakeCleanDone: {
+    ET.PERMANENT: Alert(
+      "Brake maintenance completed",
+      "Regen is back to normal",
+      AlertStatus.normal, AlertSize.mid,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 6.),
+  },
+
   EventName.greenLightWakeUp: {
     ET.PERMANENT: green_light_wakeup_alert,
   },

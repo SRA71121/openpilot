@@ -22,7 +22,8 @@ static const QString GREEN_STYLE = R"(
 
 // ---------- MaintRow ----------
 
-MaintRow::MaintRow(const QString &title, const QString &onParam, QWidget *parent) : QFrame(parent), onParam(onParam) {
+MaintRow::MaintRow(const QString &title, const QString &onParam, QWidget *parent, const QString &offText)
+    : QFrame(parent), onParam(onParam), offText(offText.isEmpty() ? tr("Reminder off") : offText) {
   QHBoxLayout *h = new QHBoxLayout(this);
   h->setContentsMargins(0, 20, 0, 20);
   h->setSpacing(18);
@@ -105,7 +106,7 @@ void MaintRow::refreshEnabled() {
   const bool on = onParam.isEmpty() || params.getBool(onParam.toStdString());
   titleLabel->setStyleSheet(QString("font-size: 50px; font-weight: 500; color: %1;").arg(on ? "#FFFFFF" : "#6A6A6A"));
   statusLabel->setStyleSheet(QString("font-size: 38px; color: %1;").arg(!on ? "#5A5A5A" : due ? "#F5A742" : "#A0A0A0"));
-  statusLabel->setText(on ? status : tr("Reminder off"));
+  statusLabel->setText(on ? status : offText);
   for (QWidget *w : extras) w->setVisible(on);
 }
 
@@ -211,6 +212,11 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
     confirmDone(tr("Log a failed 12V load test today?"), tr("Log it"), "loadtest:fail");
   });
 
+  // Brake Clean Mode: not a reminder - a 30-minute mode where openpilot does all its slowing on the friction brakes
+  cleanRow = new MaintRow(tr("Brake clean mode"), "BrakeCleanMode", this, tr("Off"));
+  cleanRow->setStatus(tr("On: cruise slows with the brake pads only. Ends after 30 min of cruise."), false);
+  addItem(cleanRow);  // always shown, even with reminders off - it's a mode, not a reminder
+
   QLabel *later = new QLabel(tr("Coming later: temperature-swing pressure note · snow/ice startup notice"), this);
   later->setWordWrap(true);
   later->setStyleSheet("font-size: 34px; color: #7A7A7A; padding: 10px 0;");
@@ -238,6 +244,11 @@ void FrogPilotMaintenancePanel::updateVisibility() {
 }
 
 void FrogPilotMaintenancePanel::refresh() {
+  // Brake Clean Mode switches itself off after 30 minutes: keep the switch in step
+  if (cleanRow && cleanRow->toggle && cleanRow->toggle->on != params.getBool("BrakeCleanMode")) {
+    cleanRow->toggle->togglePosition();
+    cleanRow->refreshEnabled();
+  }
   const QJsonObject st = QJsonDocument::fromJson(QByteArray::fromStdString(paramsMemory.get("MaintStatus"))).object();
   QStringList due;
   for (const auto &v : st.value("due").toArray()) due << v.toString();

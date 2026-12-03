@@ -1724,35 +1724,44 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
   p.save();
 
   const bool detail = s.eco_detail;
-  const int h = 76;
-  const int w = detail ? 1220 : 300;
+  const int h = 104;
+  const int w = detail ? 1580 : 420;
   const bool statusBar = alwaysOnLateral || conditionalExperimental || roadNameUI;
   int x = UI_BORDER_SIZE + btn_size + 40 + (onroadAdjustableProfiles ? 250 : 0) + (statusBar ? 25 : 0);
   if (rightHandDM) x = width() - x - w;
   const int y = height() - h - (statusBar ? 60 : 25);
   const QRect bar(x, y, w, h);
 
-  p.setPen(Qt::NoPen);
-  p.setBrush(QColor(0, 0, 0, 95));  // see-through
-  p.drawRoundedRect(bar, 22, 22);
+  // no background at all: just the numbers floating over the road (Stephen's request); the dark outline below keeps them readable
 
-  const QColor dim(0xC8, 0xCE, 0xD4, 210);
+  const QColor dim(0xD8, 0xDE, 0xE4);
   const bool stopped = s.eco_stopped;
   const float score = stopped ? 0.0f : std::max(s.eco_score_shown, 0.0f);
   const QColor scoreColor = stopped ? QColor(0xB0, 0xB8, 0xC0) : ecoScoreColor(score);
 
   auto drawPair = [&](const QRect &r, const QString &label, const QString &value, const QColor &valueColor) {
-    p.setFont(InterFont(32, QFont::DemiBold));
+    p.setFont(InterFont(42, QFont::DemiBold));
     const int lw = QFontMetrics(p.font()).horizontalAdvance(label);
-    p.setFont(InterFont(46, QFont::Bold));
+    p.setFont(InterFont(62, QFont::Bold));
     const int vw = QFontMetrics(p.font()).horizontalAdvance(value);
-    const int gap = 18;
+    const int gap = 22;
     int cx = r.x() + (r.width() - (lw + gap + vw)) / 2;
+    // dark outline all the way around the text so it reads over any background, bright or dark
+    p.setPen(QColor(0, 0, 0, 200));
+    for (int dx = -2; dx <= 2; dx += 2) {
+      for (int dy = -2; dy <= 2; dy += 2) {
+        if (dx == 0 && dy == 0) continue;
+        p.setFont(InterFont(42, QFont::DemiBold));
+        p.drawText(QRect(cx + dx, r.y() + dy, lw, r.height()), Qt::AlignVCenter | Qt::AlignLeft, label);
+        p.setFont(InterFont(62, QFont::Bold));
+        p.drawText(QRect(cx + lw + gap + dx, r.y() + dy, vw, r.height()), Qt::AlignVCenter | Qt::AlignLeft, value);
+      }
+    }
     p.setPen(dim);
-    p.setFont(InterFont(32, QFont::DemiBold));
+    p.setFont(InterFont(42, QFont::DemiBold));
     p.drawText(QRect(cx, r.y(), lw, r.height()), Qt::AlignVCenter | Qt::AlignLeft, label);
     p.setPen(valueColor);
-    p.setFont(InterFont(46, QFont::Bold));
+    p.setFont(InterFont(62, QFont::Bold));
     p.drawText(QRect(cx + lw + gap, r.y(), vw, r.height()), Qt::AlignVCenter | Qt::AlignLeft, value);
   };
 
@@ -1760,16 +1769,16 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
   if (!detail) {
     drawPair(bar, "ECO", scoreText, scoreColor);
   } else {
-    const int c1 = 260, c2 = 470;
+    const int c1 = 340, c2 = 620;
     drawPair(QRect(x, y, c1, h), "ECO", scoreText, scoreColor);
     const QString kw = QString("%1 kW").arg(s.eco_kw_shown, 0, 'f', 1);
     drawPair(QRect(x + c1, y, c2, h), "Motor output", kw, Qt::white);
     const QString eff = s.eco_eff_shown > 0 ? QString("%1 mi/kWh").arg(s.eco_eff_shown, 0, 'f', 1) : QString("-- mi/kWh");
     drawPair(QRect(x + c1 + c2, y, w - c1 - c2, h), "Efficiency", eff, Qt::white);
     // thin dividers
-    p.setPen(QPen(QColor(255, 255, 255, 40), 2));
-    p.drawLine(x + c1, y + 16, x + c1, y + h - 16);
-    p.drawLine(x + c1 + c2, y + 16, x + c1 + c2, y + h - 16);
+    p.setPen(QPen(QColor(255, 255, 255, 110), 3));
+    p.drawLine(x + c1, y + 20, x + c1, y + h - 20);
+    p.drawLine(x + c1 + c2, y + 20, x + c1 + c2, y + h - 20);
   }
 
   p.restore();

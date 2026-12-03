@@ -72,6 +72,19 @@ def enable_lead_departing_once(params, params_storage) -> None:
     cloudlog.exception("Smart Eco: lead departing enable failed")
 
 
+def enable_detailed_eco_bar_once(params, params_storage) -> None:
+  # Smart Eco fork (Dec 2026, Stephen's request): one time, switch the eco bar to the full (detailed) version.
+  # After that the Detailed Eco Bar toggle is his to change.
+  try:
+    if (params.get("SmartEcoDetailOn", encoding="utf-8") or "") == "1":
+      return
+    params.put_bool("SmartEcoScoreDetail", True)
+    params_storage.put_bool("SmartEcoScoreDetail", True)
+    params.put("SmartEcoDetailOn", "1")
+  except Exception:
+    cloudlog.exception("Smart Eco: detailed eco bar enable failed")
+
+
 def manager_init() -> None:
   save_bootlog()
 
@@ -399,6 +412,7 @@ def manager_init() -> None:
   restore_stock_steer_ratio(params, params_storage)
   set_standard_personality_once(params, params_storage)
   enable_lead_departing_once(params, params_storage)
+  enable_detailed_eco_bar_once(params, params_storage)
 
   # Create folders needed for msgq
   try:

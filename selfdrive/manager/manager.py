@@ -44,6 +44,21 @@ def restore_stock_steer_ratio(params, params_storage) -> None:
     cloudlog.exception("Smart Eco: steer ratio restore failed")
 
 
+def set_standard_personality_once(params, params_storage) -> None:
+  # Smart Eco fork (Dec 2026, Stephen's request): one time, switch the following profile from Aggressive
+  # to Standard (1.75 s gap, smoother braking). After that the distance button works normally and his choice sticks.
+  try:
+    if (params.get("SmartEcoPersonalityReset", encoding="utf-8") or "") == "standard-1":
+      return
+    value = str(log.LongitudinalPersonality.standard)
+    params.put("LongitudinalPersonality", value)
+    params_storage.put("LongitudinalPersonality", value)
+    params.put("SmartEcoPersonalityReset", "standard-1")
+    cloudlog.warning("Smart Eco: following profile set to Standard")
+  except Exception:
+    cloudlog.exception("Smart Eco: personality reset failed")
+
+
 def manager_init() -> None:
   save_bootlog()
 
@@ -369,6 +384,7 @@ def manager_init() -> None:
       cloudlog.exception(f"settings backup failed for {k}")
 
   restore_stock_steer_ratio(params, params_storage)
+  set_standard_personality_once(params, params_storage)
 
   # Create folders needed for msgq
   try:

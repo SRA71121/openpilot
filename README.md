@@ -8,6 +8,8 @@
 > **Do not install it unless you are the owner of this repository.** If you download, install or use it anyway, you do so **entirely at your own risk**.
 > You accept full responsibility for the results, including any damage, injury, loss or legal liability, and agree that the author is not responsible or liable for anything that results from its use.
 > This software is provided "AS IS", without warranty of any kind (see LICENSE). You remain responsible for driving your vehicle and obeying the law at all times.
+>
+> **Built for my own car. No feature requests, no support.**
 
 [![openpilot on the comma 3X](https://i.imgur.com/6l2qbf5.png)](https://comma.ai/shop/comma-3x)
 

@@ -59,6 +59,19 @@ def set_standard_personality_once(params, params_storage) -> None:
     cloudlog.exception("Smart Eco: personality reset failed")
 
 
+def enable_lead_departing_once(params, params_storage) -> None:
+  # Smart Eco fork (Dec 2026, Stephen's request): one time, turn on the "car ahead pulled away" chime.
+  # After that the toggle is his to change.
+  try:
+    if (params.get("SmartEcoLeadDepartOn", encoding="utf-8") or "") == "1":
+      return
+    params.put_bool("LeadDepartingAlert", True)
+    params_storage.put_bool("LeadDepartingAlert", True)
+    params.put("SmartEcoLeadDepartOn", "1")
+  except Exception:
+    cloudlog.exception("Smart Eco: lead departing enable failed")
+
+
 def manager_init() -> None:
   save_bootlog()
 
@@ -385,6 +398,7 @@ def manager_init() -> None:
 
   restore_stock_steer_ratio(params, params_storage)
   set_standard_personality_once(params, params_storage)
+  enable_lead_departing_once(params, params_storage)
 
   # Create folders needed for msgq
   try:

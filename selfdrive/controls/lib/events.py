@@ -226,6 +226,22 @@ def user_soft_disable_alert(alert_text_2: str) -> AlertCallbackType:
     return UserSoftDisableAlert(alert_text_2)
   return func
 
+_green_wake_lines = None
+
+
+def green_light_wakeup_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int) -> Alert:
+  # Smart Eco fork: rotating wake-up lines, no repeats until all have been used
+  global _green_wake_lines
+  if _green_wake_lines is None:
+    from openpilot.selfdrive.frogpilot.functions.green_wakeup import LineRotation
+    _green_wake_lines = LineRotation()
+  return Alert(
+    _green_wake_lines.next(),
+    "",
+    AlertStatus.userPrompt, AlertSize.small,
+    Priority.MID, VisualAlert.none, AudibleAlert.promptDistracted, 5.)
+
+
 def startup_master_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int) -> Alert:
   branch = get_short_branch()  # Ensure get_short_branch is cached to avoid lags on startup
   if "REPLAY" in os.environ:
@@ -1083,6 +1099,10 @@ EVENTS: Dict[int, Dict[str, Union[Alert, AlertCallbackType]]] = {
       "",
       AlertStatus.userPrompt, AlertSize.small,
       Priority.LOW, VisualAlert.none, AudibleAlert.warningSoft, .1),
+  },
+
+  EventName.greenLightWakeUp: {
+    ET.PERMANENT: green_light_wakeup_alert,
   },
 
   EventName.leadDeparting: {

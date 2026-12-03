@@ -40,6 +40,7 @@ from openpilot.selfdrive.frogpilot.functions.frogpilot_functions import CRUISING
 
 from openpilot.selfdrive.frogpilot.functions.speed_limit_controller import SpeedLimitController
 from openpilot.selfdrive.frogpilot.functions.green_light import GreenLightGate
+from openpilot.selfdrive.frogpilot.functions.green_wakeup import GreenWakeGate
 from openpilot.selfdrive.frogpilot.functions.follow_warning import FollowWarning
 
 SOFT_DISABLE_TIME = 3  # seconds
@@ -193,6 +194,8 @@ class Controls:
     self.random_event_triggered = False
     self.stopped_for_light_previously = False
     self.green_light_gate = GreenLightGate()
+    self.green_wake_gate = GreenWakeGate()
+    self.lead_departed_shown = False
 
     self.drive_distance = 0
     self.drive_time = 0
@@ -656,6 +659,10 @@ class Controls:
       if green_light:
         self.events.add(EventName.greenLight)
 
+      # Smart Eco fork: still on the brake 3 s after the green chime -> louder wake-up nudge
+      if self.green_wake_gate.update(DT_CTRL, green_light, CS.standstill, CS.brakePressed, CS.vEgo):
+        self.events.add(EventName.greenLightWakeUp)
+
     # Smart Eco fork: 12V banner once per drive, ~8 s after start (after battery12vd records the last park)
     if not self.battery_banner_checked and self.sm.frame * DT_CTRL >= 8.0:
       self.battery_banner_checked = True
@@ -692,7 +699,11 @@ class Controls:
       lead_departing &= lead.vLead > 1
       lead_departing &= self.driving_gear
 
-      if lead_departing:
+      # Smart Eco fork: once per stop (re-arms when the car moves), so it doesn't chime repeatedly
+      if CS.vEgo > 1.0:
+        self.lead_departed_shown = False
+      if lead_departing and not self.lead_departed_shown:
+        self.lead_departed_shown = True
         self.events.add(EventName.leadDeparting)
 
     # Speed limit changed alert

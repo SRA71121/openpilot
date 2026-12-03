@@ -352,7 +352,11 @@ void OnroadAlerts::paintEvent(QPaintEvent *event) {
   p.setCompositionMode(QPainter::CompositionMode_SourceOver);
   QColor alertBg = alert_colors[alert.status];
   // Smart Eco fork: Reverse Gear matches the frog theme - lime green by day, electric blue at night
-  if (alert.type.startsWith("reverseGear")) {
+  if (alert.type.startsWith("greenLightWakeUp")) {
+    alertBg = QColor(0xC9, 0x22, 0x31, 0xf1);  // wake-up nudge: red
+  } else if (alert.type.startsWith("greenLight")) {
+    alertBg = QColor(0x2E, 0x8B, 0x3C, 0xf1);  // "Light turned green" in green, not blue
+  } else if (alert.type.startsWith("reverseGear")) {
     alertBg = scene.night_mode ? QColor(ELECTRIC_BLUE.red(), ELECTRIC_BLUE.green(), ELECTRIC_BLUE.blue(), 0xf1) : QColor(0x4F, 0x86, 0x17, 0xf1);  // deeper lime so white text stays readable
   }
   p.setBrush(QBrush(alertBg));

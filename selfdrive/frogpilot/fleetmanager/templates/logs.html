@@ -27,6 +27,12 @@
   <a href="/">&larr; Fleet Manager</a>
 </header>
 <main>
+  {% if routes %}
+  <div class="card">
+    <a class="btn" style="font-size:17px;padding:12px 16px" href="/logs/newest.zip">Download newest drive</a>
+    <div class="dim">{{ routes|first }} &middot; starts right away, compressed</div>
+  </div>
+  {% endif %}
   <p class="dim">Download straight off the comma; no comma connect needed. One drive's qlogs (one file) is what Claude needs. Each drive is split into 1-minute segments.</p>
   {% for route, segs in routes.items() %}
   <div class="card">

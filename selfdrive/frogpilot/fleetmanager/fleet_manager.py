@@ -479,21 +479,70 @@ def logs_file(segment, file_name):
   return resp
 
 
+class _ZipStream:
+  """Write-only sink for zipfile: collects bytes so they can be sent while the zip is still being built."""
+  def __init__(self):
+    self.chunks = []
+
+  def write(self, b):
+    self.chunks.append(bytes(b))
+    return len(b)
+
+  def flush(self):
+    pass
+
+  def drain(self):
+    out, self.chunks = b"".join(self.chunks), []
+    return out
+
+
+def _stream_route_zip(route, segs):
+  # Smart Eco fork: start sending right away and compress as we go (logs shrink to roughly a third),
+  # instead of building the whole zip in memory first.
+  sink = _ZipStream()
+  with zipfile.ZipFile(sink, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+    for _, name, files in segs:
+      for f in ("qlog", "qlog.bz2", "qlog.zst"):
+        if f not in files:
+          continue
+        already_compressed = f != "qlog"
+        info = zipfile.ZipInfo(f"{name}--{f}")
+        info.compress_type = zipfile.ZIP_STORED if already_compressed else zipfile.ZIP_DEFLATED
+        with open(os.path.join(Paths.log_root(), name, f), "rb") as src, z.open(info, "w") as dst:
+          while True:
+            chunk = src.read(1 << 20)
+            if not chunk:
+              break
+            dst.write(chunk)
+            data = sink.drain()
+            if data:
+              yield data
+      data = sink.drain()
+      if data:
+        yield data
+  data = sink.drain()
+  if data:
+    yield data
+
+
 @app.route("/logs/route/<route>.zip", methods=["GET"])
 def logs_route_zip(route):
-  """All of one drive's qlogs in a single file (small: about 1 MB per minute)."""
+  """All of one drive's qlogs in a single compressed file, streamed as it's built."""
   segs = _log_segments().get(route)
   if not segs:
     return "not found", 404
-  buf = io.BytesIO()
-  with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
-    for _, name, files in segs:
-      for f in ("qlog", "qlog.bz2", "qlog.zst"):
-        if f in files:
-          z.write(os.path.join(Paths.log_root(), name, f), arcname=f"{name}--{f}")
-  buf.seek(0)
-  return Response(buf.getvalue(), mimetype="application/zip",
+  return Response(_stream_route_zip(route, segs), mimetype="application/zip",
                   headers={"Content-Disposition": f"attachment; filename={route}--qlogs.zip"})
+
+
+@app.route("/logs/newest.zip", methods=["GET"])
+def logs_newest_zip():
+  """One tap: the most recent drive's qlogs."""
+  routes = _log_segments()
+  if not routes:
+    return "no drives on the comma", 404
+  route = next(iter(routes))
+  return logs_route_zip(route)
 
 
 # ---- Car Tools: trouble codes and camera info --------------------------------

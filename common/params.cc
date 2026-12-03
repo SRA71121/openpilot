@@ -486,6 +486,8 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"LatJerkLookahead", PERSISTENT},
     {"SmartEcoLatJerkOn", PERSISTENT},
     {"RainMode", CLEAR_ON_MANAGER_START},
+    {"RainModeAuto", CLEAR_ON_MANAGER_START},
+    {"RainAutoWipers", PERSISTENT},
     {"RainFollow", PERSISTENT},
     {"NightBrightness", PERSISTENT},
     {"EcoTime60", PERSISTENT},

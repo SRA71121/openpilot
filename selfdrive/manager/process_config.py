@@ -35,6 +35,9 @@ def qcomgps(started, params, params_memory, CP: car.CarParams) -> bool:
 def always_run(started, params, params_memory, CP: car.CarParams) -> bool:
   return True
 
+def rain_auto_enabled(started: bool, params, params_memory, CP: car.CarParams) -> bool:
+  return started and params.get_bool("RainAutoWipers")
+
 def only_onroad(started: bool, params, params_memory, CP: car.CarParams) -> bool:
   return started
 
@@ -113,6 +116,7 @@ procs = [
   PythonProcess("smart_ecod", "selfdrive.frogpilot.functions.smart_ecod", smart_eco),
   PythonProcess("battery12vd", "selfdrive.frogpilot.functions.battery12vd", battery_12v_monitor),
   PythonProcess("maintenanced", "selfdrive.frogpilot.functions.maintenanced", always_run),
+  PythonProcess("raind", "selfdrive.frogpilot.functions.raind", rain_auto_enabled),
 ]
 
 managed_processes = {p.name: p for p in procs}

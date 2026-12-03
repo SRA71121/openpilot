@@ -75,10 +75,14 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"SmartEcoScoreUI", "Show Eco Bar", "Show a slim see-through bar along the bottom of the driving screen with your live 0-10 efficiency score.", ""},
     {"SmartEcoScoreDetail", "Detailed Eco Bar", "Also show motor output (kW) and efficiency (mi/kWh) in the eco bar. Off: just the score. All numbers are averaged over about 10 seconds so they don't jump around.", ""},
     {"SmartEcoRegenCurves", "Regen-First Curve Slowing", "When openpilot slows for a curve, keep the slowdown gentle enough to stay on regen instead of the friction brakes. If the car is far over the curve's speed, normal braking comes back so it still slows in time. Doesn't change slowing for cars ahead or stops.", ""},
-    {"RainMode", "Rain Mode", "Same as the raindrop button on the driving screen. Turns off every time the comma starts.\n\n"
+    {"RainMode", "Rain Mode", "Same as the raindrop button on the driving screen. Turns off every time the comma starts. "
+                  "\n\n"
                   "NOTE: a gap over 3 seconds (100 m at 75 mph) is pointless and does nothing. The camera can't track the car ahead "
                   "farther than that, especially in spray, so it loses the car and speeds back up. Rain Mode's gap grows from 40 to 75 mph "
                   "and tops out at 100 m on purpose.", ""},
+    {"RainAutoWipers", "  Auto Rain Mode (Wipers)", "Optional. In daylight, turn Rain Mode on by itself once the wipers have run for 30 seconds "
+                        "(tag reads RAIN · AUTO), and off again about 30 seconds after they stop. Quick wipes and car washes don't count. "
+                        "Doesn't work at night (the car's signal is always on in the dark) - use the button. Off: Rain Mode is button-only.", ""},
     {"SmartEcoLimiter", "Power Ceiling", "When openpilot controls your speed, limit acceleration to each speed band's kW ceiling below. The gas pedal always overrides it and braking is never limited.", ""},
     {"SmartEcoGlide", "Highway Glide", "Above 35 mph with openpilot controlling speed: coast down hills and let speed float a little above your set speed instead of regenerating, then glide back down. Turns off for close or slower lead cars and curves.", ""},
     {"SmartEcoGlideBand", "Glide Above Set Speed", "How far above your set speed Highway Glide may let the car coast before regen holds it.", ""},

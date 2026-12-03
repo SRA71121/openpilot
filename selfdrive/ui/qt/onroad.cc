@@ -718,7 +718,7 @@ void AnnotatedCameraWidget::drawHud(QPainter &p) {
       p.drawRoundedRect(tag, 18, 18);
       p.setPen(Qt::white);
       p.setFont(InterFont(30, QFont::DemiBold));
-      p.drawText(tag, Qt::AlignCenter, tr("RAIN MODE"));
+      p.drawText(tag, Qt::AlignCenter, scene.rain_auto ? tr("RAIN · AUTO") : tr("RAIN MODE"));
     }
 
     const QRect sign_rect = set_speed_rect.adjusted(sign_margin, default_size.height(), -sign_margin, -sign_margin);

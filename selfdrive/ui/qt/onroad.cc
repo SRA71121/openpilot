@@ -1279,6 +1279,13 @@ RainButton::RainButton(QWidget *parent) : QPushButton(parent) {
     params.putBool("RainMode", scene.rain_mode);
     update();
   });
+  // repaint if rain mode was switched from Settings instead of the button
+  QObject::connect(uiState(), &UIState::uiUpdate, this, [this](const UIState &s) {
+    if (s.scene.rain_mode != shown_on) {
+      shown_on = s.scene.rain_mode;
+      update();
+    }
+  });
 }
 
 void RainButton::paintEvent(QPaintEvent *event) {

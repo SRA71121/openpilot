@@ -138,6 +138,7 @@ public:
 private:
   void paintEvent(QPaintEvent *event) override;
   Params params;
+  bool shown_on = false;
 };
 
 class PersonalityButton : public QPushButton {

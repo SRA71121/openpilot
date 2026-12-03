@@ -3,6 +3,8 @@
 #include "selfdrive/frogpilot/screenrecorder/screenrecorder.h"
 #include "selfdrive/ui/qt/util.h"
 
+static constexpr int BTN_SIZE = 144;  // Smart Eco fork: was 96
+
 static long long milliseconds() {
   struct timespec t;
   clock_gettime(CLOCK_REALTIME, &t);
@@ -10,7 +12,7 @@ static long long milliseconds() {
 }
 
 ScreenRecorder::ScreenRecorder(QWidget *parent) : QPushButton(parent), image_queue(30), recording(false), started(0), frame(0) {
-  setFixedSize(192 / 2 + 25, 192 / 2);
+  setFixedSize(BTN_SIZE + 25, BTN_SIZE);  // Smart Eco fork: 50% bigger so it's easy to hit with a finger
   setFocusPolicy(Qt::NoFocus);
 
   screen_height = 1080;
@@ -48,23 +50,15 @@ void ScreenRecorder::paintEvent(QPaintEvent *event) {
   p.setRenderHint(QPainter::Antialiasing);
 
   const bool night = uiState()->scene.night_mode;
-  const QRectF full(0, 0, 192 / 2, 192 / 2);
+  const QRectF full(0, 0, BTN_SIZE, BTN_SIZE);
   const QPointF c = full.center();
   const qreal R = full.width() / 2.0;
+  qreal ri;  // eye radius
 
-  // dark button base
   p.setPen(Qt::NoPen);
-  p.setBrush(QColor(20, 20, 20, 230));
-  p.drawEllipse(full);
-
-  // ring: gold (day) / electric blue skin (night); flashes while recording
-  const QColor ring = recording ? recording_color : (night ? QColor(0x1F, 0x6B, 0xFF) : QColor(0xE8, 0xC1, 0x3A));
-  p.setBrush(ring);
-  p.drawEllipse(c, R * 0.84, R * 0.84);
-
-  const qreal ri = R * 0.68;  // eye radius
   if (!night) {
-    // red iris, brighter in the middle
+    // just the red eye, no ring - like the real red-eyed tree frog
+    ri = R * 0.97;
     QRadialGradient iris(c, ri);
     iris.setColorAt(0.0, QColor(255, 60, 40));
     iris.setColorAt(0.75, QColor(200, 20, 15));
@@ -74,8 +68,20 @@ void ScreenRecorder::paintEvent(QPaintEvent *event) {
     // vertical slit pupil
     p.setBrush(QColor(5, 5, 5));
     p.drawEllipse(c, ri * 0.20, ri * 0.82);
+    // while recording, a thin edge flashes so you can still tell
+    if (recording) {
+      p.setBrush(Qt::NoBrush);
+      p.setPen(QPen(recording_color, 7));
+      p.drawEllipse(c, R - 4, R - 4);
+      p.setPen(Qt::NoPen);
+    }
   } else {
-    // big glossy black eye
+    // dark base, electric blue ring (flashes while recording), big glossy black eye
+    p.setBrush(QColor(20, 20, 20, 230));
+    p.drawEllipse(full);
+    p.setBrush(recording ? recording_color : QColor(0x1F, 0x6B, 0xFF));
+    p.drawEllipse(c, R * 0.84, R * 0.84);
+    ri = R * 0.68;
     QRadialGradient eye(c, ri);
     eye.setColorAt(0.0, QColor(36, 36, 44));
     eye.setColorAt(0.7, QColor(10, 10, 14));
@@ -88,6 +94,38 @@ void ScreenRecorder::paintEvent(QPaintEvent *event) {
   p.drawEllipse(QPointF(c.x() - ri * 0.42, c.y() - ri * 0.48), ri * 0.20, ri * 0.13);
   p.setBrush(QColor(255, 255, 255, 140));
   p.drawEllipse(QPointF(c.x() + ri * 0.40, c.y() + ri * 0.42), ri * 0.07, ri * 0.07);
+
+  // eyelid (blink): slides up from the bottom. Day: see-through gold-veined membrane like the red-eyed tree frog.
+  // Night: dark blue lid to match the dart frog.
+  if (lid > 0.01f) {
+    QPainterPath eyeClip;
+    eyeClip.addEllipse(c, ri, ri);
+    p.save();
+    p.setClipPath(eyeClip);
+    const qreal top = c.y() + ri - lid * ri * 2.1;
+    const QRectF lidRect(c.x() - ri * 1.4, top, ri * 2.8, ri * 2.4);
+    p.setPen(Qt::NoPen);
+    if (!night) {
+      p.setBrush(QColor(236, 206, 120, 165));
+      p.drawEllipse(lidRect);
+      QPainterPath lidClip;
+      lidClip.addEllipse(lidRect);
+      p.setClipPath(lidClip, Qt::IntersectClip);
+      p.setPen(QPen(QColor(196, 150, 40, 200), 2.0));
+      p.setBrush(Qt::NoBrush);
+      for (int k = -3; k <= 3; k++) {  // fine veins
+        QPainterPath vein;
+        const qreal vx = c.x() + k * ri * 0.28;
+        vein.moveTo(vx, c.y() + ri);
+        vein.cubicTo(vx + ri * 0.15, c.y() + ri * 0.3, vx - ri * 0.15, c.y() - ri * 0.3, vx + k * ri * 0.05, c.y() - ri);
+        p.drawPath(vein);
+      }
+    } else {
+      p.setBrush(QColor(14, 30, 72, 238));
+      p.drawEllipse(lidRect);
+    }
+    p.restore();
+  }
 }
 
 void ScreenRecorder::openEncoder(const char *filename) {
@@ -166,6 +204,27 @@ void ScreenRecorder::update_screen() {
   if (uiState()->scene.night_mode != last_night_mode) {  // repaint the eye when day/night switches
     last_night_mode = uiState()->scene.night_mode;
     update();
+  }
+
+  // Smart Eco fork: blink every 20-30 s at random, like a real frog (they rarely blink). ~0.45 s, lid up then down.
+  {
+    constexpr int BLINK_MS = 450;
+    const long long now = milliseconds();
+    if (next_blink_ms == 0) next_blink_ms = now + 20000 + rand() % 10001;
+    if (blink_start_ms < 0 && now >= next_blink_ms && isVisible()) {
+      blink_start_ms = now;
+    }
+    if (blink_start_ms >= 0) {
+      const float t = float(now - blink_start_ms) / BLINK_MS;
+      if (t >= 1.0f) {
+        lid = 0.0f;
+        blink_start_ms = -1;
+        next_blink_ms = now + 20000 + rand() % 10001;
+      } else {
+        lid = std::sin(float(M_PI) * t);  // 0 -> closed -> 0
+      }
+      update();
+    }
   }
   if (!uiState()->scene.started) {
     if (recording) {

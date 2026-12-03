@@ -38,6 +38,10 @@ private:
 
   bool recording;
   bool last_night_mode = false;
+  // Smart Eco fork: occasional frog blink (lid slides up from the bottom)
+  long long next_blink_ms = 0;
+  long long blink_start_ms = -1;
+  float lid = 0.0f;
   int frame;
   int recording_height;
   int recording_width;

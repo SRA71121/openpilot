@@ -101,10 +101,12 @@ void OnroadWindow::updateState(const UIState &s) {
   }
 
   QColor bgColor = bg_colors[s.status];
-  // Smart Eco fork: the border is the frog's "body" while Always On Lateral steers -
-  // lime green by day (red-eyed tree frog), electric blue at night (blue poison dart frog).
-  if (s.status == STATUS_LATERAL_ACTIVE) {
+  // Smart Eco fork: the border stays black (off, or steering only) and only lights up when openpilot is fully
+  // driving - lime green by day (red-eyed tree frog), electric blue at night (blue poison dart frog).
+  if (s.status == STATUS_ENGAGED) {
     bgColor = s.scene.night_mode ? QColor(ELECTRIC_BLUE.red(), ELECTRIC_BLUE.green(), ELECTRIC_BLUE.blue(), 0xf1) : DAY_FROG_GREEN;
+  } else if (s.status == STATUS_DISENGAGED || s.status == STATUS_LATERAL_ACTIVE) {
+    bgColor = QColor(0x00, 0x00, 0x00, 0xf1);
   }
   Alert alert = Alert::get(*(s.sm), s.scene.started_frame);
   alerts->updateAlert(alert);
@@ -348,7 +350,12 @@ void OnroadAlerts::paintEvent(QPaintEvent *event) {
   // draw background + gradient
   p.setPen(Qt::NoPen);
   p.setCompositionMode(QPainter::CompositionMode_SourceOver);
-  p.setBrush(QBrush(alert_colors[alert.status]));
+  QColor alertBg = alert_colors[alert.status];
+  // Smart Eco fork: Reverse Gear matches the frog theme - lime green by day, electric blue at night
+  if (alert.type.startsWith("reverseGear")) {
+    alertBg = scene.night_mode ? QColor(ELECTRIC_BLUE.red(), ELECTRIC_BLUE.green(), ELECTRIC_BLUE.blue(), 0xf1) : QColor(0x4F, 0x86, 0x17, 0xf1);  // deeper lime so white text stays readable
+  }
+  p.setBrush(QBrush(alertBg));
   p.drawRoundedRect(r, radius, radius);
 
   QLinearGradient g(0, r.y(), 0, r.bottom());
@@ -668,7 +675,7 @@ void AnnotatedCameraWidget::drawHud(QPainter &p) {
     } else if (!scene.night_mode) {
       p.setPen(QPen(DAY_FROG_ORANGE, 6));  // day theme accent
     } else {
-      p.setPen(QPen(whiteColor(75), 6));
+      p.setPen(QPen(ELECTRIC_BLUE, 6));  // night theme accent: the dart frog's electric blue
     }
     p.setBrush(blackColor(166));
     drawRoundedRect(p, set_speed_rect, top_radius, top_radius, bottom_radius, bottom_radius);
@@ -805,10 +812,11 @@ void AnnotatedCameraWidget::drawLaneLines(QPainter &painter, const UIState *s) {
 
   SubMaster &sm = *(s->sm);
 
-  // lanelines (Stephen: black; fades with the model's confidence like stock)
+  // lanelines (Stephen: white by day, black at night; fades with the model's confidence like stock)
+  const float lineShade = scene.night_mode ? 0.0 : 1.0;
   for (int i = 0; i < std::size(scene.lane_line_vertices); ++i) {
     if (true) {
-      painter.setBrush(QColor::fromRgbF(0.0, 0.0, 0.0, std::clamp<float>(scene.lane_line_probs[i], 0.0, 0.7)));
+      painter.setBrush(QColor::fromRgbF(lineShade, lineShade, lineShade, std::clamp<float>(scene.lane_line_probs[i], 0.0, 0.7)));
     } else if (currentHolidayTheme != 0) {
       painter.setBrush(std::get<3>(holidayThemeConfiguration[currentHolidayTheme]).begin()->second);
     } else if (customColors != 0) {
@@ -819,10 +827,10 @@ void AnnotatedCameraWidget::drawLaneLines(QPainter &painter, const UIState *s) {
     painter.drawPolygon(scene.lane_line_vertices[i]);
   }
 
-  // road edges (Stephen: black; fades with the model's uncertainty like stock)
+  // road edges (Stephen: same as lane lines - white by day, black at night)
   for (int i = 0; i < std::size(scene.road_edge_vertices); ++i) {
     if (true) {
-      painter.setBrush(QColor::fromRgbF(0.0, 0.0, 0.0, std::clamp<float>(1.0 - scene.road_edge_stds[i], 0.0, 1.0)));
+      painter.setBrush(QColor::fromRgbF(lineShade, lineShade, lineShade, std::clamp<float>(1.0 - scene.road_edge_stds[i], 0.0, 1.0)));
     } else if (currentHolidayTheme != 0) {
       painter.setBrush(std::get<3>(holidayThemeConfiguration[currentHolidayTheme]).begin()->second);
     } else if (customColors != 0) {
@@ -899,16 +907,15 @@ void AnnotatedCameraWidget::drawLaneLines(QPainter &painter, const UIState *s) {
 
   // Stephen's mode colors (override themes/acceleration coloring):
   //   Day (tree frog): Always On Lateral fill lime green, outline electric blue. Night: electric blue fill, black outline.
-  //   Fully engaged = soft silver, off = faint neutral. Lane lines and road edges black.
+  //   Same colors whether steering only or fully engaged (no silver); off = faint neutral.
   const UIStatus mode = uiState()->status;
-  const QColor modeFill = mode == STATUS_LATERAL_ACTIVE ? (scene.night_mode ? ELECTRIC_BLUE : DAY_FROG_GREEN)
-                        : (mode == STATUS_ENGAGED || mode == STATUS_OVERRIDE) ? QColor(0xB8, 0xC2, 0xCC)
-                        : QColor(0x80, 0x80, 0x80);
+  const bool modeOn = mode == STATUS_LATERAL_ACTIVE || mode == STATUS_ENGAGED || mode == STATUS_OVERRIDE;
+  const QColor modeFill = modeOn ? (scene.night_mode ? ELECTRIC_BLUE : DAY_FROG_GREEN) : QColor(0x80, 0x80, 0x80);
   const QColor modeEdge = scene.night_mode ? QColor(0x00, 0x00, 0x00) : ELECTRIC_BLUE;  // day: tree-frog blue flanks; night: black edges on the blue path
-  const bool modeOff = !(mode == STATUS_LATERAL_ACTIVE || mode == STATUS_ENGAGED || mode == STATUS_OVERRIDE);
+  const bool modeOff = !modeOn;
   bg = QLinearGradient(0, height(), 0, 0);
   // Day lime is far brighter than the night blue, so it gets less opacity to look equally see-through
-  const bool dayLime = mode == STATUS_LATERAL_ACTIVE && !scene.night_mode;
+  const bool dayLime = modeOn && !scene.night_mode;
   bg.setColorAt(0.0, QColor(modeFill.red(), modeFill.green(), modeFill.blue(), modeOff ? 30 : (dayLime ? 90 : 140)));
   bg.setColorAt(0.5, QColor(modeFill.red(), modeFill.green(), modeFill.blue(), modeOff ? 20 : (dayLime ? 65 : 110)));
   bg.setColorAt(1.0, QColor(modeFill.red(), modeFill.green(), modeFill.blue(), 0));
@@ -1097,14 +1104,12 @@ void AnnotatedCameraWidget::drawLead(QPainter &painter, const cereal::RadarState
   float g_yo = sz / 10;
 
   QPointF glow[] = {{x + (sz * 1.35) + g_xo, y + sz + g_yo}, {x, y - g_yo}, {x - (sz * 1.35) - g_xo, y + sz + g_yo}};
-  painter.setBrush(scene.night_mode ? QColor(218, 202, 37, 255) : QColor(255, 190, 110, 255));
+  painter.setBrush(QColor(218, 202, 37, 255));  // stock glow (no orange - orange is only on the set-speed box)
   painter.drawPolygon(glow, std::size(glow));
 
   // chevron
   QPointF chevron[] = {{x + (sz * 1.25), y + sz}, {x, y}, {x - (sz * 1.25), y + sz}};
-  if (!scene.night_mode) {
-    painter.setBrush(QColor(DAY_FROG_ORANGE.red(), DAY_FROG_ORANGE.green(), DAY_FROG_ORANGE.blue(), fillAlpha));  // day theme accent
-  } else if (currentHolidayTheme != 0) {
+  if (currentHolidayTheme != 0) {
     painter.setBrush(std::get<3>(holidayThemeConfiguration[currentHolidayTheme]).begin()->second);
   } else if (customColors != 0) {
     painter.setBrush(std::get<3>(themeConfiguration[customColors]).begin()->second);
@@ -1685,45 +1690,83 @@ void Compass::paintEvent(QPaintEvent *event) {
   }
 }
 
-// Smart Eco: live 0-10 score, live kW, trip average, and full-pack range at the current pace.
-// Score colors: green 8+, yellow 5-8, red under 5. Stopped: reads 0.0 in neutral gray.
+// Smart Eco fork: eco bar - a slim see-through strip along the bottom, right of the driver-monitoring face.
+// Basic: just the 0-10 score. Detailed: score, motor output (kW) and efficiency (mi/kWh).
+// The score's color fades smoothly red -> amber -> yellow -> yellow-green -> green (same day and night),
+// and every number is a ~10 s average refreshed once a second (see ui.cc). Stopped: score reads 0.0 in gray.
+static QColor ecoScoreColor(float score) {
+  struct Stop { float at; int r, g, b; };
+  static const Stop stops[] = {
+    {0.0f, 0xD6, 0x50, 0x50},   // red
+    {3.5f, 0xE0, 0x96, 0x3C},   // amber
+    {5.5f, 0xE2, 0xC4, 0x3C},   // yellow
+    {7.5f, 0xAA, 0xCD, 0x46},   // yellow-green
+    {9.0f, 0x4C, 0xC3, 0x6A},   // green
+    {10.0f, 0x4C, 0xC3, 0x6A},
+  };
+  score = std::clamp(score, 0.0f, 10.0f);
+  for (int i = 0; i < (int)std::size(stops) - 1; i++) {
+    const Stop &a = stops[i], &b = stops[i + 1];
+    if (score <= b.at) {
+      const float t = (score - a.at) / (b.at - a.at);
+      return QColor(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t);
+    }
+  }
+  return QColor(0x4C, 0xC3, 0x6A);
+}
+
 void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
   const UIScene &s = uiState()->scene;
   p.save();
 
-  const int w = 250, h = 190;
-  const int x = rightHandDrive ? width() - UI_BORDER_SIZE - 30 - w : UI_BORDER_SIZE + 30;
-  const int y = height() / 2 - h / 2;
-  QRect box(x, y, w, h);
+  const bool detail = s.eco_detail;
+  const int h = 76;
+  const int w = detail ? 1220 : 300;
+  const bool statusBar = alwaysOnLateral || conditionalExperimental || roadNameUI;
+  int x = UI_BORDER_SIZE + btn_size + 40 + (onroadAdjustableProfiles ? 250 : 0) + (statusBar ? 25 : 0);
+  if (rightHandDM) x = width() - x - w;
+  const int y = height() - h - (statusBar ? 60 : 25);
+  const QRect bar(x, y, w, h);
 
-  p.setPen(s.night_mode ? QPen(Qt::NoPen) : QPen(DAY_FROG_ORANGE, 4));  // day theme accent
-  p.setBrush(QColor(0, 0, 0, 140));
-  p.drawRoundedRect(box, 24, 24);
+  p.setPen(Qt::NoPen);
+  p.setBrush(QColor(0, 0, 0, 95));  // see-through
+  p.drawRoundedRect(bar, 22, 22);
 
-  const QColor dim(0xB0, 0xB8, 0xC0);
+  const QColor dim(0xC8, 0xCE, 0xD4, 210);
   const bool stopped = s.eco_stopped;
-  const float score = stopped ? 0.0f : s.eco_score;
-  QColor scoreColor = stopped ? dim
-                    : score >= 8.0f ? QColor(0x4C, 0xC3, 0x6A)
-                    : score >= 5.0f ? QColor(0xE6, 0xC2, 0x29)
-                    : QColor(0xE0, 0x64, 0x64);
+  const float score = stopped ? 0.0f : std::max(s.eco_score_shown, 0.0f);
+  const QColor scoreColor = stopped ? QColor(0xB0, 0xB8, 0xC0) : ecoScoreColor(score);
 
-  p.setPen(dim);
-  p.setFont(InterFont(30, QFont::DemiBold));
-  p.drawText(QRect(x + 22, y + 14, w - 44, 34), Qt::AlignLeft | Qt::AlignVCenter, "ECO");
+  auto drawPair = [&](const QRect &r, const QString &label, const QString &value, const QColor &valueColor) {
+    p.setFont(InterFont(32, QFont::DemiBold));
+    const int lw = QFontMetrics(p.font()).horizontalAdvance(label);
+    p.setFont(InterFont(46, QFont::Bold));
+    const int vw = QFontMetrics(p.font()).horizontalAdvance(value);
+    const int gap = 18;
+    int cx = r.x() + (r.width() - (lw + gap + vw)) / 2;
+    p.setPen(dim);
+    p.setFont(InterFont(32, QFont::DemiBold));
+    p.drawText(QRect(cx, r.y(), lw, r.height()), Qt::AlignVCenter | Qt::AlignLeft, label);
+    p.setPen(valueColor);
+    p.setFont(InterFont(46, QFont::Bold));
+    p.drawText(QRect(cx + lw + gap, r.y(), vw, r.height()), Qt::AlignVCenter | Qt::AlignLeft, value);
+  };
 
-  p.setPen(scoreColor);
-  p.setFont(InterFont(66, QFont::Bold));
-  p.drawText(QRect(x + 22, y + 6, w - 44, 80), Qt::AlignRight | Qt::AlignVCenter, QString::number(score, 'f', 1));
-
-  p.setPen(dim);
-  p.setFont(InterFont(28));
-  QString kw = s.eco_drive_kw > -900.0f ? QString("%1 kW").arg(s.eco_drive_kw, 0, 'f', 1) : QString("-- kW");
-  p.drawText(QRect(x + 22, y + 84, w - 44, 32), Qt::AlignLeft | Qt::AlignVCenter, kw);
-  QString trip = s.eco_trip_score >= 0 ? QString("trip %1").arg(s.eco_trip_score, 0, 'f', 1) : QString("trip --");
-  p.drawText(QRect(x + 22, y + 116, w - 44, 32), Qt::AlignLeft | Qt::AlignVCenter, trip);
-  QString pace = s.eco_pace_range > 0 ? QString("%1 mi pace").arg(std::min(s.eco_pace_range, 999.0f), 0, 'f', 0) : QString("-- mi pace");
-  p.drawText(QRect(x + 22, y + 148, w - 44, 32), Qt::AlignLeft | Qt::AlignVCenter, pace);
+  const QString scoreText = QString::number(score, 'f', 1);
+  if (!detail) {
+    drawPair(bar, "ECO", scoreText, scoreColor);
+  } else {
+    const int c1 = 260, c2 = 470;
+    drawPair(QRect(x, y, c1, h), "ECO", scoreText, scoreColor);
+    const QString kw = QString("%1 kW").arg(s.eco_kw_shown, 0, 'f', 1);
+    drawPair(QRect(x + c1, y, c2, h), "Motor output", kw, Qt::white);
+    const QString eff = s.eco_eff_shown > 0 ? QString("%1 mi/kWh").arg(s.eco_eff_shown, 0, 'f', 1) : QString("-- mi/kWh");
+    drawPair(QRect(x + c1 + c2, y, w - c1 - c2, h), "Efficiency", eff, Qt::white);
+    // thin dividers
+    p.setPen(QPen(QColor(255, 255, 255, 40), 2));
+    p.drawLine(x + c1, y + 16, x + c1, y + h - 16);
+    p.drawLine(x + c1 + c2, y + 16, x + c1 + c2, y + h - 16);
+  }
 
   p.restore();
 }

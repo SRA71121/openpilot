@@ -272,6 +272,27 @@ static void update_state(UIState *s) {
     scene.eco_stopped = v_ego < (scene.eco_stopped ? 0.9f : 0.3f);  // ~2 mph to wake, ~0.7 mph to sleep
   }
   scene.eco_alive = sm.alive("smartEcoState");
+
+  // Smart Eco fork: smooth the eco bar numbers (~10 s average) and only refresh what's shown once a second,
+  // so they drift instead of flickering with every pedal movement.
+  {
+    constexpr float TAU = 10.0f, DT = 1.0f / UI_FREQ;
+    const float k = DT / TAU;
+    const float mph = sm["carState"].getCarState().getVEgo() * 2.23694f;
+    const float kw = scene.eco_drive_kw > -900.0f ? scene.eco_drive_kw : 0.0f;
+    if (scene.eco_score >= 0) {
+      scene.eco_score_avg = scene.eco_score_avg < 0 ? scene.eco_score : scene.eco_score_avg + (scene.eco_score - scene.eco_score_avg) * k;
+    }
+    scene.eco_kw_avg += (kw - scene.eco_kw_avg) * k;
+    scene.eco_mph_avg += (mph - scene.eco_mph_avg) * k;
+    if (sm.frame - scene.eco_shown_frame >= UI_FREQ) {
+      scene.eco_shown_frame = sm.frame;
+      scene.eco_score_shown = scene.eco_score_avg;
+      scene.eco_kw_shown = scene.eco_kw_avg;
+      // mi/kWh only makes sense while the motor is pulling; coasting/regen shows "--"
+      scene.eco_eff_shown = (scene.eco_kw_avg > 1.0f && scene.eco_mph_avg > 3.0f) ? std::min(scene.eco_mph_avg / scene.eco_kw_avg, 9.9f) : -1.0f;
+    }
+  }
   if (sm.updated("frogpilotPlan")) {
     auto frogpilotPlan = sm["frogpilotPlan"].getFrogpilotPlan();
     if (scene.blind_spot_path) {
@@ -313,15 +334,15 @@ static void update_state(UIState *s) {
 
   // Smart Eco fork: Night Mode from the camera light sensor (0 dark .. 100 bright).
   // Thresholds from the 2026-11-27 dusk drive (OX03C10): overcast daytime read ~98-99, the Bolt's own dash dimmed
-  // around 96-98, full dusk was ~93. Needs 30 s past the threshold to switch either way so tunnels, overpasses and
-  // streetlights don't flicker it.
+  // around 96-98, full dusk was ~93. Needs 10 s past the threshold to switch either way so a tunnel, overpass or
+  // passing headlights doesn't flicker it.
   {
     constexpr float NIGHT_ENTER = 97.0f, NIGHT_EXIT = 98.0f;
     static int night_frames = 0;
     if (scene.night_mode_enabled && scene.started) {
       const bool past = scene.night_mode ? scene.light_sensor > NIGHT_EXIT : scene.light_sensor < NIGHT_ENTER;
       night_frames = past ? night_frames + 1 : 0;
-      if (night_frames > 30 * UI_FREQ) {
+      if (night_frames > 10 * UI_FREQ) {
         scene.night_mode = !scene.night_mode;
         night_frames = 0;
       }
@@ -372,6 +393,7 @@ void ui_update_frogpilot_params(UIState *s) {
   scene.pedals_on_ui = custom_onroad_ui && params.getBool("PedalsOnUI");
   scene.road_name_ui = custom_onroad_ui && params.getBool("RoadNameUI");
   scene.smart_eco_score_ui = params.getBool("SmartEcoCruise") && params.getBool("SmartEcoScoreUI");
+  scene.eco_detail = params.getBool("SmartEcoScoreDetail");
 
   bool custom_theme = params.getBool("CustomTheme");
   scene.custom_colors = custom_theme ? params.getInt("CustomColors") : 0;

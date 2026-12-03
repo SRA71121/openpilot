@@ -139,6 +139,7 @@ def manager_init() -> None:
     ("SmartEcoLimiter", "0"),
     ("SmartEcoSagBand", "3"),
     ("SmartEcoScoreUI", "1"),
+    ("SmartEcoScoreDetail", "0"),
     ("SmartEcoB1Min", "4"),
     ("SmartEcoB1Max", "5"),
     ("SmartEcoB2Min", "10"),

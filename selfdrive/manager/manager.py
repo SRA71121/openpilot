@@ -85,6 +85,19 @@ def enable_detailed_eco_bar_once(params, params_storage) -> None:
     cloudlog.exception("Smart Eco: detailed eco bar enable failed")
 
 
+def enable_lateral_jerk_once(params, params_storage) -> None:
+  # Smart Eco fork (Dec 2026, Stephen's request): one time, turn Use Lateral Jerk back on (part of his best
+  # steering setup). After that the toggle is his to change.
+  try:
+    if (params.get("SmartEcoLatJerkOn", encoding="utf-8") or "") == "1":
+      return
+    params.put_bool("UseLateralJerk", True)
+    params_storage.put_bool("UseLateralJerk", True)
+    params.put("SmartEcoLatJerkOn", "1")
+  except Exception:
+    cloudlog.exception("Smart Eco: lateral jerk enable failed")
+
+
 def manager_init() -> None:
   save_bootlog()
 
@@ -182,6 +195,7 @@ def manager_init() -> None:
     ("SmartEcoScoreUI", "1"),
     ("SmartEcoScoreDetail", "0"),
     ("SmartEcoRegenCurves", "1"),
+    ("LatJerkLookahead", "2.0"),
     ("SmartEcoB1Min", "4"),
     ("SmartEcoB1Max", "5"),
     ("SmartEcoB2Min", "10"),
@@ -413,6 +427,7 @@ def manager_init() -> None:
   set_standard_personality_once(params, params_storage)
   enable_lead_departing_once(params, params_storage)
   enable_detailed_eco_bar_once(params, params_storage)
+  enable_lateral_jerk_once(params, params_storage)
 
   # Create folders needed for msgq
   try:

@@ -4,6 +4,7 @@ import numpy as np
 
 from cereal import log
 from openpilot.common.filter_simple import FirstOrderFilter
+from openpilot.common.params import Params
 from openpilot.common.numpy_fast import interp
 from openpilot.selfdrive.car.interfaces import LatControlInputs
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, apply_deadzone
@@ -85,6 +86,13 @@ class LatControlTorque(LatControl):
       # using a "future" value that is actually planned to occur before the "current" desired
       # value, which is offset by the steerActuatorDelay.
       self.friction_look_ahead_v = [1.4, 2.0] # how many seconds in the future to look ahead in [0, ~2.1] in 0.1 increments
+      # Smart Eco fork: "Curve Entry" slider sets the highway look-ahead; city uses 70% of it (same ratio as the 1.4/2.0 default)
+      try:
+        hwy = min(max(Params().get_float("LatJerkLookahead"), 1.0), 2.5)
+        if hwy > 0:
+          self.friction_look_ahead_v = [round(hwy * 0.7, 2), hwy]
+      except Exception:
+        pass
       self.friction_look_ahead_bp = [9.0, 30.0] # corresponding speeds in m/s in [0, ~40] in 1.0 increments
 
       # Scaling the lateral acceleration "friction response" could be helpful for some.

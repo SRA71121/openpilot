@@ -1,3 +1,4 @@
+#include <QFileInfo>
 #include "selfdrive/ui/qt/offroad/settings.h"
 
 #include <cassert>
@@ -465,6 +466,55 @@ DevicePanel::DevicePanel(SettingsWindow *parent) : ListWidget(parent) {
     }
   });
   addItem(toggleBackup);
+
+  // Smart Eco fork: one-tap save/restore of every setting, kept in /persist so it survives a reinstall or reset.
+  // Skips device identity and update bookkeeping so the updater and comma connect aren't confused.
+  {
+    static const char *SNAP_DIR = "/persist/comma/smart_eco_settings/";
+    static const char *EXCLUDES = " --exclude='Git*' --exclude='Updater*' --exclude='Update*' --exclude='LastUpdate*'"
+                                  " --exclude='InstallDate' --exclude='Version' --exclude='ReleaseNotes' --exclude='DongleId'"
+                                  " --exclude='HardwareSerial' --exclude='IMEI' --exclude='AccessToken' --exclude='ApiCache_*'"
+                                  " --exclude='Athenad*' --exclude='BootCount' --exclude='CurrentRoute' --exclude='LastAthenaPingTime'"
+                                  " --exclude='CarParams*' --exclude='Offroad_*' --exclude='PandaSignatures' --exclude='IsOnroad'"
+                                  " --exclude='IsOffroad' --exclude='IsEngaged' --exclude='IsDriverViewEnabled' --exclude='IsTakingSnapshot'"
+                                  " --exclude='IsReleaseBranch' --exclude='IsTestedBranch' --exclude='DoReboot' --exclude='DoShutdown'"
+                                  " --exclude='DoUninstall' ";
+    auto savedLabel = []() -> QString {
+      QDir dir(SNAP_DIR);
+      if (!dir.exists() || dir.isEmpty()) return tr("Not saved yet");
+      QFileInfo dirInfo(SNAP_DIR);
+      return tr("Saved ") + dirInfo.lastModified().toString("MMM d, yyyy h:mm AP");
+    };
+
+    FrogPilotButtonsControl *mySettings = new FrogPilotButtonsControl(tr("My Settings (Survives Reinstall)"),
+      tr("Save: keeps a copy of every setting where a reinstall or reset can't erase it. Restore: puts them all back and reboots. "
+         "Save again whenever you change something you want to keep."), "", {tr("Save"), tr("Restore")});
+    mySettings->setValue(savedLabel());
+
+    connect(mySettings, &FrogPilotButtonsControl::buttonClicked, [=](int id) {
+      if (id == 0) {
+        if (!ConfirmationDialog::confirm(tr("Save your current settings? This replaces the previous saved copy."), tr("Save"), this)) return;
+        std::string cmd = std::string("mkdir -p ") + SNAP_DIR + " && rsync -a --delete" + EXCLUDES + "/data/params/d/ " + SNAP_DIR +
+                          " && touch " + SNAP_DIR;
+        int result = std::system(cmd.c_str());
+        mySettings->setValue(result == 0 ? savedLabel() : tr("Save failed"));
+      } else {
+        QDir dir(SNAP_DIR);
+        if (!dir.exists() || dir.isEmpty()) {
+          ConfirmationDialog::alert(tr("No saved settings yet. Tap Save first."), this);
+          return;
+        }
+        if (!ConfirmationDialog::confirm(tr("Restore your saved settings (%1)? The comma will reboot.").arg(savedLabel()), tr("Restore"), this)) return;
+        std::string cmd = std::string("rsync -a") + EXCLUDES + SNAP_DIR + " /data/params/d/";
+        if (std::system(cmd.c_str()) == 0) {
+          Hardware::reboot();
+        } else {
+          mySettings->setValue(tr("Restore failed"));
+        }
+      }
+    });
+    addItem(mySettings);
+  }
 
   // Panda flashing button
   auto flashPandaBtn = new ButtonControl(tr("Flash Panda"), tr("FLASH"), "Use this button to troubleshoot and update the Panda device's firmware.");

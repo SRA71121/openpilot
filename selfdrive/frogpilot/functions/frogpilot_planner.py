@@ -14,6 +14,8 @@ from openpilot.selfdrive.frogpilot.functions.conditional_experimental_mode impor
 from openpilot.selfdrive.frogpilot.functions.map_turn_speed_controller import MapTurnSpeedController
 from openpilot.selfdrive.frogpilot.functions.speed_limit_controller import SpeedLimitController
 from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoLongControl, parse_config
+from openpilot.selfdrive.frogpilot.functions.regen_curves import curve_min_accel
+from openpilot.selfdrive.car.gm.values import EV_CAR as GM_EV_CAR
 
 
 TARGET_LAT_A = 1.9  # m/s^2
@@ -52,7 +54,10 @@ class FrogPilotPlanner:
     v_cruise_changed = (self.mtsc_target or self.vtsc_target) < v_cruise
 
     # Configure the deceleration profile
-    if v_cruise_changed:
+    if v_cruise_changed and self.regen_curves:
+      # Smart Eco fork: slow for curves on regen, not the friction brakes (see regen_curves.py)
+      min_accel = curve_min_accel(v_ego, min(self.mtsc_target, self.vtsc_target), A_CRUISE_MIN)
+    elif v_cruise_changed:
       min_accel = A_CRUISE_MIN
     elif self.deceleration_profile == 1:
       min_accel = self.fpf.get_min_accel_eco(v_ego)
@@ -277,6 +282,7 @@ class FrogPilotPlanner:
     else:
       self.eco_long = None
 
+    self.regen_curves = self.CP.carName == "gm" and self.CP.carFingerprint in GM_EV_CAR and params.get_bool("SmartEcoRegenCurves")
     self.map_turn_speed_controller = params.get_bool("MTSCEnabled")
     if self.map_turn_speed_controller:
       self.mtsc_curvature_check = params.get_bool("MTSCCurvatureCheck")

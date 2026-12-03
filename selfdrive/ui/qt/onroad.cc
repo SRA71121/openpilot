@@ -710,6 +710,17 @@ void AnnotatedCameraWidget::drawHud(QPainter &p) {
     p.setPen(set_speed_color);
     p.drawText(set_speed_rect.adjusted(0, 77, 0, 0), Qt::AlignTop | Qt::AlignHCenter, setSpeedStr);
 
+    // Smart Eco fork: small "RAIN MODE" tag under the MAX box while rain mode is on
+    if (scene.rain_mode) {
+      const QRect tag(set_speed_rect.x(), set_speed_rect.bottom() + 14, set_speed_rect.width(), 52);
+      p.setPen(Qt::NoPen);
+      p.setBrush(QColor(ELECTRIC_BLUE.red(), ELECTRIC_BLUE.green(), ELECTRIC_BLUE.blue(), 210));
+      p.drawRoundedRect(tag, 18, 18);
+      p.setPen(Qt::white);
+      p.setFont(InterFont(30, QFont::DemiBold));
+      p.drawText(tag, Qt::AlignCenter, tr("RAIN MODE"));
+    }
+
     const QRect sign_rect = set_speed_rect.adjusted(sign_margin, default_size.height(), -sign_margin, -sign_margin);
     // US/Canada (MUTCD style) sign
     if (has_us_speed_limit) {
@@ -1258,6 +1269,42 @@ void AnnotatedCameraWidget::showEvent(QShowEvent *event) {
   prev_draw_t = millis_since_boot();
 }
 
+// Smart Eco fork: rain mode button. One tap on/off; bigger following gap, gentler power, softer speed changes,
+// slower curves (see frogpilot_planner.py). Resets every time the comma starts.
+RainButton::RainButton(QWidget *parent) : QPushButton(parent) {
+  setFixedSize(144, 144);
+  QObject::connect(this, &QPushButton::clicked, [this]() {
+    UIScene &scene = uiState()->scene;
+    scene.rain_mode = !scene.rain_mode;
+    params.putBool("RainMode", scene.rain_mode);
+    update();
+  });
+}
+
+void RainButton::paintEvent(QPaintEvent *event) {
+  QPainter p(this);
+  p.setRenderHint(QPainter::Antialiasing);
+  const bool on = uiState()->scene.rain_mode;
+  const QPointF c(width() / 2.0, height() / 2.0);
+  const qreal R = width() / 2.0;
+  p.setPen(Qt::NoPen);
+  p.setBrush(on ? QColor(ELECTRIC_BLUE.red(), ELECTRIC_BLUE.green(), ELECTRIC_BLUE.blue(), 235) : QColor(0, 0, 0, 166));
+  p.drawEllipse(c, R, R);
+  // three raindrops
+  p.setBrush(QColor(255, 255, 255, on ? 255 : 220));
+  const struct { qreal dx, dy, s; } drops[] = {{-0.30, -0.10, 0.36}, {0.25, -0.28, 0.30}, {0.14, 0.34, 0.28}};
+  for (const auto &d : drops) {
+    const qreal x = c.x() + d.dx * R, y = c.y() + d.dy * R, s = d.s * R;
+    QPainterPath drop;
+    drop.moveTo(x, y - s);
+    drop.cubicTo(x + s * 0.15, y - s * 0.55, x + s * 0.62, y - s * 0.05, x + s * 0.62, y + s * 0.30);
+    drop.cubicTo(x + s * 0.62, y + s * 0.70, x + s * 0.30, y + s * 0.92, x, y + s * 0.92);
+    drop.cubicTo(x - s * 0.30, y + s * 0.92, x - s * 0.62, y + s * 0.70, x - s * 0.62, y + s * 0.30);
+    drop.cubicTo(x - s * 0.62, y - s * 0.05, x - s * 0.15, y - s * 0.55, x, y - s);
+    p.drawPath(drop);
+  }
+}
+
 // FrogPilot widgets
 void AnnotatedCameraWidget::initializeFrogPilotWidgets() {
   bottom_layout = new QHBoxLayout();
@@ -1273,6 +1320,10 @@ void AnnotatedCameraWidget::initializeFrogPilotWidgets() {
 
   map_settings_btn_bottom = new MapSettingsButton(this);
   bottom_layout->addWidget(map_settings_btn_bottom);
+
+  // Smart Eco fork: rain mode button, bottom right corner
+  rain_btn = new RainButton(this);
+  bottom_layout->addWidget(rain_btn);
 
   main_layout->addLayout(bottom_layout);
 

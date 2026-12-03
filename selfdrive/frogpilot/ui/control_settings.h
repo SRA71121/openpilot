@@ -49,7 +49,7 @@ private:
   std::set<QString> longitudinalTuneKeys = {"AccelerationProfile", "EcoTime30", "EcoTime60", "DecelerationProfile", "AggressiveAcceleration", "SmoothBraking", "StoppingDistance"};
   std::set<QString> mtscKeys = {"DisableMTSCSmoothing", "MTSCAggressiveness", "MTSCCurvatureCheck", "MTSCLimit"};
   std::set<QString> qolKeys = {"DisableOnroadUploads", "HigherBitrate", "NavChill", "PauseLateralOnSignal", "ReverseCruise", "SetSpeedOffset"};
-  std::set<QString> smartEcoKeys = {"SmartEcoScoreUI", "SmartEcoScoreDetail", "SmartEcoRegenCurves", "SmartEcoLimiter", "SmartEcoGlide", "SmartEcoGlideBand", "SmartEcoSagBand"};
+  std::set<QString> smartEcoKeys = {"SmartEcoScoreUI", "SmartEcoScoreDetail", "SmartEcoRegenCurves", "RainFollow", "SmartEcoLimiter", "SmartEcoGlide", "SmartEcoGlideBand", "SmartEcoSagBand"};
   std::set<QString> followWarningKeys = {"FollowWarningGap", "FollowWarningRedGap", "FollowWarningSpeed"};
   std::set<QString> battery12VKeys = {"SmartEco12VWarn", "SmartEco12VDrain"};
   std::vector<FrogPilotDualParamControl*> smartEcoBandRows;

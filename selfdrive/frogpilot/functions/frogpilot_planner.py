@@ -20,6 +20,12 @@ from openpilot.selfdrive.car.gm.values import EV_CAR as GM_EV_CAR
 
 TARGET_LAT_A = 1.9  # m/s^2
 
+# Smart Eco fork: rain mode settings
+RAIN_MAX_ACCEL = 0.9      # m/s^2 cap on acceleration while openpilot drives (about 0.09 g)
+RAIN_CURVE_SPEED = 0.9    # curve target speeds x0.9
+RAIN_CURVE_LAT_A = RAIN_CURVE_SPEED ** 2  # same 10% for vision curves (lat accel scales with speed squared)
+
+
 class FrogPilotPlanner:
   def __init__(self, CP, params, params_memory):
     self.CP = CP
@@ -45,10 +51,19 @@ class FrogPilotPlanner:
     self.eco_long = None
     self.eco_state = "off"
 
+    # Smart Eco fork: rain mode (one tap on the driving screen; resets every time the comma starts)
+    self.params = params
+    self.rain_mode = False
+    self.rain_frame = 0
+
     self.update_frogpilot_params(params)
 
   def update(self, carState, controlsState, modelData, mpc, sm, v_cruise, v_ego):
     enabled = controlsState.enabled
+
+    self.rain_frame += 1
+    if self.rain_frame % 20 == 0:  # check the rain button about once a second
+      self.rain_mode = self.params.get_bool("RainMode")
 
     # Use the stock deceleration profile to handle MTSC/VTSC more precisely
     v_cruise_changed = (self.mtsc_target or self.vtsc_target) < v_cruise
@@ -78,6 +93,8 @@ class FrogPilotPlanner:
     else:
       max_accel = ACCEL_MAX
 
+    if self.rain_mode:
+      max_accel = min(max_accel, RAIN_MAX_ACCEL)  # gentler power on wet pavement
     self.accel_limits = [min_accel, max_accel]
 
     # Update Conditional Experimental Mode
@@ -140,6 +157,8 @@ class FrogPilotPlanner:
         self.mtsc_target = v_cruise
       if v_ego - self.mtsc_limit >= self.mtsc_target:
         self.mtsc_target = v_cruise
+      elif self.rain_mode and self.mtsc_target < v_cruise:
+        self.mtsc_target = max(self.mtsc_target * RAIN_CURVE_SPEED, CRUISING_SPEED)
     else:
       self.mtsc_target = v_cruise
 
@@ -190,6 +209,8 @@ class FrogPilotPlanner:
 
       # Set the target lateral acceleration
       adjusted_target_lat_a = TARGET_LAT_A * self.turn_aggressiveness
+      if self.rain_mode:
+        adjusted_target_lat_a *= RAIN_CURVE_LAT_A  # rain: curves about 10% slower
 
       # Get the target velocity for the maximum curve
       self.vtsc_target = (adjusted_target_lat_a / max_curve)**0.5
@@ -247,6 +268,7 @@ class FrogPilotPlanner:
     self.aggressive_follow = params.get_float("AggressiveFollow")
     self.standard_follow = params.get_float("StandardFollow")
     self.relaxed_follow = params.get_float("RelaxedFollow")
+    self.rain_follow = min(max(params.get_float("RainFollow") or 4.0, 3.0), 4.5)
     self.aggressive_jerk = params.get_float("AggressiveJerk")
     self.standard_jerk = params.get_float("StandardJerk")
     self.relaxed_jerk = params.get_float("RelaxedJerk")

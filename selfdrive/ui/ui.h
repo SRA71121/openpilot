@@ -267,6 +267,7 @@ typedef struct UIScene {
   float eco_drive_kw = -999.0f;
   bool eco_stopped = true;
   bool eco_detail = false;
+  bool rain_mode = false;
   // smoothed (~10 s) values for the eco bar; the shown copies refresh once a second
   float eco_score_avg = -1.0f, eco_kw_avg = 0.0f, eco_mph_avg = 0.0f;
   float eco_score_shown = -1.0f, eco_kw_shown = 0.0f, eco_eff_shown = -1.0f;

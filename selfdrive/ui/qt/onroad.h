@@ -131,6 +131,15 @@ private:
   float acceleration;
 };
 
+class RainButton : public QPushButton {
+public:
+  explicit RainButton(QWidget *parent = 0);
+
+private:
+  void paintEvent(QPaintEvent *event) override;
+  Params params;
+};
+
 class PersonalityButton : public QPushButton {
 public:
   explicit PersonalityButton(QWidget *parent = 0);
@@ -208,6 +217,7 @@ private:
   Compass *compass_img;
   PedalIcons *pedal_icons;
   PersonalityButton *personality_btn;
+  RainButton *rain_btn;
   ScreenRecorder *recorder_btn;
 
   QHBoxLayout *bottom_layout;

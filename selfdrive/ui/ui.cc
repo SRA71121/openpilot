@@ -287,6 +287,7 @@ static void update_state(UIState *s) {
     scene.eco_mph_avg += (mph - scene.eco_mph_avg) * k;
     if (sm.frame - scene.eco_shown_frame >= UI_FREQ) {
       scene.eco_shown_frame = sm.frame;
+      scene.rain_mode = Params().getBool("RainMode");  // follows the button; resets when the comma starts
       scene.eco_score_shown = scene.eco_score_avg;
       scene.eco_kw_shown = scene.eco_kw_avg;
       // mi/kWh only makes sense while the motor is pulling; coasting/regen shows "--"

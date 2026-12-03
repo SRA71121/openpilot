@@ -196,6 +196,7 @@ def manager_init() -> None:
     ("SmartEcoScoreDetail", "0"),
     ("SmartEcoRegenCurves", "1"),
     ("LatJerkLookahead", "2.0"),
+    ("RainFollow", "4.0"),
     ("SmartEcoB1Min", "4"),
     ("SmartEcoB1Max", "5"),
     ("SmartEcoB2Min", "10"),

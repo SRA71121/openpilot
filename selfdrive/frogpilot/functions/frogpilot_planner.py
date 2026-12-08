@@ -1,3 +1,4 @@
+import datetime
 import cereal.messaging as messaging
 import numpy as np
 
@@ -13,7 +14,7 @@ from openpilot.selfdrive.frogpilot.functions.frogpilot_functions import CRUISING
 from openpilot.selfdrive.frogpilot.functions.conditional_experimental_mode import ConditionalExperimentalMode
 from openpilot.selfdrive.frogpilot.functions.map_turn_speed_controller import MapTurnSpeedController
 from openpilot.selfdrive.frogpilot.functions.speed_limit_controller import SpeedLimitController
-from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoLongControl, parse_config
+from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoLongControl, parse_config, read_season_bands
 from openpilot.selfdrive.frogpilot.functions.regen_curves import curve_min_accel
 from openpilot.selfdrive.frogpilot.functions.early_stop import EarlyStop
 from openpilot.common.realtime import DT_MDL
@@ -305,7 +306,7 @@ class FrogPilotPlanner:
     eco_limiter = eco_on and params.get_bool("SmartEcoLimiter")
     eco_glide = eco_on and params.get_bool("SmartEcoGlide")
     if eco_limiter or eco_glide:
-      bands = [(params.get_float(f"SmartEcoB{i}Min"), params.get_float(f"SmartEcoB{i}Max")) for i in range(1, 6)]
+      bands = read_season_bands(params.get_float, datetime.date.today().month)  # summer or winter set, by date
       cfg = parse_config(params.get("SmartEcoProfiles"), params.get("SmartEcoModel"), bands)
       glide_band = params.get_float("SmartEcoGlideBand") or 3.0
       sag_band = params.get_float("SmartEcoSagBand") or 3.0

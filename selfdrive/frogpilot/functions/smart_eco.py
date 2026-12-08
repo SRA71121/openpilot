@@ -34,6 +34,42 @@ DEFAULT_PROFILES = {
   ],
 }
 
+# Smart Eco fork (Dec 2026): seasonal band targets (min_kw, max_kw) for Residential, Local, County, Highway, High-speed.
+# max = power to hold the top speed of the band + room to accelerate; min = power to hold that top speed.
+# Winter needs ~20-25% more: cold dense air (~1.12 vs ~0.98 kg/m^3 on the Front Range) and cold tires/slush
+# (rolling resistance ~0.012 vs 0.009). Winter = November through March.
+SEASON_BANDS = {
+  "summer": [(2.5, 4.0), (6.0, 9.0), (11.0, 15.0), (19.0, 24.0), (25.5, 32.0)],
+  "winter": [(3.0, 5.0), (7.5, 11.0), (13.5, 17.0), (22.5, 27.0), (30.5, 36.0)],
+}
+WINTER_MONTHS = (11, 12, 1, 2, 3)
+
+
+def season_for_month(month: int) -> str:
+  return "winter" if month in WINTER_MONTHS else "summer"
+
+
+def seasonal_bands(season: str):
+  return list(SEASON_BANDS.get(season, SEASON_BANDS["summer"]))
+
+
+def season_param_prefix(season: str) -> str:
+  """Settings keys: SmartEcoS1Min..SmartEcoS5Max (summer), SmartEcoW1Min..SmartEcoW5Max (winter)."""
+  return "SmartEcoW" if season == "winter" else "SmartEcoS"
+
+
+def read_season_bands(get_float, month: int):
+  """Bands for the season this month falls in, from the comma's settings; a missing/zero value keeps the default."""
+  season = season_for_month(month)
+  prefix = season_param_prefix(season)
+  out = []
+  for i, (dlo, dhi) in enumerate(seasonal_bands(season), start=1):
+    lo = get_float(f"{prefix}{i}Min") or dlo
+    hi = get_float(f"{prefix}{i}Max") or dhi
+    out.append((lo, hi))
+  return out
+
+
 # 2022 Chevy Bolt EV starting point. mass_kg of None -> use CarParams mass.
 DEFAULT_MODEL = {
   "mass_kg": None,

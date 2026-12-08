@@ -13,6 +13,7 @@ CANParser in this process, NOT added to carstate's parser. If the message isn't
 on the bus, the car's CAN validity is unaffected; this daemon just stops looking
 after PROBE_S and falls back to the physics estimate.
 """
+import datetime
 import signal
 import time
 
@@ -21,7 +22,8 @@ from cereal import car, log
 from openpilot.common.params import Params
 from openpilot.common.realtime import Ratekeeper
 from openpilot.common.swaglog import cloudlog
-from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoInputs, EcoScore, MeasuredPower, SmartEcoMonitor, parse_config
+from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoInputs, EcoScore, MeasuredPower, SmartEcoMonitor, parse_config, \
+  read_season_bands
 from openpilot.selfdrive.frogpilot.functions import smart_eco_trips as trips
 
 RATE_HZ = 20
@@ -34,7 +36,7 @@ CHECKPOINT_S = 30.0
 
 
 def read_bands(params):
-  return [(params.get_float(f"SmartEcoB{i}Min"), params.get_float(f"SmartEcoB{i}Max")) for i in range(1, 6)]
+  return read_season_bands(params.get_float, datetime.date.today().month)  # summer or winter set, by date
 
 
 def make_hv_parser(CP):

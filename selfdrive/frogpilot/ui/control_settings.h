@@ -53,6 +53,7 @@ private:
   std::set<QString> followWarningKeys = {"FollowWarningGap", "FollowWarningRedGap", "FollowWarningSpeed"};
   std::set<QString> battery12VKeys = {"SmartEco12VWarn", "SmartEco12VDrain"};
   std::vector<FrogPilotDualParamControl*> smartEcoBandRows;
+  std::vector<QWidget*> smartEcoBandHeaders;  // Smart Eco fork: "Summer ceilings" / "Winter ceilings" labels
   ButtonControl *newBatteryButton;
   std::set<QString> speedLimitControllerKeys = {"SLCControls", "SLCQOL", "SLCVisuals"};
   std::set<QString> speedLimitControllerControlsKeys = {"Offset1", "Offset2", "Offset3", "Offset4", "SLCFallback", "SLCOverride", "SLCPriority"};

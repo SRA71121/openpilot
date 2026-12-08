@@ -89,7 +89,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"RainAutoWipers", "  Auto Rain Mode (Wipers)", "Optional. In daylight, turn Rain Mode on by itself once the wipers have run for 30 seconds "
                         "(tag reads RAIN · AUTO), and off again about 30 seconds after they stop. Quick wipes and car washes don't count. "
                         "Doesn't work at night (the car's signal is always on in the dark) - use the button. Off: Rain Mode is button-only.", ""},
-    {"SmartEcoLimiter", "Power Ceiling", "When openpilot controls your speed, limit acceleration to each speed band's kW ceiling below. The gas pedal always overrides it and braking is never limited.", ""},
+    {"SmartEcoLimiter", "Power Ceiling", "When openpilot controls your speed, limit acceleration to each speed band's kW ceiling below (summer or winter set, by date). The gas pedal always overrides it and braking is never limited.", ""},
     {"SmartEcoGlide", "Highway Glide", "Above 35 mph with openpilot controlling speed: coast down hills and let speed float a little above your set speed instead of regenerating, then glide back down. Turns off for close or slower lead cars and curves.", ""},
     {"SmartEcoGlideBand", "Glide Above Set Speed", "How far above your set speed Highway Glide may let the car coast before regen holds it.", ""},
     {"SmartEcoSagBand", "Allowed Slowdown On Climbs", "How far below your set speed the Power Ceiling may let the car slow on a hill before it holds speed anyway.", ""},
@@ -511,6 +511,9 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         for (FrogPilotDualParamControl *row : smartEcoBandRows) {
           row->setVisible(true);
         }
+        for (QWidget *header : smartEcoBandHeaders) {
+          header->setVisible(true);
+        }
       });
       toggle = smartEcoToggle;
     } else if (param == "FollowWarning") {
@@ -541,21 +544,31 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     } else if (param == "SmartEcoGlideBand") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 1, 5, std::map<int, QString>(), this, false, " mph");
     } else if (param == "SmartEcoSagBand") {
-      // Per-band kW ranges (min / max), listed in the Smart Eco section
+      // Smart Eco fork: per-band kW ranges (min / max), one set for summer and one for winter. The car uses whichever
+      // set matches the date (winter = November through March); the active set is labeled.
       const std::vector<std::pair<int, QString>> bandNames {
         {1, "Residential 0-20"}, {2, "Local 20-40"}, {3, "County 40-55"}, {4, "Highway 55-70"}, {5, "High-speed 70+"}};
-      for (const auto &[i, name] : bandNames) {
-        FrogPilotParamValueControl *bandMin = new FrogPilotParamValueControl(QString("SmartEcoB%1Min").arg(i), name + " min",
-                                                                             "Lower end of the eco range for this speed band (mph).", "",
-                                                                             0, 60, std::map<int, QString>(), this, false, " kW", 1, 0.5);
-        FrogPilotParamValueControl *bandMax = new FrogPilotParamValueControl(QString("SmartEcoB%1Max").arg(i), " max",
-                                                                             "Ceiling for this speed band. Scores, logs and the Power Ceiling use this value.", "",
-                                                                             0, 60, std::map<int, QString>(), this, false, " kW", 1, 0.5);
-        QObject::connect(bandMin, &FrogPilotParamValueControl::valueChanged, [this]() { updateToggles(); });
-        QObject::connect(bandMax, &FrogPilotParamValueControl::valueChanged, [this]() { updateToggles(); });
-        FrogPilotDualParamControl *row = new FrogPilotDualParamControl(bandMin, bandMax, this, true);
-        addItem(row);
-        smartEcoBandRows.push_back(row);
+      const bool winterNow = QList<int>{11, 12, 1, 2, 3}.contains(QDate::currentDate().month());
+      const std::vector<std::tuple<QString, QString, bool>> seasons {
+        {"SmartEcoS", tr("Summer ceilings (April - October)"), !winterNow},
+        {"SmartEcoW", tr("Winter ceilings (November - March)"), winterNow}};
+      for (const auto &[prefix, heading, active] : seasons) {
+        LabelControl *header = new LabelControl(heading, active ? tr("In use now") : tr("Not in use"));
+        addItem(header);
+        smartEcoBandHeaders.push_back(header);
+        for (const auto &[i, name] : bandNames) {
+          FrogPilotParamValueControl *bandMin = new FrogPilotParamValueControl(QString("%1%2Min").arg(prefix).arg(i), name + " min",
+                                                                               "Lower end of the eco range for this speed band.", "",
+                                                                               0, 60, std::map<int, QString>(), this, false, " kW", 1, 0.5);
+          FrogPilotParamValueControl *bandMax = new FrogPilotParamValueControl(QString("%1%2Max").arg(prefix).arg(i), " max",
+                                                                               "Ceiling for this speed band. Scores, logs and the Power Ceiling use this value.", "",
+                                                                               0, 60, std::map<int, QString>(), this, false, " kW", 1, 0.5);
+          QObject::connect(bandMin, &FrogPilotParamValueControl::valueChanged, [this]() { updateToggles(); });
+          QObject::connect(bandMax, &FrogPilotParamValueControl::valueChanged, [this]() { updateToggles(); });
+          FrogPilotDualParamControl *row = new FrogPilotDualParamControl(bandMin, bandMax, this, true);
+          addItem(row);
+          smartEcoBandRows.push_back(row);
+        }
       }
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 1, 5, std::map<int, QString>(), this, false, " mph");
     } else if (param == "SmartEco12VWarn") {
@@ -814,6 +827,9 @@ void FrogPilotControlsPanel::hideSubToggles() {
   relaxedProfile->setVisible(false);
   for (FrogPilotDualParamControl *row : smartEcoBandRows) {
     row->setVisible(false);
+  }
+  for (QWidget *header : smartEcoBandHeaders) {
+    header->setVisible(false);
   }
   newBatteryButton->setVisible(false);
 

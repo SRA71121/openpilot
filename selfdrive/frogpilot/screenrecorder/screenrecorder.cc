@@ -44,7 +44,7 @@ void ScreenRecorder::applyColor() {
 }
 
 void ScreenRecorder::paintEvent(QPaintEvent *event) {
-  // Smart Eco fork: the record button is a frog eye - red-eyed tree frog by day, blue poison dart frog at night.
+  // Smart Eco fork: the record button is a frog eye - red eye by day, teal eye in a blue ring at night (both oval pupils).
   // While recording, the outer ring flashes white/black like before.
   QPainter p(this);
   p.setRenderHint(QPainter::Antialiasing);
@@ -65,9 +65,9 @@ void ScreenRecorder::paintEvent(QPaintEvent *event) {
     iris.setColorAt(1.0, QColor(120, 0, 0));
     p.setBrush(iris);
     p.drawEllipse(c, ri, ri);
-    // vertical slit pupil
+    // wide oval pupil (a thin slit read as a snake eye)
     p.setBrush(QColor(5, 5, 5));
-    p.drawEllipse(c, ri * 0.20, ri * 0.82);
+    p.drawEllipse(c, ri * 0.42, ri * 0.70);
     // while recording, a thin edge flashes so you can still tell
     if (recording) {
       p.setBrush(Qt::NoBrush);
@@ -82,12 +82,14 @@ void ScreenRecorder::paintEvent(QPaintEvent *event) {
     p.setBrush(recording ? recording_color : QColor(0x1F, 0x6B, 0xFF));
     p.drawEllipse(c, R * 0.84, R * 0.84);
     ri = R * 0.68;
-    QRadialGradient eye(c, ri);
-    eye.setColorAt(0.0, QColor(36, 36, 44));
-    eye.setColorAt(0.7, QColor(10, 10, 14));
-    eye.setColorAt(1.0, QColor(2, 2, 4));
+    QRadialGradient eye(c, ri);  // teal eye with the same wide oval pupil as the day eye
+    eye.setColorAt(0.0, QColor(40, 150, 170));
+    eye.setColorAt(0.75, QColor(15, 90, 110));
+    eye.setColorAt(1.0, QColor(4, 35, 45));
     p.setBrush(eye);
     p.drawEllipse(c, ri, ri);
+    p.setBrush(QColor(3, 3, 5));
+    p.drawEllipse(c, ri * 0.42, ri * 0.70);
   }
   // glints
   p.setBrush(QColor(255, 255, 255, 230));

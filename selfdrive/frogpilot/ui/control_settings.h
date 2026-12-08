@@ -45,8 +45,8 @@ private:
   std::set<QString> experimentalModeActivationKeys = {"ExperimentalModeViaDistance", "ExperimentalModeViaLKAS", "ExperimentalModeViaScreen"};
   std::set<QString> fireTheBabysitterKeys = {"NoLogging", "MuteOverheated", "NoUploads", "OfflineMode"};
   std::set<QString> laneChangeKeys = {"LaneChangeTime", "LaneDetection", "LaneDetectionWidth", "OneLaneChange"};
-  std::set<QString> lateralTuneKeys = {"ForceAutoTune", "NNFF", "SteerRatio", "UseLateralJerk", "LatJerkLookahead"};
-  std::set<QString> longitudinalTuneKeys = {"AccelerationProfile", "EcoTime30", "EcoTime60", "DecelerationProfile", "AggressiveAcceleration", "SmoothBraking", "StoppingDistance"};
+  std::set<QString> lateralTuneKeys = {"ForceAutoTune", "NNFF", "SteerRatio", "UseLateralJerk", "LatJerkLookahead", "LaneOffsetButtons"};
+  std::set<QString> longitudinalTuneKeys = {"AccelerationProfile", "EcoTime30", "EcoTime60", "DecelerationProfile", "AggressiveAcceleration", "SmoothBraking", "StoppingDistance", "EarlyStopEase"};
   std::set<QString> mtscKeys = {"DisableMTSCSmoothing", "MTSCAggressiveness", "MTSCCurvatureCheck", "MTSCLimit"};
   std::set<QString> qolKeys = {"DisableOnroadUploads", "HigherBitrate", "NavChill", "PauseLateralOnSignal", "ReverseCruise", "SetSpeedOffset"};
   std::set<QString> smartEcoKeys = {"SmartEcoScoreUI", "SmartEcoScoreDetail", "SmartEcoRegenCurves", "RainMode", "RainAutoWipers", "SmartEcoLimiter", "SmartEcoGlide", "SmartEcoGlideBand", "SmartEcoSagBand"};

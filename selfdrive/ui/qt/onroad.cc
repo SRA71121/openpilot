@@ -356,6 +356,8 @@ void OnroadAlerts::paintEvent(QPaintEvent *event) {
     alertBg = QColor(0xC9, 0x22, 0x31, 0xf1);  // wake-up nudge: red
   } else if (alert.type.startsWith("greenLight")) {
     alertBg = QColor(0x2E, 0x8B, 0x3C, 0xf1);  // "Light turned green" in green, not blue
+  } else if (alert.type.startsWith("windshieldObstructed")) {
+    alertBg = QColor(0xFF, 0xD0, 0x00, 0xf1);  // bright yellow; text gets a black outline below
   } else if (alert.type.startsWith("reverseGear")) {
     alertBg = scene.night_mode ? QColor(ELECTRIC_BLUE.red(), ELECTRIC_BLUE.green(), ELECTRIC_BLUE.blue(), 0xf1) : QColor(0x4F, 0x86, 0x17, 0xf1);  // deeper lime so white text stays readable
   }
@@ -378,6 +380,22 @@ void OnroadAlerts::paintEvent(QPaintEvent *event) {
   if (alert.size == cereal::ControlsState::AlertSize::SMALL) {
     p.setFont(InterFont(74, QFont::DemiBold));
     p.drawText(r, Qt::AlignCenter, alert.text1);
+  } else if (alert.size == cereal::ControlsState::AlertSize::MID && alert.type.startsWith("windshieldObstructed")) {
+    // Smart Eco fork: white text with a black outline so it reads on the bright yellow
+    auto outlined = [&](const QString &text, const QFont &font, int baseline_y) {
+      QPainterPath path;
+      path.addText(0, 0, font, text);
+      const QRectF b = path.boundingRect();
+      path.translate((width() - b.width()) / 2.0 - b.x(), baseline_y);
+      p.setPen(QPen(Qt::black, 8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      p.setBrush(Qt::NoBrush);
+      p.drawPath(path);
+      p.setPen(Qt::NoPen);
+      p.setBrush(Qt::white);
+      p.drawPath(path);
+    };
+    outlined(alert.text1, InterFont(88, QFont::Bold), c.y() - 125 + QFontMetrics(InterFont(88, QFont::Bold)).ascent());
+    outlined(alert.text2, InterFont(66), c.y() + 21 + QFontMetrics(InterFont(66)).ascent());
   } else if (alert.size == cereal::ControlsState::AlertSize::MID) {
     p.setFont(InterFont(88, QFont::Bold));
     p.drawText(QRect(0, c.y() - 125, width(), 150), Qt::AlignHCenter | Qt::AlignTop, alert.text1);
@@ -1323,6 +1341,68 @@ void RainButton::paintEvent(QPaintEvent *event) {
   }
 }
 
+// Smart Eco fork: lane position arrows. Saved in LaneOffset (inches, + = left); controlsd applies it.
+static const int LANE_OFFSET_MAX_IN = 10;
+
+LaneOffsetButtons::LaneOffsetButtons(QWidget *parent) : QWidget(parent) {
+  setFixedSize(460, 144);
+  setVisible(false);
+  offset_in = std::clamp(QString::fromStdString(params.get("LaneOffset")).toInt(), -LANE_OFFSET_MAX_IN, LANE_OFFSET_MAX_IN);
+  QObject::connect(uiState(), &UIState::uiUpdate, this, [this](const UIState &s) {
+    if (isVisible() != s.scene.lane_offset_btns) {
+      if (s.scene.lane_offset_btns) {
+        offset_in = std::clamp(QString::fromStdString(params.get("LaneOffset")).toInt(), -LANE_OFFSET_MAX_IN, LANE_OFFSET_MAX_IN);
+      }
+      setVisible(s.scene.lane_offset_btns);
+    }
+  });
+}
+
+void LaneOffsetButtons::mousePressEvent(QMouseEvent *event) {
+  const int side = event->pos().x() < width() / 2 ? -1 : 1;
+  const int next = std::clamp(offset_in - side, -LANE_OFFSET_MAX_IN, LANE_OFFSET_MAX_IN);  // left arrow = +1 (left)
+  pressed_side = side;
+  if (next != offset_in) {
+    offset_in = next;
+    params.putNonBlocking("LaneOffset", std::to_string(offset_in));
+  }
+  update();
+  QTimer::singleShot(150, this, [this]() { pressed_side = 0; update(); });
+}
+
+void LaneOffsetButtons::paintEvent(QPaintEvent *event) {
+  QPainter p(this);
+  p.setRenderHint(QPainter::Antialiasing);
+  const qreal h = height(), w = width(), r = h / 2.0;
+  p.setPen(Qt::NoPen);
+  p.setBrush(QColor(0, 0, 0, 166));
+  p.drawRoundedRect(QRectF(0, 0, w, h), r, r);
+
+  // arrows: dimmed when that side is maxed out
+  auto arrow = [&](int side) {
+    const bool maxed = side < 0 ? offset_in >= LANE_OFFSET_MAX_IN : offset_in <= -LANE_OFFSET_MAX_IN;
+    const qreal cx = side < 0 ? 62 : w - 62, cy = h / 2.0, s = 28;
+    if (pressed_side == side) {
+      p.setBrush(QColor(255, 255, 255, 60));
+      p.drawEllipse(QPointF(cx, cy), 52, 52);
+    }
+    QPainterPath tri;
+    tri.moveTo(cx + side * s, cy);
+    tri.lineTo(cx - side * s * 0.7, cy - s);
+    tri.lineTo(cx - side * s * 0.7, cy + s);
+    tri.closeSubpath();
+    p.setBrush(QColor(255, 255, 255, maxed ? 70 : 235));
+    p.drawPath(tri);
+  };
+  arrow(-1);
+  arrow(1);
+
+  const QString label = offset_in == 0 ? tr("Centered") : QString("%1 in %2").arg(std::abs(offset_in)).arg(offset_in > 0 ? "L" : "R");
+  p.setFont(InterFont(offset_in == 0 ? 42 : 54, QFont::Bold));
+  p.setPen(QColor(255, 255, 255, 240));
+  p.drawText(QRectF(104, 0, w - 208, h), Qt::AlignCenter, label);
+}
+
 // FrogPilot widgets
 void AnnotatedCameraWidget::initializeFrogPilotWidgets() {
   bottom_layout = new QHBoxLayout();
@@ -1338,6 +1418,11 @@ void AnnotatedCameraWidget::initializeFrogPilotWidgets() {
 
   map_settings_btn_bottom = new MapSettingsButton(this);
   bottom_layout->addWidget(map_settings_btn_bottom);
+
+  // Smart Eco fork: lane position arrows, just left of the rain button (shown from Settings)
+  lane_offset_btns = new LaneOffsetButtons(this);
+  bottom_layout->addWidget(lane_offset_btns);
+  bottom_layout->addSpacing(UI_BORDER_SIZE);
 
   // Smart Eco fork: rain mode button, bottom right corner
   rain_btn = new RainButton(this);

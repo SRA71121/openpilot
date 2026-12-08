@@ -38,6 +38,9 @@ def always_run(started, params, params_memory, CP: car.CarParams) -> bool:
 def rain_auto_enabled(started: bool, params, params_memory, CP: car.CarParams) -> bool:
   return started and params.get_bool("RainAutoWipers")
 
+def windshield_check(started: bool, params, params_memory, CP: car.CarParams) -> bool:
+  return started and params.get_bool("WindshieldCheck")
+
 def only_onroad(started: bool, params, params_memory, CP: car.CarParams) -> bool:
   return started
 
@@ -117,6 +120,7 @@ procs = [
   PythonProcess("battery12vd", "selfdrive.frogpilot.functions.battery12vd", battery_12v_monitor),
   PythonProcess("maintenanced", "selfdrive.frogpilot.functions.maintenanced", always_run),
   PythonProcess("raind", "selfdrive.frogpilot.functions.raind", rain_auto_enabled),
+  PythonProcess("fogd", "selfdrive.frogpilot.functions.fogd", windshield_check),
 ]
 
 managed_processes = {p.name: p for p in procs}

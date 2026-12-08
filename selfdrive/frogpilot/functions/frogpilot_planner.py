@@ -15,6 +15,8 @@ from openpilot.selfdrive.frogpilot.functions.map_turn_speed_controller import Ma
 from openpilot.selfdrive.frogpilot.functions.speed_limit_controller import SpeedLimitController
 from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoLongControl, parse_config
 from openpilot.selfdrive.frogpilot.functions.regen_curves import curve_min_accel
+from openpilot.selfdrive.frogpilot.functions.early_stop import EarlyStop
+from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.car.gm.values import EV_CAR as GM_EV_CAR
 
 
@@ -50,6 +52,8 @@ class FrogPilotPlanner:
 
     self.eco_long = None
     self.eco_state = "off"
+    self.early_stop = EarlyStop()
+    self.early_stop_on = False
 
     # Smart Eco fork: rain mode (one tap on the driving screen; resets every time the comma starts)
     self.params = params
@@ -138,6 +142,14 @@ class FrogPilotPlanner:
       if v_target is not None and self.v_cruise >= v_cruise - 0.5:
         self.v_cruise = v_target
       self.eco_state = self.eco_long.state
+
+    # Smart Eco fork: start an easy regen slowdown when the model senses a stop ahead, before the stopped car
+    # itself is detected (see early_stop.py). Only lowers max acceleration; braking is never limited.
+    v_model = modelData.velocity.x
+    early_ok = self.early_stop_on and enabled and self.CP.openpilotLongitudinalControl and mpc.mode == 'acc' and len(v_model) == 33
+    cap = self.early_stop.update(DT_MDL, early_ok, v_ego, float(v_model[23]) if len(v_model) == 33 else v_ego, bool(carState.gasPressed))
+    if cap is not None:
+      self.accel_limits[1] = max(min(self.accel_limits[1], cap), self.accel_limits[0])
 
   def update_v_cruise(self, carState, controlsState, enabled, modelData, v_cruise, v_ego):
     # Offsets to adjust the max speed to match the cluster
@@ -305,6 +317,7 @@ class FrogPilotPlanner:
       self.eco_long = None
 
     self.regen_curves = self.CP.carName == "gm" and self.CP.carFingerprint in GM_EV_CAR and params.get_bool("SmartEcoRegenCurves")
+    self.early_stop_on = self.CP.carName == "gm" and self.CP.carFingerprint in GM_EV_CAR and params.get_bool("EarlyStopEase")
     self.map_turn_speed_controller = params.get_bool("MTSCEnabled")
     if self.map_turn_speed_controller:
       self.mtsc_curvature_check = params.get_bool("MTSCCurvatureCheck")

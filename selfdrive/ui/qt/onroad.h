@@ -141,6 +141,19 @@ private:
   bool shown_on = false;
 };
 
+// Smart Eco fork: lane position arrows. Left arrow moves the car 1 inch left, right arrow 1 inch right.
+class LaneOffsetButtons : public QWidget {
+public:
+  explicit LaneOffsetButtons(QWidget *parent = 0);
+
+private:
+  void paintEvent(QPaintEvent *event) override;
+  void mousePressEvent(QMouseEvent *event) override;
+  Params params;
+  int offset_in = 0;
+  int pressed_side = 0;  // -1 left arrow, 1 right arrow, for a brief highlight
+};
+
 class PersonalityButton : public QPushButton {
 public:
   explicit PersonalityButton(QWidget *parent = 0);
@@ -219,6 +232,7 @@ private:
   PedalIcons *pedal_icons;
   PersonalityButton *personality_btn;
   RainButton *rain_btn;
+  LaneOffsetButtons *lane_offset_btns;
   ScreenRecorder *recorder_btn;
 
   QHBoxLayout *bottom_layout;

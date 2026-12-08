@@ -270,6 +270,7 @@ typedef struct UIScene {
   bool rain_mode = false;
   bool rain_auto = false;
   bool brake_clean = false;
+  bool lane_offset_btns = false;  // Smart Eco fork: show the lane position arrows
   // smoothed (~10 s) values for the eco bar; the shown copies refresh once a second
   float eco_score_avg = -1.0f, eco_kw_avg = 0.0f, eco_mph_avg = 0.0f;
   float eco_score_shown = -1.0f, eco_kw_shown = 0.0f, eco_eff_shown = -1.0f;

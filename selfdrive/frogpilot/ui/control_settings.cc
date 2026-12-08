@@ -39,6 +39,9 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"UseLateralJerk", "Use Lateral Jerk", "Include steer torque necessary to achieve desired steer rate (lateral jerk).", ""},
     {"LatJerkLookahead", "  Curve Entry", "How far ahead (seconds, at highway speed) the steering watches a curve building so it can ease into it. "
                           "Higher = starts turning in earlier and rounder. Lower = waits and turns in later. City speeds use 70% of this.\n\nDefault: 2.0 s. Needs Use Lateral Jerk on.", ""},
+    {"LaneOffsetButtons", "Lane Position Buttons", "Shows arrows on the driving screen to set where the car sits in its lane: 1 inch per tap, up to 10 inches left or right. "
+                           "Centered means right between the lane lines. Works above about 20 mph when both lane lines are clearly visible; otherwise the car steers as normal.\n\n"
+                           "Turn this off to hide the arrows. The position you set stays. Hidden and set to Centered, steering is stock.", ""},
 
     {"LongitudinalTune", "Longitudinal Tuning", "Modify openpilot's acceleration and braking behavior.", "../frogpilot/assets/toggle_icons/icon_longitudinal_tune.png"},
     {"AccelerationProfile", "Acceleration Profile", "Change the acceleration rate to be either sporty or eco-friendly.\n\nEco: slow, gentle acceleration (about 20 seconds to 30 mph, about a minute to 60). Braking is not affected. Press the gas to merge faster.", ""},
@@ -47,6 +50,9 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"DecelerationProfile", "Deceleration Profile", "Change the deceleration rate to be either sporty or eco-friendly.", ""},
     {"AggressiveAcceleration", "Aggressive Acceleration With Lead", "Increase acceleration aggressiveness when following a lead vehicle from a stop.", ""},
     {"StoppingDistance", "Increase Stop Distance Behind Lead", "Increase the stopping distance for a more comfortable stop from lead vehicles.", ""},
+    {"EarlyStopEase", "Ease Off for Stops Ahead", "When the driving model senses a stop coming (brake lights, a red light, traffic bunching up) before it actually spots the stopped car, "
+                      "the car starts slowing gently on regen, like lifting off the pedal. Once the stopped car is spotted, normal braking takes over and can brake as hard as needed.\n\n"
+                      "Works from 10 to 55 mph, only when openpilot controls your speed.", ""},
     {"SmoothBraking", "Smoother Braking Behind Lead", "Smoothen out the braking behavior when approaching slower vehicles.", ""},
 
     {"Model", "Model Selector", "Choose your preferred openpilot model.", "../assets/offroad/icon_calibration.png"},
@@ -96,6 +102,9 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"Battery12VMonitor", "12V Battery Monitor", "Watches the 12V battery while parked: low, cold, repeated-low and parked-drain warnings, a once-a-day 2-hour parked test, and a history of each battery. Off: no warnings, and the comma always shuts off on your normal timer.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
     {"SmartEco12VWarn", "12V Low Warning Below", "One 12V reading is taken per park, right before the comma shuts itself off (your Device Shutdown Timer sets how long the battery has rested). Warn when it drops below this. Lead-acid: ~12.2 V is about half charged. LiFePO4 rests higher (~13.2 V).", ""},
     {"SmartEco12VDrain", "12V Parked Drop Warning", "Once a day, on the first long park with nothing charging, the comma stays on for 2 hours (past your shutdown timer) to test the 12V: once at 30 minutes, when the Bolt is asleep, and again 90 minutes later. Warn if it dropped more than this per 2 hours. A healthy rested battery barely moves. Plugging in cancels that day's test.", ""},
+
+    {"WindshieldCheck", "Windshield View Check", "Watches the road camera for a fogged or blocked windshield. When the view stays blurry, a yellow warning comes up with one chime, stays on screen until the view clears, and openpilot can't be engaged until then. "
+                        "Heavy fog outside can set it off too, since the camera can't tell the difference.\n\nTurn this off if something stuck on the glass in front of the camera (like a bug) keeps setting it off.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
 
     {"SpeedLimitController", "Speed Limit Controller", "Automatically adjust vehicle speed to match speed limits using 'Open Street Map's, 'Navigate On openpilot', or your car's dashboard (TSS2 Toyotas only).", "../assets/offroad/icon_speed_limit.png"},
     {"SLCControls", "Controls Settings", "Manage settings for the controls.", ""},

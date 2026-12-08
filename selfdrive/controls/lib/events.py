@@ -229,6 +229,16 @@ def user_soft_disable_alert(alert_text_2: str) -> AlertCallbackType:
 _green_wake_lines = None
 
 
+def windshield_obstructed_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int) -> Alert:
+  # Smart Eco fork: stays up until the camera sees clearly again. One chime when it first appears (prompt plays once).
+  moving = CS.vEgo > 2.0
+  return Alert(
+    "Windshield View Obstructed",
+    "Take the wheel · Turn on max defrost" if moving else "Clear the windshield before driving",
+    AlertStatus.caution, AlertSize.mid,
+    Priority.MID, VisualAlert.none, AudibleAlert.prompt, .2)
+
+
 def green_light_wakeup_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int) -> Alert:
   # Smart Eco fork: rotating wake-up lines, no repeats until all have been used
   global _green_wake_lines
@@ -1099,6 +1109,11 @@ EVENTS: Dict[int, Dict[str, Union[Alert, AlertCallbackType]]] = {
       "",
       AlertStatus.userPrompt, AlertSize.small,
       Priority.LOW, VisualAlert.none, AudibleAlert.warningSoft, .1),
+  },
+
+  EventName.windshieldObstructed: {
+    ET.PERMANENT: windshield_obstructed_alert,
+    ET.NO_ENTRY: NoEntryAlert("Windshield View Obstructed"),
   },
 
   EventName.brakeCleanDone: {

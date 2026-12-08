@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+import unittest
+
+from openpilot.selfdrive.frogpilot.functions.lane_offset import LaneOffset, offset_label, IN_TO_M, MAX_LAT_ACCEL
+
+DT = 0.05  # model rate
+
+
+def simulate(setting_in, seconds=60.0, v=25.0, model_pref_left=-0.066, enabled=True, lines=True):
+  """Car + a model that steers toward its own preferred spot (2.6 in right of center, like Stephen's logs)."""
+  lo = LaneOffset()
+  y_left, heading = 0.0, 0.0      # car position left of lane center (m), heading left (rad)
+  look = v * 1.5
+  for _ in range(int(seconds / DT)):
+    l0, r0 = -1.6 + y_left, 1.6 + y_left   # lane lines as the model sees them (y right-positive)
+    k_model_left = 2.0 * (model_pref_left - y_left) / look ** 2 - 2.0 * heading / look
+    dk = lo.update(DT, enabled, setting_in, v, True, False, False, l0, r0, 0.9 if lines else 0.1, 0.9)
+    k_left = k_model_left - dk                # curvature + = right
+    heading += v * k_left * DT
+    y_left += v * heading * DT
+  return y_left, lo
+
+
+class TestLaneOffset(unittest.TestCase):
+  def test_labels(self):
+    self.assertEqual(offset_label(0), "Centered")
+    self.assertEqual(offset_label(3), "3 in L")
+    self.assertEqual(offset_label(-4), "4 in R")
+
+  def test_reaches_setting(self):
+    for setting in (0, 3, -5, 10, -10):
+      y, _ = simulate(setting)
+      self.assertAlmostEqual(y / IN_TO_M, setting, delta=1.0, msg=f"setting {setting}")
+
+  def test_off_is_stock(self):
+    y, lo = simulate(0, enabled=False)
+    self.assertAlmostEqual(y, -0.066, delta=0.01)
+    self.assertEqual(lo.update(DT, False, 0, 25.0, True, False, False, -1.6, 1.6, 0.9, 0.9), 0.0)
+
+  def test_no_lines_no_push(self):
+    y, lo = simulate(8, lines=False)
+    self.assertAlmostEqual(y, -0.066, delta=0.01)
+
+  def test_push_is_small(self):
+    lo = LaneOffset()
+    worst = 0.0
+    for _ in range(int(20 / DT)):
+      # car way off to the right, setting full left: output must stay under the cap
+      worst = max(worst, abs(lo.update(DT, True, 10, 25.0, True, False, False, -0.5, 2.7, 0.9, 0.9)))
+    self.assertLessEqual(worst * 25.0 ** 2, MAX_LAT_ACCEL + 1e-6)
+
+  def test_sign_left_is_negative(self):
+    lo = LaneOffset()
+    for _ in range(40):
+      dk = lo.update(DT, True, 5, 25.0, True, False, False, -1.6, 1.6, 0.9, 0.9)
+    self.assertLess(dk, 0.0)  # wants to go left -> negative (left) curvature
+
+
+if __name__ == "__main__":
+  unittest.main()

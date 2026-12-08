@@ -42,6 +42,7 @@ from openpilot.selfdrive.frogpilot.functions.speed_limit_controller import Speed
 from openpilot.selfdrive.frogpilot.functions.green_light import GreenLightGate
 from openpilot.selfdrive.frogpilot.functions.green_wakeup import GreenWakeGate
 from openpilot.selfdrive.frogpilot.functions.follow_warning import FollowWarning
+from openpilot.selfdrive.frogpilot.functions.lane_offset import LaneOffset
 
 SOFT_DISABLE_TIME = 3  # seconds
 LDW_MIN_SPEED = 31 * CV.MPH_TO_MS
@@ -203,6 +204,15 @@ class Controls:
     self.frogpilot_variables.brake_clean = False
     self.brake_clean_s = 0.0
     self.brake_clean_frame = 0
+
+    # Smart Eco fork: lane position (on-screen arrows). Read once a second.
+    self.lane_offset = LaneOffset()
+    self.lane_offset_on = False
+    self.lane_offset_in = 0
+    self.lane_offset_dk = 0.0
+    self.lane_offset_model_frame = -1
+    self.lane_offset_frame = 0
+    self.windshield_fogged = False
 
     self.drive_distance = 0
     self.drive_time = 0
@@ -985,7 +995,8 @@ class Controls:
       actuators.accel = self.LoC.update(CC.longActive, CS, long_plan, pid_accel_limits, t_since_plan)
 
       # Steering PID loop and lateral MPC
-      self.desired_curvature = clip_curvature(CS.vEgo, self.desired_curvature, model_v2.action.desiredCurvature)
+      self.update_lane_offset(CS, CC, model_v2)
+      self.desired_curvature = clip_curvature(CS.vEgo, self.desired_curvature, model_v2.action.desiredCurvature + self.lane_offset_dk)
       actuators.curvature = self.desired_curvature
       actuators.steer, actuators.steeringAngleDeg, lac_log = self.LaC.update(CC.latActive, CS, self.VM, lp,
                                                                              self.steer_limited, self.desired_curvature,
@@ -1216,6 +1227,30 @@ class Controls:
     fpcs_send.frogpilotCarControl = self.FPCC
     self.pm.send('frogpilotCarControl', fpcs_send)
 
+  def update_lane_offset(self, CS, CC, model_v2):
+    # Smart Eco fork: nudge where the car sits in the lane (see lane_offset.py). Off and Centered = stock.
+    self.lane_offset_frame += 1
+    if self.lane_offset_frame % 100 == 1:
+      self.lane_offset_on = self.params.get_bool("LaneOffsetButtons")
+      try:
+        self.lane_offset_in = int(self.params.get("LaneOffset", encoding="utf-8") or 0)
+      except ValueError:
+        self.lane_offset_in = 0
+      self.windshield_fogged = self.params.get_bool("WindshieldCheck") and self.params_memory.get_bool("WindshieldFogged")
+    model_frame = self.sm.recv_frame['modelV2']
+    if model_frame == self.lane_offset_model_frame:
+      return  # only recompute when the model sends new lane lines (20x a second)
+    dt = 0.05 if self.lane_offset_model_frame < 0 else (model_frame - self.lane_offset_model_frame) * DT_CTRL
+    self.lane_offset_model_frame = model_frame
+    lines, probs = model_v2.laneLines, model_v2.laneLineProbs
+    if len(lines) < 3 or len(probs) < 3 or not len(lines[1].y):
+      self.lane_offset_dk = self.lane_offset.update(dt, False, 0, CS.vEgo, False, False, False, 0., 0., 0., 0.)
+      return
+    enabled = self.lane_offset_on or self.lane_offset_in != 0
+    lane_changing = model_v2.meta.laneChangeState != LaneChangeState.off
+    self.lane_offset_dk = self.lane_offset.update(dt, enabled, self.lane_offset_in, CS.vEgo, CC.latActive, CS.steeringPressed,
+                                                  lane_changing, lines[1].y[0], lines[2].y[0], probs[1], probs[2])
+
   def update_brake_clean(self):
     # Checked once a second. Only time with openpilot controlling speed counts: the clock starts at the first
     # engagement and adds up across every engagement until it reaches 30 minutes, then the mode turns itself
@@ -1245,6 +1280,8 @@ class Controls:
 
     self.update_events(CS)
     self.update_brake_clean()  # after update_events, which clears the event list
+    if self.windshield_fogged:
+      self.events.add(EventName.windshieldObstructed)
     cloudlog.timestamp("Events updated")
 
     if not self.CP.passive and self.initialized:

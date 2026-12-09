@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""python3 selfdrive/frogpilot/functions/tests/test_rest_12v.py"""
+import os, sys, tempfile, unittest
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rest_12v as r12  # noqa: E402
+
+H = 3600.0
+WARN = 12.2
+
+
+def run(test, t0, seconds, volts, started, temp=10.0, step=1.0):
+  t, out = t0, []
+  while t < t0 + seconds:
+    r = test.update(t, volts(t - t0) if callable(volts) else volts, started, temp, WARN)
+    if r:
+      out.append(r)
+    t += step
+  return t, out
+
+
+def curve(rest_v=12.60, decay_4h=0.06):
+  """Surface charge falls off in the first ~30 min, then a slow linear decay."""
+  def v(s):
+    h = s / H
+    surface = 0.35 * max(0.0, 1 - s / 1500.0)
+    return rest_v + surface - decay_4h * max(0.0, h - 0.5) / 3.5
+  return v
+
+
+def test_run(test, t0=0.0, rest_v=12.60, decay_4h=0.06, temp=10.0, park_s=6 * H + 60, plug_at=None):
+  t, _ = run(test, t0, 120, 13.1, True)
+  v = curve(rest_v, decay_4h)
+  if plug_at is not None:
+    v0 = v
+    v = lambda s: 14.2 if s >= plug_at else v0(s)  # noqa: E731
+  _, out = run(test, t, park_s, v, False, temp, step=5.0)
+  return out
+
+
+class TestRest(unittest.TestCase):
+  def test_idle_does_nothing(self):
+    t = r12.RestTest()
+    self.assertEqual(test_run(t), [])
+    self.assertFalse(t.hold_wanted(100.0))
+
+  def test_points_and_hold(self):
+    t = r12.RestTest()
+    t.arm(r12.MONTHLY)
+    tt, _ = run(t, 0, 120, 13.1, True)
+    run(t, tt, 10, 12.9, False)
+    self.assertEqual(t.state, r12.RUNNING)
+    self.assertAlmostEqual(t.on_v, 13.1, places=2)
+    self.assertTrue(t.hold_wanted(tt + 3 * H))
+    out = test_run(r12.RestTest()) or None
+    self.assertIsNone(out)
+    t2 = r12.RestTest()
+    t2.arm(r12.MONTHLY)
+    res = test_run(t2)[-1]
+    self.assertEqual(set(res["points"]), {"30m", "2h", "4h", "6h"})
+    self.assertAlmostEqual(res["points"]["4h"], 12.54, delta=0.01)
+    self.assertGreater(res["points"]["30m"], res["points"]["6h"])
+    self.assertEqual(res["verdict"], r12.BASELINE)
+    self.assertFalse(t2.hold_wanted(7 * H))      # comma may shut off once the test is done
+
+  def test_baseline_then_healthy_then_watch(self):
+    t = r12.RestTest()
+    for i in range(3):
+      t.arm(r12.MONTHLY)
+      self.assertEqual(test_run(t, t0=i * 40 * 86400.0)[-1]["verdict"], r12.BASELINE)
+    t.arm(r12.MONTHLY)
+    self.assertEqual(test_run(t, t0=130 * 86400.0)[-1]["verdict"], r12.HEALTHY)
+    t.arm(r12.MONTHLY)
+    self.assertEqual(test_run(t, t0=170 * 86400.0, decay_4h=0.20)[-1]["verdict"], r12.WATCH)   # decays faster
+    self.assertTrue(t.confirm_needed)
+    self.assertFalse(t.monthly_due(400 * 86400.0))
+
+  def test_lower_resting_voltage_is_watch(self):
+    t = r12.RestTest()
+    for i in range(3):
+      t.arm(r12.MONTHLY)
+      test_run(t, t0=i * 40 * 86400.0)
+    t.arm(r12.MONTHLY)
+    self.assertEqual(test_run(t, t0=130 * 86400.0, rest_v=12.38)[-1]["verdict"], r12.WATCH)
+
+  def test_warm_confirm(self):
+    for warm_v, expect in ((12.60, r12.COLD_NOT_WEAK), (12.35, r12.LOAD_TEST)):
+      t = r12.RestTest()
+      for i in range(3):
+        t.arm(r12.MONTHLY)
+        test_run(t, t0=i * 40 * 86400.0)
+      t.arm(r12.MONTHLY)
+      test_run(t, t0=130 * 86400.0, rest_v=12.35, temp=0.0)
+      t.arm(r12.WARM)
+      self.assertEqual(test_run(t, t0=140 * 86400.0, rest_v=warm_v, temp=20.0)[-1]["verdict"], expect)
+      self.assertFalse(t.confirm_needed)
+
+  def test_warm_test_too_cold(self):
+    t = r12.RestTest()
+    t.confirm_needed = True
+    t.arm(r12.WARM)
+    res = test_run(t, temp=2.0)[-1]       # comma 2 C - 8 C self-heat = -6 C outside
+    self.assertEqual(res["verdict"], r12.THROWN_OUT)
+    self.assertTrue(t.confirm_needed)
+
+  def test_under_low_warning_is_watch_while_learning(self):
+    t = r12.RestTest()
+    t.arm(r12.MONTHLY)
+    self.assertEqual(test_run(t, rest_v=12.15)[-1]["verdict"], r12.WATCH)
+
+  def test_plugged_in_thrown_out(self):
+    t = r12.RestTest()
+    t.arm(r12.MONTHLY)
+    res = test_run(t, plug_at=2.5 * H)[-1]
+    self.assertEqual(res["verdict"], r12.THROWN_OUT)
+    self.assertIn("charged", res["note"])
+    self.assertFalse(t.hold_wanted(3 * H))
+
+  def test_dc_dc_winding_down_is_not_charging(self):
+    t = r12.RestTest()
+    t.arm(r12.MONTHLY)
+    tt, _ = run(t, 0, 120, 13.1, True)
+    _, out = run(t, tt, 6 * H + 60, lambda s: 13.9 if s < 60 else curve()(s), False, step=5.0)
+    self.assertEqual(out[-1]["verdict"], r12.BASELINE)
+
+  def test_started_before_4h_thrown_out_after_4h_graded(self):
+    t = r12.RestTest()
+    t.arm(r12.MONTHLY)
+    test_run(t, park_s=3 * H)
+    _, out = run(t, 4 * H, 10, 13.0, True)
+    self.assertEqual(out[-1]["verdict"], r12.THROWN_OUT)
+    t.arm(r12.MONTHLY)
+    test_run(t, t0=10 * 86400.0, park_s=5 * H)
+    _, out = run(t, 10 * 86400.0 + 6 * H, 10, 13.0, True)
+    self.assertEqual(out[-1]["verdict"], r12.BASELINE)
+    self.assertNotIn("6h", out[-1]["points"])
+
+  def test_comma_shut_off_early(self):
+    t = r12.RestTest()
+    t.arm(r12.MONTHLY)
+    test_run(t, park_s=2.5 * H)
+    with tempfile.TemporaryDirectory() as d:
+      p = os.path.join(d, "x.json")
+      t.save(p)
+      u = r12.RestTest.load(p)
+    res = u.resume_after_restart(12 * H, WARN)
+    self.assertEqual(res["verdict"], r12.THROWN_OUT)
+    self.assertIn("2.0 hours", res["note"])
+
+  def test_new_battery_starts_fresh(self):
+    t = r12.RestTest()
+    for i in range(3):
+      t.arm(r12.MONTHLY)
+      test_run(t, t0=i * 40 * 86400.0)
+    t.installed_t = 150 * 86400.0
+    t.arm(r12.MONTHLY)
+    self.assertEqual(test_run(t, t0=160 * 86400.0, rest_v=13.30)[-1]["verdict"], r12.BASELINE)
+
+  def test_monthly_due_and_status(self):
+    t = r12.RestTest()
+    self.assertTrue(t.monthly_due(0.0))
+    self.assertEqual(r12.status_line(t), "No tests yet")
+    t.arm(r12.MONTHLY)
+    self.assertIn("Don't plug in", r12.status_line(t))
+    test_run(t, temp=0.0)
+    self.assertFalse(t.monthly_due(10 * 86400.0))
+    self.assertTrue(t.monthly_due(40 * 86400.0))
+    self.assertIn("Learning normal", r12.status_line(t))
+    self.assertIn("18 F", r12.status_line(t))
+
+
+if __name__ == "__main__":
+  unittest.main()

@@ -123,13 +123,14 @@ class PowerMonitoring:
     offroad_time = (now - offroad_timestamp)
     low_voltage_shutdown = (self.car_voltage_mV < (VBATT_PAUSE_CHARGING * 1e3) and
                             offroad_time > VOLTAGE_SHUTDOWN_MIN_OFFROAD_TIME_S)
-    # Smart Eco fork: battery12vd may hold the shutdown TIMER (never the low-voltage or capacity checks)
-    # while its once-a-day 2-hour 12V test finishes; capped at 3 hours after parking regardless
-    battery_test_hold = offroad_time < 3 * 3600 and self.params_memory.get_bool("SmartEco12VHold") and \
+    # Smart Eco fork: battery12vd may hold the shutdown TIMER (never the low-voltage check)
+    # while the driver-started 6-Hour 12V Test runs; capped at 6 h 5 min after parking regardless
+    battery_test_hold = offroad_time < 6 * 3600 + 300 and self.params_memory.get_bool("SmartEco12VHold") and \
                         self.params.get_bool("Battery12VMonitor")
     should_shutdown |= offroad_time > self.device_shutdown_time and not battery_test_hold
     should_shutdown |= low_voltage_shutdown
-    should_shutdown |= (self.car_battery_capacity_uWh <= 0)
+    # The comma's estimated-draw budget would end a 6-hour test early; the real low-voltage check above still applies
+    should_shutdown |= (self.car_battery_capacity_uWh <= 0) and not battery_test_hold
     should_shutdown &= not ignition
     should_shutdown &= (not self.params.get_bool("DisablePowerDown"))
     should_shutdown &= in_car

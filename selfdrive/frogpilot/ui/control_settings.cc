@@ -102,9 +102,8 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"FollowWarningRedGap", "Red Below Gap", "Time gap that turns it red. 0.6 s at 60 mph is about 53 ft.", ""},
     {"FollowWarningSpeed", "Warn Above Speed", "Only warn above this speed, so stop-and-go traffic doesn't set it off.", ""},
 
-    {"Battery12VMonitor", "12V Battery Monitor", "Watches the 12V battery while parked: low, cold, repeated-low and parked-drain warnings, a once-a-day 2-hour parked test, and a history of each battery. Off: no warnings, and the comma always shuts off on your normal timer.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
+    {"Battery12VMonitor", "12V Battery Monitor", "Watches the 12V battery while parked: low, cold and repeated-low warnings, the 6-Hour 12V Test, and a history of each battery. Off: no warnings, and the comma always shuts off on your normal timer.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
     {"SmartEco12VWarn", "12V Low Warning Below", "One 12V reading is taken per park, right before the comma shuts itself off (your Device Shutdown Timer sets how long the battery has rested). Warn when it drops below this. Lead-acid: ~12.2 V is about half charged. LiFePO4 rests higher (~13.2 V).", ""},
-    {"SmartEco12VDrain", "12V Parked Drop Warning", "Once a day, on the first long park with nothing charging, the comma stays on for 2 hours (past your shutdown timer) to test the 12V: once at 30 minutes, when the Bolt is asleep, and again 90 minutes later. Warn if it dropped more than this per 2 hours. A healthy rested battery barely moves. Plugging in cancels that day's test.", ""},
 
     {"WindshieldCheck", "Windshield View Check", "Watches the road camera for a fogged or blocked windshield. When the view stays blurry, a yellow warning comes up with one chime, stays on screen until the view clears, and openpilot can't be engaged until then. "
                         "Heavy fog outside can set it off too, since the camera can't tell the difference.\n\nTurn this off if something stuck on the glass in front of the camera (like a bug) keeps setting it off.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
@@ -536,14 +535,15 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
           battery_toggle->setVisible(battery12VKeys.find(battery_key.c_str()) != battery12VKeys.end());
         }
         newBatteryButton->setVisible(true);
+        refreshRestTest();
+        restTestButton->setVisible(true);
+        warmTestButton->setVisible(true);
       });
       toggle = batteryToggle;
     } else if (param == "FollowWarningGap" || param == "FollowWarningRedGap") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 0.5, 2.0, std::map<int, QString>(), this, false, " s", 1, 0.1);
     } else if (param == "FollowWarningSpeed") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 0, 60, std::map<int, QString>(), this, false, " mph");
-    } else if (param == "SmartEco12VDrain") {
-      toggle = new FrogPilotParamValueControl(param, title, desc, icon, 0.05, 0.30, std::map<int, QString>(), this, false, " V", 1, 0.01);
     } else if (param == "SmartEcoGlideBand") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 1, 5, std::map<int, QString>(), this, false, " mph");
     } else if (param == "SmartEcoSagBand") {
@@ -590,6 +590,41 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         }
       });
       addItem(newBatteryButton);
+
+      // Smart Eco fork: 6-Hour 12V Test (replaced the daily 2-hour parked test)
+      restTestButton = new ButtonControl(tr("6-Hour 12V Test"), tr("START"), "");
+      QObject::connect(restTestButton, &ButtonControl::clicked, [this]() {
+        if (restTestBusy()) {
+          if (ConfirmationDialog::confirm(tr("Cancel the 12V test that's in progress?"), tr("Cancel Test"), this)) {
+            params.put("Rest12VArm", "cancel");
+          }
+        } else if (ConfirmationDialog::confirm(tr("Start the 6-Hour 12V Test?\n\n"
+                                                  "It starts the next time you shut the car off. The comma stays on for 6 hours and reads "
+                                                  "the 12V at 30 minutes, 2, 4 and 6 hours. Don't plug the car in until it's done.\n\n"
+                                                  "This is a monitoring aid, not a battery test."), tr("Start"), this)) {
+          params.put("Rest12VArm", "monthly");
+        }
+        refreshRestTest(true);
+      });
+      addItem(restTestButton);
+
+      warmTestButton = new ButtonControl(tr("Warm-day Test"), tr("START"), "");
+      QObject::connect(warmTestButton, &ButtonControl::clicked, [this]() {
+        if (restTestBusy()) {
+          return;
+        }
+        if (ConfirmationDialog::confirm(tr("Before this test, check your 12V battery:\n"
+                                           "\u2022 Terminals are clean, with no corrosion\n"
+                                           "\u2022 Clamps are tight and don't move by hand\n\n"
+                                           "Loose or corroded terminals can cause low readings that look like a weak battery.\n\n"
+                                           "Run it on a day at 32\u00B0F or warmer. It starts the next time you shut the car off; "
+                                           "don't plug in for 6 hours."),
+                                        tr("Terminals checked, start test"), this)) {
+          params.put("Rest12VArm", "warm");
+        }
+        refreshRestTest(true);
+      });
+      addItem(warmTestButton);
 
     } else if (param == "VisionTurnControl") {
       FrogPilotParamManageControl *visionTurnControlToggle = new FrogPilotParamManageControl(param, title, desc, icon, this);
@@ -835,6 +870,8 @@ void FrogPilotControlsPanel::hideSubToggles() {
     header->setVisible(false);
   }
   newBatteryButton->setVisible(false);
+  restTestButton->setVisible(false);
+  warmTestButton->setVisible(false);
 
   for (auto &[key, toggle] : toggles) {
     bool subToggles = aolKeys.find(key.c_str()) != aolKeys.end() ||
@@ -874,4 +911,38 @@ void FrogPilotControlsPanel::hideSubSubToggles() {
 
 void FrogPilotControlsPanel::hideEvent(QHideEvent *event) {
   hideSubToggles();
+}
+
+// Smart Eco fork: 6-Hour 12V Test helpers
+bool FrogPilotControlsPanel::restTestBusy() {
+  QString status = QString::fromStdString(params.get("Rest12VStatus"));
+  return params.get("Rest12VArm") != "" || status.contains("plug in", Qt::CaseInsensitive);
+}
+
+void FrogPilotControlsPanel::refreshRestTest(bool pending) {
+  QString arm = QString::fromStdString(params.get("Rest12VArm"));
+  QString status = QString::fromStdString(params.get("Rest12VStatus"));
+  const bool cancelling = pending && arm == "cancel";
+  if (cancelling) {
+    status = tr("Cancelling...");
+  } else if (pending && !arm.isEmpty()) {
+    status = (arm == "warm" ? tr("Warm-day test") : tr("6-hour test")) + tr(" armed: starts when you shut the car off. Don't plug in.");
+  } else if (status.isEmpty()) {
+    status = tr("No tests yet");
+  }
+  const bool busy = !cancelling && status.contains("plug in", Qt::CaseInsensitive);
+  const QString disclaimer = tr("Based on readings from the comma and the car. This is a monitoring aid, not a battery test. It may not catch every "
+                                "weak or failing battery, and a \"Watch\" or \"Load test\" result doesn't prove the battery is bad. Have the battery "
+                                "properly load tested before replacing it.");
+  restTestButton->setText(busy ? tr("CANCEL") : tr("START"));
+  restTestButton->setDescription("<b>" + status + "</b><br><br>" +
+    tr("Watches your 12V battery settle and drop over 6 hours parked, unplugged: readings with the car on, then at 30 minutes, "
+       "2, 4 and 6 hours. Run it about once a month; the first 3 tests learn what's normal for your battery. "
+       "Results are kept in Fleet Manager.") + "<br><br>" + disclaimer);
+  const bool confirm = params.getBool("Rest12VConfirm");
+  warmTestButton->setEnabled(confirm && !busy);
+  warmTestButton->setDescription(confirm
+    ? tr("Your last 6-hour test came back \"Watch.\" Run this on a day at 32\u00B0F or warmer to tell cold from weak: "
+         "if it reads normal, the cold was the cause; if it's low again, have the battery load tested.") + "<br><br>" + disclaimer
+    : tr("Available after a 6-hour test comes back \"Watch.\" It tells whether the cold or the battery is the cause."));
 }

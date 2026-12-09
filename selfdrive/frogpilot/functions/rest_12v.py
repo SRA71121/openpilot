@@ -1,0 +1,291 @@
+"""
+Smart Eco - 6-Hour 12V Test (pure logic + storage, no openpilot imports).
+
+Replaces the old daily 2-hour parked test. The driver starts it from Settings; the next time the
+car is shut off, the comma stays awake for 6 hours (instead of its normal shutdown timer) and
+records the 12V battery at fixed points:
+
+  On      average of the last minute with the car on (DC-DC running). Recorded, not graded:
+          the DC-DC holds the 12V at its own set point, so this mostly shows the converter.
+  30 min  car asleep, the first true resting reading
+  2 h
+  4 h
+  6 h     taken just before 6 hours; then the comma shuts off
+
+Each point is a 20-second average. Temperature at each point is the comma's coolest sensor minus
+its own idle warmth (rough).
+
+Graded on the 4-hour reading and the 30 min -> 4 h decay against this battery's own normal (its
+first BASELINE_TESTS good results), plus the driver's low-warning voltage. The 6-hour point is
+recorded for the curve. Monthly by default; after a "Watch" result, a warm-day confirm test
+(32 F or warmer, terminals checked first) tells cold from weak.
+
+Thrown out: plugged in / charged during the test, or the car started (or the comma shut off)
+before the 4-hour point.
+
+This is a monitoring aid built from comma and car readings, not a battery test.
+
+Storage: /data/smart_eco/12v_rest.json
+"""
+import json
+import os
+from collections import deque
+from typing import Dict, List, Optional
+
+DATA_PATH = "/data/smart_eco/12v_rest.json"
+
+POINTS = [("30m", 30 * 60.0), ("2h", 2 * 3600.0), ("4h", 4 * 3600.0), ("6h", 6 * 3600.0 - 5 * 60.0)]
+GRADE_POINT, FIRST_POINT = "4h", "30m"
+HOLD_S = 6 * 3600.0                 # comma stays awake this long after shutoff during a test
+AVG_S = 20.0                        # each point is the average of this many seconds
+ON_AVG_S = 60.0                     # "car on" point: last minute before shutoff
+SETTLE_S = 5 * 60.0                 # DC-DC winding down: charge detection starts after this
+CHARGING_V = 13.8
+RISE_V = 0.05                       # sustained climb above the lowest resting reading = charged
+RISE_HOLD_S = 10.0
+SELF_HEAT_C = 8.0                   # idle comma runs about this much warmer than the cabin
+WARM_C = 0.0                        # warm-day confirm test needs 32 F or warmer
+BASELINE_TESTS = 3
+WATCH_V = 0.15                      # 4-hour reading this far under normal -> watch
+WATCH_DECAY_V = 0.08                # 30 min -> 4 h decay this far over normal -> watch
+MONTH_S = 30 * 86400.0
+MAX_RESULTS = 200
+
+IDLE, ARMED, RUNNING = "idle", "armed", "running"
+MONTHLY, WARM = "monthly", "warm"
+BASELINE, HEALTHY, WATCH, COLD_NOT_WEAK, LOAD_TEST, THROWN_OUT = \
+  "baseline", "healthy", "watch", "cold_not_weak", "load_test", "thrown_out"
+VALID = (BASELINE, HEALTHY, WATCH, COLD_NOT_WEAK, LOAD_TEST)
+GOOD = (BASELINE, HEALTHY, COLD_NOT_WEAK)
+
+
+def c_to_f(c: float) -> float:
+  return c * 9.0 / 5.0 + 32.0
+
+
+class RestTest:
+  def __init__(self, d: Optional[dict] = None):
+    d = d or {}
+    self.state: str = d.get("state", IDLE)
+    self.mode: str = d.get("mode", MONTHLY)
+    self.park_t: Optional[float] = d.get("park_t")
+    self.on_v: Optional[float] = d.get("on_v")
+    self.points: Dict[str, dict] = d.get("points") or {}
+    self.confirm_needed: bool = bool(d.get("confirm_needed", False))
+    self.results: List[dict] = d.get("results") or []
+    self.installed_t: float = 0.0
+    # runtime only
+    self._started: Optional[bool] = None
+    self._on = deque()
+    self._win = deque()
+    self._rest_min: Optional[float] = None
+    self._rise_since: Optional[float] = None
+
+  # --- driver actions ------------------------------------------------------------
+  def arm(self, mode: str) -> None:
+    self.mode = WARM if mode == WARM else MONTHLY
+    self.state = ARMED
+    self._reset_run()
+
+  def cancel(self) -> None:
+    self.state = IDLE
+    self._reset_run()
+
+  def _reset_run(self) -> None:
+    self.park_t, self.on_v, self.points = None, None, {}
+    self._win.clear()
+    self._rest_min, self._rise_since = None, None
+
+  def hold_wanted(self, t: float) -> bool:
+    """Keep the comma awake past its normal shutdown timer?"""
+    return self.state == RUNNING and self.park_t is not None and t - self.park_t < HOLD_S + 60.0
+
+  # --- feed ----------------------------------------------------------------------
+  def update(self, t: float, volts: float, started: bool, temp_c: Optional[float], warn_v: float) -> Optional[dict]:
+    """Feed every reading (about once a second). Returns a result dict when a test ends."""
+    result = None
+    if volts < 5.0 or volts > 20.0:
+      return None
+
+    if self.state == ARMED:
+      if started:
+        self._on.append((t, volts))
+        while self._on and t - self._on[0][0] > ON_AVG_S:
+          self._on.popleft()
+      elif self._started:
+        # just shut off: the test starts now
+        self.on_v = round(sum(v for _, v in self._on) / len(self._on), 3) if self._on else None
+        self.park_t = t
+        self.state = RUNNING
+        self.points = {}
+        self._win.clear()
+
+    elif self.state == RUNNING:
+      if self.park_t is None:
+        self.park_t = t                     # shouldn't happen; start counting now
+      if started:
+        result = self._stop_early(t, "The car was started", warn_v)
+      else:
+        result = self._running(t, volts, temp_c, warn_v)
+
+    self._started = started
+    return result
+
+  def _running(self, t: float, volts: float, temp_c: Optional[float], warn_v: float) -> Optional[dict]:
+    rest = t - self.park_t
+    if rest > SETTLE_S:
+      if volts >= CHARGING_V:
+        return self._throw_out(t, "The battery was charged during the test (plugged in?). Start it again.")
+      if self._rest_min is None or volts < self._rest_min:
+        self._rest_min, self._rise_since = volts, None
+      elif volts > self._rest_min + RISE_V:
+        self._rise_since = self._rise_since if self._rise_since is not None else t
+        if t - self._rise_since >= RISE_HOLD_S:
+          return self._throw_out(t, "The battery was charged during the test (plugged in?). Start it again.")
+      else:
+        self._rise_since = None
+
+    self._win.append((t, volts, temp_c))
+    while self._win and t - self._win[0][0] > AVG_S:
+      self._win.popleft()
+    for name, at in POINTS:
+      if name not in self.points and rest >= at:
+        vs = [v for _, v, _ in self._win]
+        temps = [c for _, _, c in self._win if c is not None]
+        self.points[name] = {"v": round(sum(vs) / len(vs), 3), "after_s": round(rest),
+                             "temp_c": round(min(temps) - SELF_HEAT_C, 1) if temps else None}
+    if POINTS[-1][0] in self.points:
+      return self._finish(t, warn_v)
+    return None
+
+  def resume_after_restart(self, t: float, warn_v: float) -> Optional[dict]:
+    """The comma restarted while a test was running (powered off early, or the car started)."""
+    if self.state != RUNNING:
+      return None
+    hours = (t - self.park_t) / 3600.0 if self.park_t else 0.0
+    if self.points.get(GRADE_POINT):
+      return self._finish(t, warn_v, note=f"Ended early (about {min(hours, 6.0):.1f} hours); graded on the 4-hour reading.")
+    last = max((p["after_s"] for p in self.points.values()), default=0) / 3600.0
+    when = f"about {last:.1f} hours in" if last else "in the first 30 minutes"
+    return self._throw_out(t, f"The comma shut off {when}, before the 4-hour reading. That can happen when the 12V gets "
+                              "low enough for the comma to protect it. Start the test again.")
+
+  def _stop_early(self, t: float, why: str, warn_v: float) -> dict:
+    if self.points.get(GRADE_POINT):
+      return self._finish(t, warn_v, note=f"{why} before 6 hours; graded on the 4-hour reading.")
+    return self._throw_out(t, f"{why} before the 4-hour reading. Start the test again.")
+
+  # --- results -------------------------------------------------------------------
+  def _row(self, t: float, verdict: str, note: str) -> dict:
+    temps = [p["temp_c"] for p in self.points.values() if p.get("temp_c") is not None]
+    return {"t": round(t, 1), "mode": self.mode, "on_v": self.on_v,
+            "points": {k: v["v"] for k, v in self.points.items()},
+            "temp_c": min(temps) if temps else None, "verdict": verdict, "note": note}
+
+  def _record(self, r: dict) -> dict:
+    self.results.append(r)
+    if len(self.results) > MAX_RESULTS:
+      self.results = self.results[-MAX_RESULTS:]
+    self.state = IDLE
+    self._reset_run()
+    return r
+
+  def _throw_out(self, t: float, note: str) -> dict:
+    return self._record(self._row(t, THROWN_OUT, note))
+
+  def _finish(self, t: float, warn_v: float, note: str = "") -> dict:
+    p = {k: v["v"] for k, v in self.points.items()}
+    temp = self._row(t, "", "")["temp_c"]
+    if self.mode == WARM and temp is not None and temp < WARM_C:
+      return self._throw_out(t, "Too cold for the warm-day test. Try again on a day at 32 F or warmer.")
+    v4 = p[GRADE_POINT]
+    decay = p[FIRST_POINT] - v4 if FIRST_POINT in p else 0.0
+    low = self._is_low(v4, decay, warn_v)
+    if self.mode == WARM:
+      verdict = LOAD_TEST if low else COLD_NOT_WEAK
+      self.confirm_needed = False
+    elif low:
+      verdict, self.confirm_needed = WATCH, True
+    elif len(self._valid()) < BASELINE_TESTS:
+      verdict = BASELINE
+    else:
+      verdict = HEALTHY
+    return self._record(self._row(t, verdict, note))
+
+  def _valid(self) -> List[dict]:
+    return [r for r in self.results if r.get("verdict") in VALID and r["t"] >= self.installed_t]
+
+  def normal(self) -> Optional[tuple]:
+    """(4-hour volts, 30 min -> 4 h decay) normal for the current battery."""
+    good = [r for r in self._valid() if r["verdict"] in GOOD and GRADE_POINT in r["points"]][-6:]
+    if len(good) < BASELINE_TESTS:
+      return None
+    v4 = sorted(r["points"][GRADE_POINT] for r in good)
+    dec = sorted(r["points"].get(FIRST_POINT, r["points"][GRADE_POINT]) - r["points"][GRADE_POINT] for r in good)
+    return v4[len(v4) // 2], dec[len(dec) // 2]
+
+  def _is_low(self, v4: float, decay: float, warn_v: float) -> bool:
+    if v4 < warn_v:
+      return True
+    n = self.normal()
+    return n is not None and (v4 < n[0] - WATCH_V or decay > n[1] + WATCH_DECAY_V)
+
+  # --- reminders -----------------------------------------------------------------
+  def monthly_due(self, now: float) -> bool:
+    if self.state != IDLE or self.confirm_needed:
+      return False
+    monthly = [r for r in self._valid() if r.get("mode") != WARM]
+    return not monthly or now - monthly[-1]["t"] >= MONTH_S
+
+  def last_valid_verdict(self) -> Optional[str]:
+    v = self._valid()
+    return v[-1]["verdict"] if v else None
+
+  # --- storage -------------------------------------------------------------------
+  def to_dict(self) -> dict:
+    return {"state": self.state, "mode": self.mode, "park_t": self.park_t, "on_v": self.on_v, "points": self.points,
+            "confirm_needed": self.confirm_needed, "results": self.results}
+
+  def save(self, path: str = DATA_PATH) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+      json.dump(self.to_dict(), f)
+    os.replace(tmp, path)
+
+  @classmethod
+  def load(cls, path: str = DATA_PATH) -> "RestTest":
+    try:
+      with open(path) as f:
+        return cls(json.load(f))
+    except (OSError, ValueError, AttributeError, TypeError):
+      return cls()
+
+
+VERDICT_TEXT = {
+  BASELINE: "Learning normal",
+  HEALTHY: "Healthy",
+  WATCH: "Watch",
+  COLD_NOT_WEAK: "Cold, not weak",
+  LOAD_TEST: "Get it load tested",
+  THROWN_OUT: "Thrown out",
+}
+
+
+def status_line(test: RestTest) -> str:
+  """One line for Settings: what the test is doing now, or the last result."""
+  if test.state == ARMED:
+    kind = "Warm-day test" if test.mode == WARM else "6-hour test"
+    return f"{kind} armed: starts when you shut the car off. Don't plug in."
+  if test.state == RUNNING:
+    done = ", ".join(f"{k} {v['v']:.2f} V" for k, v in test.points.items())
+    return "Test running: don't plug in for 6 hours" + (f" ({done})" if done else "")
+  r = test.results[-1] if test.results else None
+  if not r:
+    return "No tests yet"
+  if r["verdict"] in VALID:
+    pts = r["points"]
+    temp = f", {c_to_f(r['temp_c']):.0f} F" if r.get("temp_c") is not None else ""
+    end = pts.get("6h", pts.get("4h"))
+    return f"Last: {VERDICT_TEXT[r['verdict']]} ({pts.get('30m', end):.2f} to {end:.2f} V{temp})"
+  return f"Last: {VERDICT_TEXT.get(r['verdict'], r['verdict'])}"

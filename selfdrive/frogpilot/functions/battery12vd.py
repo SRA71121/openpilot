@@ -8,6 +8,7 @@ comma shutting itself off); when the next drive starts, that last reading is rec
 Your Device Shutdown Timer therefore sets how long the battery has rested.
 Reads only peripheralState and deviceState. Commands nothing.
 Shows an offroad alert when the latest trusted reading is below "SmartEco12VWarn".
+Also runs the 6-Hour 12V Test (rest_12v.py), which replaced the old daily 2-hour parked test.
 """
 import signal
 import time
@@ -19,12 +20,27 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.controls.lib.alertmanager import set_offroad_alert
 from openpilot.selfdrive.frogpilot.functions.smart_eco_12v import Battery12VLog, STATUS_LOW, STATUS_REPEAT, STATUS_COLD, \
                                                                  add_install, current_install_t
+from openpilot.selfdrive.frogpilot.functions.rest_12v import RestTest, WATCH, LOAD_TEST, IDLE, status_line
 
 ALERT = "Offroad_SmartEco12VLow"
 ALERT_REPEAT = "Offroad_SmartEco12VRepeat"
 ALERT_COLD = "Offroad_SmartEco12VCold"
-ALERT_DRAIN = "Offroad_SmartEco12VDrain"
-STATUS_PARAM = "SmartEco12VStatus"   # read by controlsd for the banner at car start: low status + 10 if draining
+STATUS_PARAM = "SmartEco12VStatus"   # read by controlsd for the banner at car start
+ALERT_DUE = "Offroad_Rest12VDue"
+ALERT_WATCH = "Offroad_Rest12VWatch"
+ALERT_LOAD = "Offroad_Rest12VLoadTest"
+ARM_PARAM = "Rest12VArm"              # written by Settings: "monthly", "warm" or "cancel"
+REST_STATUS = "Rest12VStatus"
+CONFIRM_PARAM = "Rest12VConfirm"      # warm-day test available (after a Watch)
+FRESH_BOOT_S = 180.0                  # comma uptime under this at start = it just booted
+
+
+def uptime_s():
+  try:
+    with open("/proc/uptime") as f:
+      return float(f.read().split()[0])
+  except Exception:
+    return 1e9
 
 
 def device_temp_c(ds):
@@ -52,6 +68,10 @@ def main():
   params_memory = Params("/dev/shm/params")
   hold = False
   params_memory.put_bool("SmartEco12VHold", False)
+  rest = RestTest.load()
+  rest.installed_t = log12.installed_t
+  check_restart = uptime_s() < FRESH_BOOT_S   # a test that was running when the comma powered off ends here
+  rest_shown = None
 
   def _stop(*_):
     raise SystemExit
@@ -69,7 +89,9 @@ def main():
           parts = req.split("|")
           add_install(float(parts[0]), parts[1] if len(parts) > 1 else "", parts[2] if len(parts) > 2 else "")
           log12.installed_t = current_install_t()
+          rest.installed_t = log12.installed_t
           status = None   # re-evaluate warnings for the new battery
+          rest_shown = None
         except Exception:
           cloudlog.exception("battery12vd: install record failed")
 
@@ -83,42 +105,66 @@ def main():
         if len(log12.readings) != n_before:
           last_save = 0.0   # a parking session was just recorded: save now
 
-        # Daily stay-on battery test: keep the comma on past its shutdown timer until it's done
-        log12.note_test_done(wall)
-        new_hold = log12.hold_wanted(wall)
+        warn = params.get_float("SmartEco12VWarn") or 12.2
+        low_status = log12.status(warn)
+        if low_status != status:
+          status = low_status
+          try:
+            params.put(STATUS_PARAM, str(low_status))
+            set_offroad_alert(ALERT, low_status == STATUS_LOW)
+            set_offroad_alert(ALERT_REPEAT, low_status == STATUS_REPEAT)
+            set_offroad_alert(ALERT_COLD, low_status == STATUS_COLD)
+          except Exception:
+            cloudlog.exception("battery12vd: alert failed")
+
+        # 6-Hour 12V Test
+        if check_restart:
+          check_restart = False
+          if rest.resume_after_restart(wall, warn):
+            last_save = 0.0
+        arm = params.get(ARM_PARAM, encoding="utf8")
+        if arm:
+          params.remove(ARM_PARAM)
+          if arm == "cancel":
+            rest.cancel()
+          elif arm in ("monthly", "warm"):
+            rest.arm(arm)
+          last_save = 0.0
+        prev = (rest.state, len(rest.points))
+        if rest.update(wall, volts, driving, temp_c, warn) or (rest.state, len(rest.points)) != prev:
+          last_save = 0.0   # save right away: the comma may power off before the next periodic save
+        new_hold = rest.hold_wanted(wall)
         if new_hold != hold:
           hold = new_hold
-          last_save = 0.0   # save before the comma is allowed to shut down
           try:
             params_memory.put_bool("SmartEco12VHold", hold)
           except Exception:
             cloudlog.exception("battery12vd: hold flag failed")
-
-        warn = params.get_float("SmartEco12VWarn") or 12.2
-        drop = log12.drop(params.get_float("SmartEco12VDrain") or 0.10)
-        low_status = log12.status(warn)
-        new_status = (low_status, drop)
-        if new_status != status:
-          status = new_status
+        last_verdict = rest.last_valid_verdict()
+        shown = (status_line(rest), rest.monthly_due(wall), rest.confirm_needed, last_verdict, rest.state)
+        if shown != rest_shown:
+          rest_shown = shown
           try:
-            params.put(STATUS_PARAM, str(low_status + (10 if drop is not None else 0)))
-            set_offroad_alert(ALERT, low_status == STATUS_LOW)
-            set_offroad_alert(ALERT_REPEAT, low_status == STATUS_REPEAT)
-            set_offroad_alert(ALERT_COLD, low_status == STATUS_COLD)
-            set_offroad_alert(ALERT_DRAIN, drop is not None, f"{drop:.2f}" if drop is not None else None)
+            params.put(REST_STATUS, shown[0])
+            params.put_bool(CONFIRM_PARAM, rest.confirm_needed)
+            set_offroad_alert(ALERT_DUE, shown[1])
+            set_offroad_alert(ALERT_WATCH, rest.confirm_needed and last_verdict == WATCH and rest.state == IDLE)
+            set_offroad_alert(ALERT_LOAD, last_verdict == LOAD_TEST)
           except Exception:
-            cloudlog.exception("battery12vd: alert failed")
+            cloudlog.exception("battery12vd: rest test status failed")
 
       if now - last_save > SAVE_EVERY_S:
         last_save = now
         try:
           log12.save()
+          rest.save()
         except Exception:
           cloudlog.exception("battery12vd: save failed")
       rk.keep_time()
   finally:
     try:
       log12.save()
+      rest.save()
     except Exception:
       pass
 

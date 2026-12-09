@@ -187,14 +187,13 @@
     {% endif %}
     {% if v12.readings %}
     <div class="scroll"><table style="margin-top:10px">
-      <tr><th>Reading taken</th><th>volts</th><th>rested</th><th>est. temp</th><th>2-h drop</th><th></th></tr>
+      <tr><th>Reading taken</th><th>volts</th><th>rested</th><th>est. temp</th><th></th></tr>
       {% for r in v12.readings %}
       <tr>
         <td><span class="ts short" data-t="{{ r[0] }}"></span></td>
         <td class="{{ 'bad' if (not r[3] and r[1] < v12.warn) else '' }}">{{ '%.2f' % r[1] }}</td>
         <td>{{ ('%.1f h' % (r[2] / 60)) if r[2] >= 0 else '?' }}</td>
         <td>{{ ('%.0f&deg;F' % ((r[4] - 8.0) * 9 / 5 + 32)) | safe if (r|length > 4 and r[4] is not none) else '-' }}</td>
-        <td class="{{ 'bad' if (r|length > 5 and r[5] is not none and r[5] > v12.drain) else '' }}">{{ ('%.2f V' % r[5]) if (r|length > 5 and r[5] is not none) else '-' }}</td>
         <td class="dim">{{ 'short rest' if r[3] else '' }}</td>
       </tr>
       {% endfor %}
@@ -206,12 +205,37 @@
     {% endif %}
   </div>
 
+  <div class="card">
+    <h2>6-hour 12V test</h2>
+    <p class="dim">{{ v12.rest_status }}</p>
+    {% if v12.rest_tests %}
+    <div class="scroll"><table>
+      <tr><th>Finished</th><th>Test</th><th>Car on</th><th>30 min</th><th>2 h</th><th>4 h</th><th>6 h</th><th>Temp (comma est.)</th><th>Result</th></tr>
+      {% for r in v12.rest_tests %}
+      <tr>
+        <td><span class="ts short" data-t="{{ r.t }}"></span></td>
+        <td>{{ 'Warm-day' if r.mode == 'warm' else '6-hour' }}</td>
+        <td class="dim">{{ ('%.2f' % r.on_v) if r.on_v is not none else '-' }}</td>
+        {% for k in ['30m', '2h', '4h', '6h'] %}<td>{{ ('%.2f' % r.points[k]) if k in r.points else '-' }}</td>{% endfor %}
+        <td>{{ ('%.0f&deg;F' % (r.temp_c * 9 / 5 + 32)) | safe if r.temp_c is not none else '-' }}</td>
+        <td class="{{ 'bad' if r.verdict in ('watch', 'load_test') else ('good' if r.verdict in ('healthy', 'cold_not_weak') else 'dim') }}">{{ v12.verdict_text.get(r.verdict, r.verdict) }}{% if r.note %}<br><span class="dim">{{ r.note }}</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table></div>
+    <div class="note">Volts. "Car on" is the DC-DC converter's output just before shutoff, shown for reference only; the grade uses the parked readings.</div>
+    {% else %}
+    <div class="dim">No tests yet. Start one on the comma: Smart Eco settings &rarr; 12V Battery Monitor &rarr; 6-Hour 12V Test.</div>
+    {% endif %}
+    <div class="note">Based on readings from the comma and the car. This is a monitoring aid, not a battery test: it may not catch every
+      weak or failing battery, and a Watch or load-test result does not prove the battery is bad. Have it properly load tested before replacing it.</div>
+  </div>
+
   <div class="card" id="battery">
     <h2>12V battery history</h2>
     {% if v12.install_pending %}<p class="warn">New battery recorded: it appears here within a few seconds while the comma is on.</p>{% endif %}
     {% if v12.batteries %}
     <div class="scroll"><table>
-      <tr><th>Installed</th><th>Type</th><th>In service</th><th>Parks tested</th><th>30-day avg</th><th>Lowest</th><th>Low warnings</th><th>Drain warnings</th><th>Worst 2-h drop</th></tr>
+      <tr><th>Installed</th><th>Type</th><th>In service</th><th>Parks tested</th><th>30-day avg</th><th>Lowest</th><th>Low warnings</th><th>6-hour tests</th><th>Last test</th></tr>
       {% for b in v12.batteries %}
       <tr>
         <td><span class="tsd" data-t="{{ b.installed }}"></span>{% if b.current %} <span class="good">current</span>{% endif %}{% if b.note %}<br><span class="dim">{{ b.note }}</span>{% endif %}</td>
@@ -221,8 +245,8 @@
         <td>{{ ('%.2f V' % b.avg_30d) if b.avg_30d is not none else '-' }}</td>
         <td class="{{ 'bad' if (b.lowest is not none and b.lowest < v12.warn) else '' }}">{{ ('%.2f V' % b.lowest) if b.lowest is not none else '-' }}</td>
         <td class="{{ 'bad' if b.low_count else '' }}">{{ b.low_count }}</td>
-        <td class="{{ 'bad' if b.drain_count else '' }}">{{ b.drain_count }}{% if b.drop_tests %} <span class="dim">of {{ b.drop_tests }}</span>{% endif %}</td>
-        <td>{{ ('%.2f V' % b.worst_drop) if b.worst_drop is not none else '-' }}</td>
+        <td>{{ b.rest_tests }}</td>
+        <td class="{{ 'bad' if b.last_verdict in ('watch', 'load_test') else '' }}">{{ v12.verdict_text.get(b.last_verdict, '-') if b.last_verdict else '-' }}</td>
       </tr>
       {% endfor %}
     </table></div>

@@ -118,41 +118,11 @@ class TestColdAndDrop(unittest.TestCase):
     log.add(t, 14.1, True)         # next drive commits it
     return log
 
-  def test_healthy_battery_no_drop_warning(self):
-    log = self._park(lambda h: 12.62 - 0.01 * h)
-    self.assertIsNotNone(log.readings[-1][5])
-    self.assertIsNone(log.drop(0.10))
-
-  def test_draining_battery_flags_drop(self):
-    log = self._park(lambda h: 12.6 - 0.12 * max(0.0, h - 0.5))
-    d = log.drop(0.10)
-    self.assertIsNotNone(d)
-    self.assertAlmostEqual(d, 0.24 - 0.01, delta=0.02)
-
-  def test_surface_charge_first_30_min_not_counted(self):
-    # big early fall from surface charge, then flat: must not flag
-    log = self._park(lambda h: 12.62 + max(0.0, 0.5 - h) * 0.8)
-    self.assertIsNone(log.drop(0.10))
-
-  def test_short_park_has_no_drop_test(self):
-    log = self._park(lambda h: 12.5, hours=2.0)
+  def test_no_drop_test_any_more(self):
+    # the daily 2-hour drop test was replaced by the 6-Hour 12V Test
+    log = self._park(lambda h: 12.6 - 0.12 * h)
     self.assertIsNone(log.readings[-1][5])
-
-  def test_charging_restarts_drop_test(self):
-    from smart_eco_12v import Battery12VLog
-    log = Battery12VLog()
-    t = 0.0
-    log.add(t, 14.1, True); t += 60
-    park = t
-    while t - park < 3600:
-      log.add(t, 12.6, False, 10.0); t += 60
-    while t - park < 3 * 3600:     # plugged in / charging for 2 h
-      log.add(t, 14.3, False, 10.0); t += 60
-    rest = t
-    while t - rest < 1.5 * 3600:   # only 1.5 h of rest after charging: no full drop test yet
-      log.add(t, 12.3, False, 10.0); t += 60
-    log.add(t, 14.1, True)
-    self.assertIsNone(log.readings[-1][5])
+    self.assertFalse(hasattr(log, "hold_wanted"))
 
 
 class TestRiseAndHistory(unittest.TestCase):
@@ -193,84 +163,20 @@ class TestRiseAndHistory(unittest.TestCase):
     add_install(400 * day, "LiFePO4", "", d)
     self.assertEqual(current_install_t(d), 400 * day)
     readings = [[10 * day, 12.6, 360, 0, 10.0, 0.02], [390 * day, 12.0, 360, 0, 10.0, 0.2], [410 * day, 13.3, 360, 0, 10.0, 0.01]]
-    rows = battery_summaries(load_history(d), readings, 12.2, 0.10, 420 * day)
+    overnight = [{"t": 20 * day, "verdict": "healthy"}, {"t": 380 * day, "verdict": "watch"},
+                 {"t": 385 * day, "verdict": "thrown_out"}]
+    rows = battery_summaries(load_history(d), readings, 12.2, 420 * day, overnight)
     self.assertEqual([r["type"] for r in rows], ["LiFePO4", "Lead-acid (flooded)"])
     self.assertEqual(rows[1]["days"], 400.0)
     self.assertEqual(rows[1]["low_count"], 1)
-    self.assertEqual(rows[1]["drain_count"], 1)
+    self.assertEqual(rows[1]["rest_tests"], 2)
+    self.assertEqual(rows[1]["last_verdict"], "watch")
+    self.assertEqual(rows[0]["rest_tests"], 0)
     self.assertTrue(rows[0]["current"])
     # warnings start fresh for the new battery
     log = Battery12VLog([[390 * day, 12.0, 360, 0, 10.0, 0.2]])
     log.installed_t = 400 * day
     self.assertEqual(log.status(12.2), STATUS_OK)
-    self.assertIsNone(log.drop(0.10))
-
-
-class TestDailyHold(unittest.TestCase):
-  def _drive(self, log, t, minutes=30):
-    for _ in range(minutes * 60):
-      log.add(t, 14.1, True); t += 1
-    return t
-
-  def test_holds_until_two_hour_test_done_then_once_a_day(self):
-    from smart_eco_12v import Battery12VLog
-    log = Battery12VLog()
-    t = self._drive(log, 0.0)
-    park, held, released_at = t, [], None
-    while t - park < 3 * 3600:
-      v = 14.0 if t - park < 60 else 12.6     # DC-DC winding down right after parking: must not cancel
-      log.add(t, v, False, 10.0)
-      log.note_test_done(t)
-      h = log.hold_wanted(t)
-      held.append(h)
-      if not h and released_at is None and t - park > 600:
-        released_at = t - park
-      t += 1
-    self.assertTrue(held[700])
-    self.assertIsNotNone(released_at)
-    self.assertAlmostEqual(released_at / 3600, 2.0, delta=0.05)   # whole test = 2 h
-    # same day, next park: no hold
-    t = self._drive(log, t)
-    log.add(t, 12.6, False, 10.0)
-    self.assertFalse(log.hold_wanted(t + 60))
-    # ~a day later: holds again
-    t = self._drive(log, t + 20 * 3600)
-    log.add(t + 1, 12.6, False, 10.0)
-    self.assertTrue(log.hold_wanted(t + 61))
-
-  def test_plugging_in_cancels_todays_test(self):
-    from smart_eco_12v import Battery12VLog
-    log = Battery12VLog()
-    t = self._drive(log, 0.0)
-    park = t
-    while t - park < 45 * 60:
-      log.add(t, 12.6, False, 10.0); t += 1
-    self.assertTrue(log.hold_wanted(t))
-    for _ in range(600):                      # plugged in: DC-DC up
-      log.add(t, 14.3, False, 10.0); t += 1
-    for _ in range(3 * 3600):                 # unplugged again later the same day
-      log.add(t, 12.6, False, 10.0); t += 1
-      self.assertFalse(log.hold_wanted(t))
-
-  def test_driving_releases_hold_and_short_stop_reading_not_trusted(self):
-    from smart_eco_12v import Battery12VLog
-    log = Battery12VLog()
-    t = self._drive(log, 0.0)
-    for _ in range(20 * 60):                  # 20-minute store stop
-      log.add(t, 12.6, False, 10.0); t += 1
-    self.assertTrue(log.hold_wanted(t))
-    log.add(t, 14.1, True)
-    self.assertFalse(log.hold_wanted(t + 1))
-    self.assertEqual(log.readings[-1][3], 1)  # short rest
-
-  def test_saved_state_survives_reboot(self):
-    import tempfile
-    from smart_eco_12v import Battery12VLog
-    log = Battery12VLog(last_test_t=1000.0, skip_until_t=2000.0)
-    p = tempfile.mkdtemp() + "/12v.json"
-    log.save(p)
-    back = Battery12VLog.load(p)
-    self.assertEqual((back.last_test_t, back.skip_until_t), (1000.0, 2000.0))
 
 
 if __name__ == "__main__":

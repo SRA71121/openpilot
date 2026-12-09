@@ -68,5 +68,17 @@
   "Offroad_SmartEco12VRepeat": {
     "text": "Low battery threshold triggered repeatedly. Please take your battery to be load tested at the nearest auto parts store.",
     "severity": 1
+  },
+  "Offroad_Rest12VDue": {
+    "text": "Your monthly 6-Hour 12V Test is due. Start it in Settings (12V Battery Monitor). It runs the next time you park; leave the car unplugged for 6 hours.",
+    "severity": 0
+  },
+  "Offroad_Rest12VWatch": {
+    "text": "6-Hour 12V Test result: Watch. The battery read lower or dropped faster than its normal. Cold weather can cause this. To confirm, run the Warm-day Test on a day at 32°F or warmer (Settings, 12V Battery Monitor).",
+    "severity": 1
+  },
+  "Offroad_Rest12VLoadTest": {
+    "text": "Low again on a warm day. Have your battery load tested at a parts store or shop. This is a monitoring result, not a confirmed failure.",
+    "severity": 1
   }
 }

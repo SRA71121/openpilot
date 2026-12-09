@@ -28,6 +28,19 @@ HomeWindow::HomeWindow(QWidget* parent) : QWidget(parent) {
 
   sidebar = new Sidebar(this);
   main_layout->addWidget(sidebar);
+
+  // Smart Eco fork: offer a due 12V test the moment the car is shifted into Park (car still on)
+  QTimer *park_timer = new QTimer(this);
+  QObject::connect(park_timer, &QTimer::timeout, [this]() {
+    static bool was_parked = true;
+    const UIScene &scene = uiState()->scene;
+    const bool parked = scene.started && scene.parked;
+    if (parked && !was_parked) {
+      promptRestTest(true);
+    }
+    was_parked = parked || !scene.started;
+  });
+  park_timer->start(500);
   QObject::connect(sidebar, &Sidebar::openSettings, this, &HomeWindow::openSettings);
 
   slayout = new QStackedLayout();
@@ -88,13 +101,17 @@ void HomeWindow::offroadTransition(bool offroad) {
     was_onroad = true;
   } else if (was_onroad) {
     was_onroad = false;
-    QTimer::singleShot(3000, this, [this]() { promptRestTest(); });
+    QTimer::singleShot(3000, this, [this]() { promptRestTest(false); });   // backup if Park was skipped
   }
 }
 
-void HomeWindow::promptRestTest() {
+void HomeWindow::promptRestTest(bool in_park) {
   Params params;
-  if (!params.getBool("Battery12VMonitor") || !params.getBool("Rest12VDue") || uiState()->scene.started) {
+  const UIScene &scene = uiState()->scene;
+  if (!params.getBool("Battery12VMonitor") || !params.getBool("Rest12VDue")) {
+    return;
+  }
+  if (in_park ? !(scene.started && scene.parked) : scene.started) {
     return;
   }
   const std::string today = QDate::currentDate().toString(Qt::ISODate).toStdString();
@@ -116,6 +133,13 @@ void HomeWindow::promptRestTest() {
                          "<span style=\"font-weight:400; font-size:46px;\">" +
                          tr("It's preventive maintenance that helps catch problems as they start. It doesn't replace a real load test.") + "</span>",
                          tr("Start Test"), tr("Not Now"), false, this);
+  // never leave it covering the screen once the car is out of Park
+  QTimer guard;
+  QObject::connect(&guard, &QTimer::timeout, [&dlg]() {
+    const UIScene &sc = uiState()->scene;
+    if (sc.started && !sc.parked) dlg.reject();
+  });
+  guard.start(200);
   if (dlg.exec()) {
     params.put("Rest12VArm", "monthly");
   }

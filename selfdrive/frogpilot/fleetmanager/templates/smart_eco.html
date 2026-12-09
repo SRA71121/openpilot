@@ -210,7 +210,7 @@
     <p class="dim">{{ v12.rest_status }}</p>
     {% if v12.rest_tests %}
     <div class="scroll"><table>
-      <tr><th>Started</th><th>Finished</th><th>Odometer</th><th>Test</th><th>Car on</th><th>30 min</th><th>2 h</th><th>4 h</th><th>6 h</th><th>Temp (comma est.)</th><th>Result</th></tr>
+      <tr><th>Started</th><th>Finished</th><th>Odometer</th><th>Test</th><th>Car on</th><th>1 min</th><th>15 min</th><th>30 min</th><th>2 h</th><th>4 h</th><th>6 h</th><th>Temp (comma est.)</th><th>Result</th></tr>
       {% for r in v12.rest_tests %}
       <tr>
         <td>{% if r.start_t %}<span class="ts short" data-t="{{ r.start_t }}"></span>{% else %}-{% endif %}</td>
@@ -218,13 +218,13 @@
         <td>{{ '{:,} mi'.format(r.odo_mi) if r.odo_mi is not none else '-' }}</td>
         <td>{{ 'Warm-day' if r.mode == 'warm' else ('-' if r.mode == 'watch_wait' else '6-hour') }}</td>
         <td class="dim">{{ ('%.2f' % r.on_v) if r.on_v is not none else '-' }}</td>
-        {% for k in ['30m', '2h', '4h', '6h'] %}<td>{{ ('%.2f' % r.points[k]) if k in r.points else '-' }}</td>{% endfor %}
+        {% for k in ['1m', '15m', '30m', '2h', '4h', '6h'] %}<td>{{ ('%.2f' % r.points[k]) if k in r.points else '-' }}</td>{% endfor %}
         <td>{{ ('%.0f&deg;F' % (r.temp_c * 9 / 5 + 32)) | safe if r.temp_c is not none else '-' }}</td>
         <td style="color:{{ v12.verdict_color.get(r.verdict, '#9A9A9A') }}">{{ v12.verdict_text.get(r.verdict, r.verdict) }}{% if r.note %}<br><span class="dim">{{ r.note }}</span>{% endif %}</td>
       </tr>
       {% endfor %}
     </table></div>
-    <div class="note">Volts. "Car on" is the DC-DC converter's output just before shutoff, shown for reference only; the grade uses the parked readings.</div>
+    <div class="note">Volts. "Car on" is the DC-DC converter's output in the last minute before shutoff. The car keeps charging the 12V for about 10 minutes after shutoff, so 1 and 15 minutes show that step down; they're for the curve only. The grade uses 30 minutes through 4 hours.</div>
     <div class="note">What the results mean:<br>
       {% for k in ['baseline', 'healthy', 'watch', 'cold_not_weak', 'load_test'] %}<b style="color:{{ v12.verdict_color[k] }}">{{ v12.verdict_text[k] }}:</b> {{ v12.verdict_meaning[k] }}<br>{% endfor %}
     </div>

@@ -606,7 +606,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         } else if (ConfirmationDialog::confirm(tr("Start the 6-Hour 12V Test?\n\n"
                                                   "If you just parked, it starts now, counting from when you shut the car off. Otherwise it starts "
                                                   "the next time you shut the car off. The comma stays on for 6 hours and reads the 12V at "
-                                                  "30 minutes, 2, 4 and 6 hours, logged with the date, time and mileage. Don't plug the car in until it's done.\n\n"
+                                                  "1 and 15 minutes, 30 minutes, 2, 4 and 6 hours, logged with the date, time and mileage. Don't plug the car in until it's done.\n\n"
                                                   "This is a monitoring aid, not a battery test."), tr("Start"), this)) {
           params.put("Rest12VArm", "monthly");
         }
@@ -954,7 +954,7 @@ void FrogPilotControlsPanel::refreshRestTest(bool pending) {
   QString color = (pending || busy) ? QString() : QString::fromStdString(params.get("Rest12VColor"));
   if (!QColor::isValidColor(color)) color = "#9A9A9A";
   restTestButton->setDescription("<b><span style=\"color:" + color + "\">" + status + "</span></b>" + (meaning.isEmpty() ? QString() : "<br>" + meaning) + "<br><br>" +
-    tr("Watches your 12V battery settle and drop over 6 hours parked, unplugged: readings with the car on, then at 30 minutes, "
+    tr("Watches your 12V battery settle and drop over 6 hours parked, unplugged: readings with the car on, then at 1, 15 and 30 minutes, "
        "2, 4 and 6 hours. Run it about once a month; the first 3 tests learn what's normal for your battery. "
        "Results are kept in Fleet Manager.") + "<br><br>" + disclaimer);
   const bool confirm = params.getBool("Rest12VConfirm");

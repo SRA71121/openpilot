@@ -34,12 +34,15 @@ from typing import Dict, List, Optional
 
 DATA_PATH = "/data/smart_eco/12v_rest.json"
 
-POINTS = [("30m", 30 * 60.0), ("2h", 2 * 3600.0), ("4h", 4 * 3600.0), ("6h", 6 * 3600.0 - 5 * 60.0)]
+# 1 min and 15 min are for the curve only: GM keeps charging the 12V for at least 10 minutes after shutoff
+# ("pre-sleep"), so the drop after that is the knee. Graded on 30 min -> 4 h.
+POINTS = [("1m", 60.0), ("15m", 15 * 60.0), ("30m", 30 * 60.0), ("2h", 2 * 3600.0), ("4h", 4 * 3600.0),
+          ("6h", 6 * 3600.0 - 5 * 60.0)]
 GRADE_POINT, FIRST_POINT = "4h", "30m"
 HOLD_S = 6 * 3600.0                 # comma stays awake this long after shutoff during a test
 AVG_S = 20.0                        # each point is the average of this many seconds
 ON_AVG_S = 60.0                     # "car on" point: last minute before shutoff
-SETTLE_S = 5 * 60.0                 # DC-DC winding down: charge detection starts after this
+SETTLE_S = 20 * 60.0                # pre-sleep charging (10+ min) and its wind-down: charge detection starts after this
 CHARGING_V = 13.8
 RISE_V = 0.05                       # sustained climb above the lowest resting reading = charged
 RISE_HOLD_S = 10.0

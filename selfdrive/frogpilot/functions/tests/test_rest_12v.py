@@ -56,7 +56,7 @@ class TestRest(unittest.TestCase):
     t2 = r12.RestTest()
     t2.arm(r12.MONTHLY)
     res = test_run(t2)[-1]
-    self.assertEqual(set(res["points"]), {"30m", "2h", "4h", "6h"})
+    self.assertEqual(set(res["points"]), {"1m", "15m", "30m", "2h", "4h", "6h"})
     self.assertAlmostEqual(res["points"]["4h"], 12.54, delta=0.01)
     self.assertGreater(res["points"]["30m"], res["points"]["6h"])
     self.assertEqual(res["verdict"], r12.BASELINE)
@@ -72,7 +72,7 @@ class TestRest(unittest.TestCase):
     self.assertAlmostEqual(t.on_v, 13.1, places=2)
     _, out = run(t, tt, 6 * H, lambda s: curve()(s + 600), False, step=5.0)
     self.assertEqual(out[-1]["verdict"], r12.BASELINE)
-    self.assertEqual(set(out[-1]["points"]), {"30m", "2h", "4h", "6h"})
+    self.assertEqual(set(out[-1]["points"]), {"1m", "15m", "30m", "2h", "4h", "6h"})
 
   def test_test_frequency_all_year(self):
     D = 86400.0
@@ -248,8 +248,11 @@ class TestRest(unittest.TestCase):
     t = r12.RestTest()
     t.arm(r12.MONTHLY)
     tt, _ = run(t, 0, 120, 13.1, True)
-    _, out = run(t, tt, 6 * H + 60, lambda s: 13.9 if s < 60 else curve()(s), False, step=5.0)
+    # GM pre-sleep: the car keeps charging the 12V for 10+ minutes after shutoff
+    _, out = run(t, tt, 6 * H + 60, lambda s: 13.9 if s < 12 * 60 else curve()(s), False, step=5.0)
     self.assertEqual(out[-1]["verdict"], r12.BASELINE)
+    self.assertGreater(out[-1]["points"]["1m"], 13.5)      # the curve keeps the pre-sleep high point
+    self.assertLess(out[-1]["points"]["15m"], 13.2)
 
   def test_started_before_4h_thrown_out_after_4h_graded(self):
     t = r12.RestTest()

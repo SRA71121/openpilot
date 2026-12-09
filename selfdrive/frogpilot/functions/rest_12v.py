@@ -52,8 +52,10 @@ BASELINE_TESTS = 3
 WATCH_V = 0.15                      # 4-hour reading this far under normal -> watch
 WATCH_DECAY_V = 0.08                # 30 min -> 4 h decay this far over normal -> watch
 MONTH_S = 30 * 86400.0
-TWICE_MONTH_S = 15 * 86400.0       # winter, after something looked low
-WINTER_MONTHS = (11, 12, 1, 2, 3)   # same seasons as the Smart Eco power ceilings
+TWICE_MONTH_S = 15 * 86400.0       # after something looked low
+WEEK_S = 7 * 86400.0                # after a reading low enough to put starting the car at risk
+CRITICAL_BELOW_WARN_V = 0.30        # 11.9 V at the default 12.2 V warning: ~1/4 charge on an AGM, little reserve
+                                    # for the car's ~44-48 A startup draw
 ARM_PARKED_S = 30 * 60.0            # started within this long of parking: count from the shutoff
 SAME_TEMP_C = 3.0                   # "about the same temperature" (~5 F) for the cold-to-cold check
 WATCH_WAIT_S = 7 * 86400.0          # no warm-day test within a week of a Watch -> load test
@@ -267,6 +269,10 @@ class RestTest:
     if self.mode == WARM:
       verdict = LOAD_TEST if low else COLD_NOT_WEAK
       self.confirm_needed = False
+    elif low and temp is not None and temp >= WARM_C:
+      verdict = LOAD_TEST
+      self.confirm_needed = False
+      note = (note + " " if note else "") + "Low at 32 F or warmer, so the cold doesn't explain it."
     elif low and self._healthy_at_same_temp(temp):
       verdict = LOAD_TEST
       self.confirm_needed = False
@@ -313,28 +319,33 @@ class RestTest:
     return n is not None and (v4 < n[0] - WATCH_V or decay > n[1] + WATCH_DECAY_V)
 
   # --- reminders -----------------------------------------------------------------
-  def frequent(self, month: int, warn_v: float, recent_low_park: bool = False) -> bool:
-    """Winter only: test every 2 weeks instead of monthly after something looked low (a test reading
-    under the low-warning voltage, a Watch, or a parked reading under it in the last 30 days).
-    Back to monthly after two normal tests in a row, or when winter ends."""
-    if month not in WINTER_MONTHS:
-      return False
+  def test_gap_s(self, warn_v: float, lowest_park_v: Optional[float] = None) -> float:
+    """How often to test. Same rules all year:
+      monthly           normally
+      every 2 weeks     after a test reading or a parked reading (last 30 days) under the low-warning voltage,
+                        or a Watch / load-test result
+      weekly            after one 0.3 V or more under the low-warning voltage (starting the car at risk)
+    Back to monthly after two normal tests in a row (and no low parked readings)."""
     valid = [r for r in self._valid() if r.get("points")]
+    lows = [min(r["points"].values()) for r in valid[-2:]]
+    if lowest_park_v is not None:
+      lows.append(lowest_park_v)
     def normal(r):
       return r["verdict"] in GOOD and min(r["points"].values()) >= warn_v
-    if len(valid) >= 2 and normal(valid[-1]) and normal(valid[-2]) and not recent_low_park:
-      return False
-    if recent_low_park:
-      return True
-    return any(r["verdict"] in (WATCH, LOAD_TEST) or min(r["points"].values()) < warn_v for r in valid[-2:])
+    if len(valid) >= 2 and normal(valid[-1]) and normal(valid[-2]) and (lowest_park_v is None or lowest_park_v >= warn_v):
+      return MONTH_S
+    if lows and min(lows) < warn_v - CRITICAL_BELOW_WARN_V:
+      return WEEK_S
+    if (lows and min(lows) < warn_v) or any(r["verdict"] in (WATCH, LOAD_TEST) for r in valid[-2:]):
+      return TWICE_MONTH_S
+    return MONTH_S
 
-  def monthly_due(self, now: float, month: int = 0, warn_v: float = 0.0, recent_low_park: bool = False) -> bool:
-    """Is the next scheduled test due? Monthly, or every 2 weeks in winter after something looked low."""
+  def monthly_due(self, now: float, warn_v: float = 0.0, lowest_park_v: Optional[float] = None) -> bool:
+    """Is the next scheduled test due? (monthly, every 2 weeks or weekly; see test_gap_s)"""
     if self.state != IDLE or self.confirm_needed:
       return False
     monthly = [r for r in self._valid() if r.get("mode") != WARM]
-    gap = TWICE_MONTH_S if self.frequent(month, warn_v, recent_low_park) else MONTH_S
-    return not monthly or now - monthly[-1]["t"] >= gap
+    return not monthly or now - monthly[-1]["t"] >= self.test_gap_s(warn_v, lowest_park_v)
 
   def last_valid_verdict(self) -> Optional[str]:
     v = self._valid()

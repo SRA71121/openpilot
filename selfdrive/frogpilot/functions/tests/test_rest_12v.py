@@ -74,26 +74,35 @@ class TestRest(unittest.TestCase):
     self.assertEqual(out[-1]["verdict"], r12.BASELINE)
     self.assertEqual(set(out[-1]["points"]), {"30m", "2h", "4h", "6h"})
 
-  def test_winter_goes_every_two_weeks_after_a_low_reading(self):
+  def test_test_frequency_all_year(self):
     D = 86400.0
     t = r12.RestTest()
     for i in range(3):
       t.arm(r12.MONTHLY)
-      test_run(t, t0=i * 40 * D, temp=20.0)
-    last = 80 * D
-    self.assertFalse(t.monthly_due(last + 20 * D, month=1, warn_v=WARN))           # winter, all normal: monthly
-    self.assertFalse(t.monthly_due(last + 20 * D, month=1, warn_v=WARN, recent_low_park=False))
-    self.assertTrue(t.monthly_due(last + 20 * D, month=1, warn_v=WARN, recent_low_park=True))   # a low park reading
-    self.assertFalse(t.monthly_due(last + 20 * D, month=7, warn_v=WARN, recent_low_park=True))  # summer: still monthly
-    # a test that dips under the warning voltage -> every 2 weeks; two normal ones in a row -> monthly again
+      test_run(t, t0=i * 40 * D, temp=0.0)
+    self.assertEqual(t.test_gap_s(WARN), r12.MONTH_S)                          # all normal
+    self.assertEqual(t.test_gap_s(WARN, lowest_park_v=12.10), r12.TWICE_MONTH_S)  # a low parked reading
+    self.assertEqual(t.test_gap_s(WARN, lowest_park_v=11.85), r12.WEEK_S)       # starting the car at risk
+    self.assertTrue(t.monthly_due(80 * D + 8 * D, WARN, lowest_park_v=11.85))
+    self.assertFalse(t.monthly_due(80 * D + 8 * D, WARN, lowest_park_v=12.50))
     t.arm(r12.MONTHLY)
-    test_run(t, t0=120 * D, rest_v=12.15, temp=20.0)
-    self.assertTrue(t.frequent(1, WARN))
-    t.confirm_needed = False                       # (warm-day test skipped for this check)
-    for i in range(2):
+    test_run(t, t0=120 * D, rest_v=12.15, temp=-10.0)                          # cold and low: watch, 2 weeks
+    self.assertEqual(t.test_gap_s(WARN), r12.TWICE_MONTH_S)
+    t.confirm_needed = False
+    for i in range(2):                                                          # two normal -> monthly again
       t.arm(r12.MONTHLY)
-      test_run(t, t0=(140 + 15 * i) * D, temp=20.0)
-    self.assertFalse(t.frequent(1, WARN))
+      test_run(t, t0=(140 + 15 * i) * D, temp=0.0)
+    self.assertEqual(t.test_gap_s(WARN), r12.MONTH_S)
+
+  def test_low_on_a_warm_day_goes_straight_to_load_test(self):
+    t = r12.RestTest()
+    for i in range(3):
+      t.arm(r12.MONTHLY)
+      test_run(t, t0=i * 40 * 86400.0, temp=0.0)
+    t.arm(r12.MONTHLY)
+    res = test_run(t, t0=130 * 86400.0, rest_v=12.35, temp=30.0)[-1]           # summer
+    self.assertEqual(res["verdict"], r12.LOAD_TEST)
+    self.assertIn("doesn't explain it", res["note"])
 
   def test_load_test_text_mentions_charging_a_new_battery(self):
     self.assertIn("charge it fully", r12.VERDICT_MEANING[r12.LOAD_TEST])
@@ -197,7 +206,10 @@ class TestRest(unittest.TestCase):
   def test_under_low_warning_is_watch_while_learning(self):
     t = r12.RestTest()
     t.arm(r12.MONTHLY)
-    self.assertEqual(test_run(t, rest_v=12.15)[-1]["verdict"], r12.WATCH)
+    self.assertEqual(test_run(t, rest_v=12.15, temp=0.0)[-1]["verdict"], r12.WATCH)       # cold: could be the cold
+    t.confirm_needed = False
+    t.arm(r12.MONTHLY)
+    self.assertEqual(test_run(t, t0=40 * 86400.0, rest_v=12.15, temp=25.0)[-1]["verdict"], r12.LOAD_TEST)  # warm
 
   def test_plugged_in_thrown_out(self):
     t = r12.RestTest()

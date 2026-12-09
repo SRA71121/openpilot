@@ -282,11 +282,11 @@ VERDICT_MEANING = {
 }
 
 
-# green = fine, yellow = keep an eye on it, orange = act; no red on purpose. Gray = no grade.
+# green = healthy, blue = cold (not weak), yellow = keep an eye on it, orange = act; no red on purpose. Gray = no grade.
 VERDICT_COLOR = {
   BASELINE: "#9A9A9A",
   HEALTHY: "#34C759",
-  COLD_NOT_WEAK: "#34C759",
+  COLD_NOT_WEAK: "#4DA3FF",
   WATCH: "#FFD000",
   LOAD_TEST: "#FF8C1A",
   THROWN_OUT: "#9A9A9A",

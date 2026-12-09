@@ -66,6 +66,7 @@ protected:
   void mouseDoubleClickEvent(QMouseEvent* e) override;
 
 private:
+  void promptRestTest();   // Smart Eco fork
   Sidebar *sidebar;
   OffroadHome *home;
   OnroadWindow *onroad;

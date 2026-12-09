@@ -172,6 +172,7 @@ def main():
             params.put(REST_COLOR, verdict_color(rest))
             params.put_bool(CONFIRM_PARAM, rest.confirm_needed)
             set_offroad_alert(ALERT_DUE, shown[1])
+            params.put_bool("Rest12VDue", shown[1])   # the shutoff popup reads this
             set_offroad_alert(ALERT_WATCH, rest.confirm_needed and last_verdict == WATCH and rest.state == IDLE)
             set_offroad_alert(ALERT_LOAD, last_verdict == LOAD_TEST)
           except Exception:

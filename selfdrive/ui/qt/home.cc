@@ -1,5 +1,9 @@
 #include "selfdrive/ui/qt/home.h"
 
+#include <QDate>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTimer>
 #include <QHBoxLayout>
 #include <QMouseEvent>
 #include <QStackedWidget>
@@ -7,6 +11,7 @@
 
 #include "selfdrive/ui/qt/offroad/experimental_mode.h"
 #include "selfdrive/ui/qt/util.h"
+#include "selfdrive/ui/qt/widgets/input.h"
 #include "selfdrive/ui/qt/widgets/drive_stats.h"
 #include "selfdrive/ui/qt/widgets/prime.h"
 
@@ -75,6 +80,40 @@ void HomeWindow::offroadTransition(bool offroad) {
     slayout->setCurrentWidget(home);
   } else {
     slayout->setCurrentWidget(onroad);
+  }
+
+  // Smart Eco fork: right after the car is shut off, offer the monthly 6-Hour 12V Test when it's due
+  static bool was_onroad = false;
+  if (!offroad) {
+    was_onroad = true;
+  } else if (was_onroad) {
+    was_onroad = false;
+    QTimer::singleShot(3000, this, [this]() { promptRestTest(); });
+  }
+}
+
+void HomeWindow::promptRestTest() {
+  Params params;
+  if (!params.getBool("Battery12VMonitor") || !params.getBool("Rest12VDue") || uiState()->scene.started) {
+    return;
+  }
+  const std::string today = QDate::currentDate().toString(Qt::ISODate).toStdString();
+  if (params.get("Rest12VPromptDay") == today) {
+    return;   // once a day at most
+  }
+  params.put("Rest12VPromptDay", today);
+  const QJsonObject st = QJsonDocument::fromJson(QByteArray::fromStdString(params.get("MaintState"))).object();
+  if (!st.value("odo").isObject()) {
+    ConfirmationDialog::alert(tr("Your monthly 12V battery check is due.\n\n"
+                                 "To run it, first set your odometer: Settings, Maintenance, Set odometer."), this);
+    return;
+  }
+  ConfirmationDialog dlg(tr("Your monthly 12V battery check is due.\n\n"
+                            "Start the 6-Hour 12V Test now? Leave the car unplugged for the next 6 hours.\n\n"
+                            "This is a monitoring aid, not a battery test."),
+                         tr("Start Test"), tr("Not Now"), false, this);
+  if (dlg.exec()) {
+    params.put("Rest12VArm", "monthly");
   }
 }
 

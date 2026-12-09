@@ -191,6 +191,8 @@ def manager_init() -> None:
     ("MaintCabinInterval", "1"),
     ("MaintBrakeFluidYears", "1"),
     ("MaintWipersMonths", "0"),
+    ("MaintWindshieldOn", "0"),
+    ("MaintWindshieldMonths", "0"),
     ("MaintLugTorque", "100"),
     ("MaintPressureTarget", "38"),
     ("MaintTireRotCustom", "6000"),

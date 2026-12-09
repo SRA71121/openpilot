@@ -20,20 +20,22 @@ CABIN_INTERVALS_MI = [12000, 22500]
 CABIN_MAX_DAYS = 730
 BRAKE_FLUID_YEARS = [3, 5]
 WIPER_MONTHS = [6, 12]
+WINDSHIELD_MONTHS = [1, 3]
 MONTHLY_DAYS = 30
 KIT_DAYS = 91
 RECHECK_MI = 50.0
 COUNTDOWN_MI = [500, 250, 100, 50, 25, 0]
 
-TIME_ITEMS = ("pressure", "monthly", "cabin", "brake_fluid", "wipers", "kit")
+TIME_ITEMS = ("pressure", "monthly", "cabin", "brake_fluid", "wipers", "kit", "windshield")
 ALL_ITEMS = ("tire_rotation", "after_rotation") + TIME_ITEMS
 
 # param that turns each item's reminders on/off
 ITEM_PARAM = {
   "tire_rotation": "MaintTireRotOn", "after_rotation": "MaintAfterRotOn", "pressure": "MaintPressureOn",
   "monthly": "MaintMonthlyOn", "cabin": "MaintCabinOn", "brake_fluid": "MaintBrakeFluidOn",
-  "wipers": "MaintWipersOn", "kit": "MaintKitOn",
+  "wipers": "MaintWipersOn", "kit": "MaintKitOn", "windshield": "MaintWindshieldOn",
 }
+OFF_BY_DEFAULT = ("windshield",)   # the scheduled windshield reminder is opt-in
 
 
 def _idx(cfg, key, options, default):
@@ -74,7 +76,9 @@ def config_from(cfg):
 
   return {
     "enabled": on("MaintEnabled"),
-    "on": {item: on(p) for item, p in ITEM_PARAM.items()},
+    "on": {item: on(p, item not in OFF_BY_DEFAULT) for item, p in ITEM_PARAM.items()},
+    "windshield_days": _idx(cfg, "MaintWindshieldMonths", WINDSHIELD_MONTHS, 0) * 30,
+    "hazy": on("WindshieldHazy", False),
     "tire_mi": _custom(cfg, "MaintTireRotInterval", TIRE_INTERVALS_MI, 1, "MaintTireRotCustom"),
     "pressure_days": _idx(cfg, "MaintPressureWeeks", PRESSURE_DAYS, 1),
     "cabin_mi": _custom(cfg, "MaintCabinInterval", CABIN_INTERVALS_MI, 1, "MaintCabinCustom"),
@@ -214,11 +218,21 @@ def _ago(now, t):
   return _fmt_days((now - t) / DAY) + " ago" if now - t >= DAY else "today"
 
 
+WINDSHIELD_WHY = ("The comma looks through this glass, so a clean windshield keeps it driving at its best. "
+                  "It affects you too, especially at night with oncoming headlights. "
+                  "Clean the inside and outside, including the glass in front of the comma.")
+
+
 def reminders(s, cfg, now, km):
   """List of cards for the 'Before you drive' screen, most urgent first."""
-  if not cfg["enabled"]:
-    return []
   out = []
+  # haze warning: on for everyone (it only shows when the comma's view has really been getting worse)
+  if cfg.get("hazy") and "windshield" not in s["snoozed"]:
+    out.append({"id": "windshield", "title": "Your windshield is getting hazy",
+                "text": "The comma's view has been getting less sharp for a while. " + WINDSHIELD_WHY,
+                "done": "Cleaned", "action": "done:windshield"})
+  if not cfg["enabled"]:
+    return out
 
   def add(item, title, text, done_label, done_action):
     if item not in s["snoozed"] and cfg["on"].get(item, True):
@@ -262,6 +276,8 @@ def reminders(s, cfg, now, km):
         "Replaced", "done:brake_fluid")
   if _days_left(s, "wipers", cfg["wiper_days"], now) <= 0:
     add("wipers", "Check your wiper blades", "Streaks or chatter mean it's time for new ones.", "Checked", "done:wipers")
+  if not cfg.get("hazy") and _days_left(s, "windshield", cfg["windshield_days"], now) <= 0:
+    add("windshield", "Time to clean your windshield", WINDSHIELD_WHY, "Cleaned", "done:windshield")
   if _days_left(s, "kit", KIT_DAYS, now) <= 0:
     add("kit", "Emergency kit check",
         "Tire gauge, inflator, flashlight, basic tools, jump pack, sealant kit or spare, gloves, triangle, winter blanket. "
@@ -297,6 +313,7 @@ def status(s, cfg, now, km):
   st["brake_fluid"] = days("brake_fluid", cfg["brake_days"])
   st["wipers"] = days("wipers", cfg["wiper_days"])
   st["kit"] = days("kit", KIT_DAYS)
+  st["windshield"] = "Looks hazy" if cfg.get("hazy") else days("windshield", cfg["windshield_days"])
   if s["loadtests"]:
     lt = s["loadtests"][-1]
     st["loadtest"] = f"{time.strftime('%b %d, %Y', time.localtime(lt['t']))} · {'Pass' if lt['result'] == 'pass' else 'Fail'}"

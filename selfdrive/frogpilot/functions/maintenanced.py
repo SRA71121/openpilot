@@ -18,7 +18,8 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.frogpilot.functions import maintenance as mt
 
 CFG_KEYS = ["MaintEnabled", "MaintTireRotInterval", "MaintTireRotCustom", "MaintCabinCustom", "MaintPressureWeeks", "MaintCabinInterval", "MaintBrakeFluidYears",
-            "MaintWipersMonths", "MaintLugTorque", "MaintPressureTarget"] + list(mt.ITEM_PARAM.values())
+            "MaintWipersMonths", "MaintLugTorque", "MaintPressureTarget", "MaintWindshieldMonths",
+            "WindshieldHazy"] + list(mt.ITEM_PARAM.values())
 
 
 def read_cfg(params):
@@ -58,6 +59,10 @@ def main():
       params_memory.remove("MaintAction")
       if mt.apply_action(state, action, now, km):
         dirty = True
+        if action == "done:windshield":
+          params.put("WindshieldCleanedDay", time.strftime("%Y-%m-%d"))
+          params.put_bool("WindshieldHazy", False)
+          cfg = read_cfg(params)
         cloudlog.info(f"maintenanced: {action}")
 
     cards = mt.reminders(state, cfg, now, km)

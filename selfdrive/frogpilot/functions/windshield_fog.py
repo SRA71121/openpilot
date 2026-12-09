@@ -35,6 +35,12 @@ def view_score(img):
   return edge, floor
 
 
+def mean_brightness(img) -> float:
+  """Average brightness 0-255 (day/night check for the haze trend)."""
+  from PIL import ImageStat
+  return ImageStat.Stat(img.convert("L")).mean[0]
+
+
 def looks_fogged(edge: float, floor: int) -> bool:
   return edge <= EDGE_MAX and floor >= FLOOR_MIN
 

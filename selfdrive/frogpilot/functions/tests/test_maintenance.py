@@ -25,6 +25,23 @@ class TestMaintenance(unittest.TestCase):
     self.s = m.new_state(self.t0, 1000.0)
     self.c = cfg()
 
+  def test_windshield_schedule_is_opt_in(self):
+    later = self.t0 + 40 * DAY
+    self.assertNotIn("windshield", ids(self.s, self.c, later, 1000.0))          # off by default
+    on = cfg(MaintWindshieldOn="1")
+    self.assertIn("windshield", ids(self.s, on, later, 1000.0))                  # monthly when on
+    three = cfg(MaintWindshieldOn="1", MaintWindshieldMonths="1")
+    self.assertNotIn("windshield", ids(self.s, three, later, 1000.0))            # 3 months: not yet
+    m.apply_action(self.s, "done:windshield", later, 1000.0)
+    self.assertNotIn("windshield", ids(self.s, on, later + DAY, 1000.0))
+
+  def test_haze_warning_shows_for_everyone(self):
+    hazy = cfg(MaintEnabled="0", WindshieldHazy="1")                             # even with maintenance off
+    cards = m.reminders(self.s, hazy, self.t0, 1000.0)
+    self.assertEqual(cards[0]["title"], "Your windshield is getting hazy")
+    self.assertIn("affects you too", cards[0]["text"])
+    self.assertEqual(m.status(self.s, cfg(WindshieldHazy="1"), self.t0, 1000.0)["windshield"], "Looks hazy")
+
   def test_nothing_on_day_one(self):
     self.assertEqual(ids(self.s, self.c, self.t0, 1000.0), [])
 

@@ -198,6 +198,12 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
     confirmDone(tr("Wiper blades checked or replaced today?"), tr("Done"), "done:wipers");
   });
 
+  MaintRow *windshield = addRow("windshield", new MaintRow(tr("Clean windshield"), "MaintWindshieldOn", this));
+  windshield->addChoices("MaintWindshieldMonths", {tr("1 mo"), tr("3 mo")});
+  QObject::connect(windshield->addButton(tr("Cleaned"), true), &QPushButton::clicked, [this]() {
+    confirmDone(tr("Windshield cleaned inside and out today?"), tr("Cleaned"), "done:windshield");
+  });
+
   MaintRow *kit = addRow("kit", new MaintRow(tr("Emergency kit"), "MaintKitOn", this));
   QObject::connect(kit->addButton(tr("Checked"), true), &QPushButton::clicked, [this]() {
     confirmDone(tr("Kit checked?\nGauge, inflator, flashlight, tools, jump pack, sealant or spare, gloves, triangle, blanket.\n"

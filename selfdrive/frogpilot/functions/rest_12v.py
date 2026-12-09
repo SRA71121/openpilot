@@ -282,6 +282,24 @@ VERDICT_MEANING = {
 }
 
 
+# green = fine, yellow = keep an eye on it, orange = act; no red on purpose. Gray = no grade.
+VERDICT_COLOR = {
+  BASELINE: "#9A9A9A",
+  HEALTHY: "#34C759",
+  COLD_NOT_WEAK: "#34C759",
+  WATCH: "#FFD000",
+  LOAD_TEST: "#FF8C1A",
+  THROWN_OUT: "#9A9A9A",
+}
+
+
+def verdict_color(test: RestTest) -> str:
+  """Color for the status line: the last result's color, gray while armed/running or with no results."""
+  if test.state != IDLE or not test.results:
+    return VERDICT_COLOR[BASELINE]
+  return VERDICT_COLOR.get(test.results[-1]["verdict"], VERDICT_COLOR[BASELINE])
+
+
 def meaning_line(test: RestTest) -> str:
   """What the last result means (empty while a test is armed or running, or if it was thrown out)."""
   if test.state != IDLE or not test.results:

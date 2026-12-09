@@ -218,13 +218,13 @@
         <td class="dim">{{ ('%.2f' % r.on_v) if r.on_v is not none else '-' }}</td>
         {% for k in ['30m', '2h', '4h', '6h'] %}<td>{{ ('%.2f' % r.points[k]) if k in r.points else '-' }}</td>{% endfor %}
         <td>{{ ('%.0f&deg;F' % (r.temp_c * 9 / 5 + 32)) | safe if r.temp_c is not none else '-' }}</td>
-        <td class="{{ 'bad' if r.verdict in ('watch', 'load_test') else ('good' if r.verdict in ('healthy', 'cold_not_weak') else 'dim') }}">{{ v12.verdict_text.get(r.verdict, r.verdict) }}{% if r.note %}<br><span class="dim">{{ r.note }}</span>{% endif %}</td>
+        <td style="color:{{ v12.verdict_color.get(r.verdict, '#9A9A9A') }}">{{ v12.verdict_text.get(r.verdict, r.verdict) }}{% if r.note %}<br><span class="dim">{{ r.note }}</span>{% endif %}</td>
       </tr>
       {% endfor %}
     </table></div>
     <div class="note">Volts. "Car on" is the DC-DC converter's output just before shutoff, shown for reference only; the grade uses the parked readings.</div>
     <div class="note">What the results mean:<br>
-      {% for k in ['baseline', 'healthy', 'watch', 'cold_not_weak', 'load_test'] %}<b>{{ v12.verdict_text[k] }}:</b> {{ v12.verdict_meaning[k] }}<br>{% endfor %}
+      {% for k in ['baseline', 'healthy', 'watch', 'cold_not_weak', 'load_test'] %}<b style="color:{{ v12.verdict_color[k] }}">{{ v12.verdict_text[k] }}:</b> {{ v12.verdict_meaning[k] }}<br>{% endfor %}
     </div>
     {% else %}
     <div class="dim">No tests yet. Start one on the comma: Smart Eco settings &rarr; 12V Battery Monitor &rarr; 6-Hour 12V Test.</div>
@@ -249,7 +249,7 @@
         <td class="{{ 'bad' if (b.lowest is not none and b.lowest < v12.warn) else '' }}">{{ ('%.2f V' % b.lowest) if b.lowest is not none else '-' }}</td>
         <td class="{{ 'bad' if b.low_count else '' }}">{{ b.low_count }}</td>
         <td>{{ b.rest_tests }}</td>
-        <td class="{{ 'bad' if b.last_verdict in ('watch', 'load_test') else '' }}">{{ v12.verdict_text.get(b.last_verdict, '-') if b.last_verdict else '-' }}</td>
+        <td style="color:{{ v12.verdict_color.get(b.last_verdict, 'inherit') if b.last_verdict else 'inherit' }}">{{ v12.verdict_text.get(b.last_verdict, '-') if b.last_verdict else '-' }}</td>
       </tr>
       {% endfor %}
     </table></div>

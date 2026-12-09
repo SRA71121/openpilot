@@ -171,6 +171,9 @@ class TestRest(unittest.TestCase):
     self.assertEqual(r12.meaning_line(t), "")
     for v in r12.VALID:
       self.assertIn(v, r12.VERDICT_MEANING)
+      self.assertIn(v, r12.VERDICT_COLOR)
+    self.assertNotIn("#FF0000", r12.VERDICT_COLOR.values())   # no red
+    self.assertEqual(r12.verdict_color(t), r12.VERDICT_COLOR[r12.BASELINE])
 
 
 if __name__ == "__main__":

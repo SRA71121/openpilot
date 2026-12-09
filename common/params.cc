@@ -188,6 +188,7 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"Rest12VArm", PERSISTENT},
     {"Rest12VStatus", PERSISTENT},
     {"Rest12VMeaning", PERSISTENT},
+    {"Rest12VColor", PERSISTENT},
     {"Rest12VConfirm", PERSISTENT},
     {"SmartEco12VDrain", PERSISTENT},
     {"SmartEco12VInstallRequest", PERSISTENT},

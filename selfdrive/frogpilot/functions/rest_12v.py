@@ -452,6 +452,6 @@ def status_line(test: RestTest) -> str:
     pts = r["points"]
     temp = f", {c_to_f(r['temp_c']):.0f} F" if r.get("temp_c") is not None else ""
     order = [name for name, _ in POINTS if name in pts]
-    first, end = pts[order[0]], pts[order[-1]]
+    first, end = pts.get(FIRST_POINT, pts[order[0]]), pts[order[-1]]   # 1 and 15 min are curve-only
     return f"Last: {VERDICT_TEXT[r['verdict']]} ({first:.2f} to {end:.2f} V{temp})"
   return f"Last: {VERDICT_TEXT.get(r['verdict'], r['verdict'])}"

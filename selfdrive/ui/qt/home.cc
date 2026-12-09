@@ -106,7 +106,6 @@ void HomeWindow::offroadTransition(bool offroad) {
 }
 
 void HomeWindow::promptRestTest(bool in_park) {
-  Params params;
   const UIScene &scene = uiState()->scene;
   if (!params.getBool("Battery12VMonitor") || !params.getBool("Rest12VDue")) {
     return;

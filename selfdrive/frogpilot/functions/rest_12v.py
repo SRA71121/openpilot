@@ -397,15 +397,19 @@ LOAD_TEST_PREP = ("Before your load test: with the car off, remove the 12V batte
                   "or check with the battery's maker. If you replace it: a new battery may have sat on the store shelf for months, "
                   "so charge it fully with a battery charger before you install it.")
 
+CHARGE_FIRST = ("Charge it fully first. The car only tops the 12V up partway (to about three-quarters), it never fully "
+                "charges it. Charge it with a battery charger until full, then run the test again. If it's still low after a "
+                "full charge, the battery itself is the problem. ")
+
 VERDICT_MEANING = {
   BASELINE: "Recording what normal looks like for this battery. No grade yet.",
   HEALTHY: "The 4-hour reading and the drop are in line with this battery's normal. Nothing to do.",
-  WATCH: "It read lower or dropped faster than its normal. Cold weather or an aging battery can both do this. "
+  WATCH: "It read lower or dropped faster than its normal. Cold weather or an aging battery can both do this. " + CHARGE_FIRST +
          "Run the Warm-day Test to tell which. If there's no day at 32\u00B0F or warmer within a week, "
          "this will change to \"Get it load tested.\"",
   COLD_NOT_WEAK: "The warm-day test came back normal, so the earlier low reading was the cold. In very cold weather, a battery "
                  "warmer or heating pad made for car batteries can help keep a lead-acid battery strong.",
-  LOAD_TEST: "Have the battery load tested before replacing it. " + LOAD_TEST_PREP,
+  LOAD_TEST: CHARGE_FIRST + "Have the battery load tested before replacing it. " + LOAD_TEST_PREP,
 }
 
 

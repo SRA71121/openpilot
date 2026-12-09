@@ -340,7 +340,7 @@ def store_toggle_values_route():
 # ---- Smart Eco Cruise: trips, leaderboards, speed vs power -------------------
 from openpilot.selfdrive.frogpilot.functions import smart_eco_trips as eco_trips
 from openpilot.selfdrive.frogpilot.functions.smart_eco_12v import Battery12VLog, battery_summaries, load_history
-from openpilot.selfdrive.frogpilot.functions.rest_12v import RestTest, VERDICT_TEXT, status_line as rest_status_line
+from openpilot.selfdrive.frogpilot.functions.rest_12v import RestTest, VERDICT_TEXT, VERDICT_MEANING, status_line as rest_status_line
 
 
 def _eco_context():
@@ -388,7 +388,7 @@ def _v12_context():
   rest = RestTest.load()
   return {"latest": log12.latest(), "readings": list(reversed(log12.readings))[:30], "warn": warn, "chart": chart,
           "rest_tests": list(reversed(rest.results))[:30], "rest_status": rest_status_line(rest),
-          "verdict_text": VERDICT_TEXT,
+          "verdict_text": VERDICT_TEXT, "verdict_meaning": VERDICT_MEANING,
           "batteries": battery_summaries(load_history(), log12.readings, warn, time.time(), rest.results),
           "install_pending": bool(fleet.params.get("SmartEco12VInstallRequest"))}
 

@@ -935,7 +935,8 @@ void FrogPilotControlsPanel::refreshRestTest(bool pending) {
                                 "weak or failing battery, and a \"Watch\" or \"Load test\" result doesn't prove the battery is bad. Have the battery "
                                 "properly load tested before replacing it.");
   restTestButton->setText(busy ? tr("CANCEL") : tr("START"));
-  restTestButton->setDescription("<b>" + status + "</b><br><br>" +
+  const QString meaning = (pending || busy) ? QString() : QString::fromStdString(params.get("Rest12VMeaning"));
+  restTestButton->setDescription("<b>" + status + "</b>" + (meaning.isEmpty() ? QString() : "<br>" + meaning) + "<br><br>" +
     tr("Watches your 12V battery settle and drop over 6 hours parked, unplugged: readings with the car on, then at 30 minutes, "
        "2, 4 and 6 hours. Run it about once a month; the first 3 tests learn what's normal for your battery. "
        "Results are kept in Fleet Manager.") + "<br><br>" + disclaimer);

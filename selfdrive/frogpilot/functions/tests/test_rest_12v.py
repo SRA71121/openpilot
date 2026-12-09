@@ -166,6 +166,11 @@ class TestRest(unittest.TestCase):
     self.assertTrue(t.monthly_due(40 * 86400.0))
     self.assertIn("Learning normal", r12.status_line(t))
     self.assertIn("18 F", r12.status_line(t))
+    self.assertIn("No grade yet", r12.meaning_line(t))
+    t.arm(r12.MONTHLY)
+    self.assertEqual(r12.meaning_line(t), "")
+    for v in r12.VALID:
+      self.assertIn(v, r12.VERDICT_MEANING)
 
 
 if __name__ == "__main__":

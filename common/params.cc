@@ -187,6 +187,7 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"Offroad_Rest12VLoadTest", CLEAR_ON_MANAGER_START},
     {"Rest12VArm", PERSISTENT},
     {"Rest12VStatus", PERSISTENT},
+    {"Rest12VMeaning", PERSISTENT},
     {"Rest12VConfirm", PERSISTENT},
     {"SmartEco12VDrain", PERSISTENT},
     {"SmartEco12VInstallRequest", PERSISTENT},

@@ -272,6 +272,23 @@ VERDICT_TEXT = {
 }
 
 
+VERDICT_MEANING = {
+  BASELINE: "Recording what normal looks like for this battery. No grade yet.",
+  HEALTHY: "The 4-hour reading and the drop are in line with this battery's normal. Nothing to do.",
+  WATCH: "It read lower or dropped faster than its normal. Cold weather or an aging battery can both do this. "
+         "Run the Warm-day Test to tell which.",
+  COLD_NOT_WEAK: "The warm-day test came back normal, so the earlier low reading was the cold.",
+  LOAD_TEST: "Low again on a warm day. Have the battery load tested before replacing it.",
+}
+
+
+def meaning_line(test: RestTest) -> str:
+  """What the last result means (empty while a test is armed or running, or if it was thrown out)."""
+  if test.state != IDLE or not test.results:
+    return ""
+  return VERDICT_MEANING.get(test.results[-1]["verdict"], "")
+
+
 def status_line(test: RestTest) -> str:
   """One line for Settings: what the test is doing now, or the last result."""
   if test.state == ARMED:

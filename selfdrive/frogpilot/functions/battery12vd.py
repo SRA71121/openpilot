@@ -20,7 +20,7 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.controls.lib.alertmanager import set_offroad_alert
 from openpilot.selfdrive.frogpilot.functions.smart_eco_12v import Battery12VLog, STATUS_LOW, STATUS_REPEAT, STATUS_COLD, \
                                                                  add_install, current_install_t
-from openpilot.selfdrive.frogpilot.functions.rest_12v import RestTest, WATCH, LOAD_TEST, IDLE, status_line
+from openpilot.selfdrive.frogpilot.functions.rest_12v import RestTest, WATCH, LOAD_TEST, IDLE, status_line, meaning_line
 
 ALERT = "Offroad_SmartEco12VLow"
 ALERT_REPEAT = "Offroad_SmartEco12VRepeat"
@@ -31,6 +31,7 @@ ALERT_WATCH = "Offroad_Rest12VWatch"
 ALERT_LOAD = "Offroad_Rest12VLoadTest"
 ARM_PARAM = "Rest12VArm"              # written by Settings: "monthly", "warm" or "cancel"
 REST_STATUS = "Rest12VStatus"
+REST_MEANING = "Rest12VMeaning"
 CONFIRM_PARAM = "Rest12VConfirm"      # warm-day test available (after a Watch)
 FRESH_BOOT_S = 180.0                  # comma uptime under this at start = it just booted
 
@@ -146,6 +147,7 @@ def main():
           rest_shown = shown
           try:
             params.put(REST_STATUS, shown[0])
+            params.put(REST_MEANING, meaning_line(rest))
             params.put_bool(CONFIRM_PARAM, rest.confirm_needed)
             set_offroad_alert(ALERT_DUE, shown[1])
             set_offroad_alert(ALERT_WATCH, rest.confirm_needed and last_verdict == WATCH and rest.state == IDLE)

@@ -223,6 +223,9 @@
       {% endfor %}
     </table></div>
     <div class="note">Volts. "Car on" is the DC-DC converter's output just before shutoff, shown for reference only; the grade uses the parked readings.</div>
+    <div class="note">What the results mean:<br>
+      {% for k in ['baseline', 'healthy', 'watch', 'cold_not_weak', 'load_test'] %}<b>{{ v12.verdict_text[k] }}:</b> {{ v12.verdict_meaning[k] }}<br>{% endfor %}
+    </div>
     {% else %}
     <div class="dim">No tests yet. Start one on the comma: Smart Eco settings &rarr; 12V Battery Monitor &rarr; 6-Hour 12V Test.</div>
     {% endif %}

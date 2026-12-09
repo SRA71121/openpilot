@@ -108,9 +108,13 @@ void HomeWindow::promptRestTest() {
                                  "To run it, first set your odometer: Settings, Maintenance, Set odometer."), this);
     return;
   }
-  ConfirmationDialog dlg(tr("Your monthly 12V battery check is due.\n\n"
-                            "Start the 6-Hour 12V Test now? Leave the car unplugged for the next 6 hours.\n\n"
-                            "This is a monitoring aid, not a battery test."),
+  // The dialog's label is bold by default; regular weight for the plain lines, bold kept for the last one.
+  ConfirmationDialog dlg("<span style=\"font-weight:400; font-size:58px;\">" + tr("Your monthly 12V battery check is due.") + "<br><br>" +
+                         tr("Start the 6-Hour 12V Test now?") + "</span><br>" +
+                         "<span style=\"font-weight:400; font-size:58px; color:#FFD000;\">" + tr("Leave the car unplugged for the next 6 hours.") + "</span><br><br>" +
+                         "<b style=\"font-size:60px; color:#FFFFFF;\">" + tr("This is a monitoring aid, not a battery test!") + "</b><br>" +
+                         "<span style=\"font-weight:400; font-size:46px;\">" +
+                         tr("It's preventive maintenance that helps catch problems as they start. It doesn't replace a real load test.") + "</span>",
                          tr("Start Test"), tr("Not Now"), false, this);
   if (dlg.exec()) {
     params.put("Rest12VArm", "monthly");

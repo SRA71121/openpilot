@@ -139,8 +139,33 @@ class TestRest(unittest.TestCase):
     t.arm(r12.MONTHLY)
     res = test_run(t, plug_at=2.5 * H)[-1]
     self.assertEqual(res["verdict"], r12.THROWN_OUT)
-    self.assertIn("charged", res["note"])
-    self.assertFalse(t.hold_wanted(3 * H))
+    self.assertIn("plugged in", res["note"])
+    self.assertAlmostEqual(res["t"], 120 + 3.5 * H, delta=60)
+    self.assertFalse(t.hold_wanted(4 * H))
+
+  def test_car_tops_off_on_its_own_is_watch(self):
+    for mode, expect in ((r12.MONTHLY, r12.WATCH), (r12.WARM, r12.LOAD_TEST)):
+      t = r12.RestTest()
+      t.arm(mode)
+      tt, _ = run(t, 0, 120, 13.1, True)
+      base = curve()
+      v = lambda s: 13.55 if 2 * H <= s < 2 * H + 20 * 60 else (base(s) + (0.2 if s >= 2 * H + 20 * 60 else 0))  # noqa: E731
+      _, out = run(t, tt, 6 * H + 60, v, False, temp=25.0, step=5.0)
+      self.assertEqual(out[-1]["verdict"], expect)
+      self.assertIn("on its own", out[-1]["note"])
+      self.assertIn("about 20 minutes", out[-1]["note"])
+      self.assertTrue(r12.status_line(t).startswith("Last: "))
+      if mode == r12.MONTHLY:
+        self.assertTrue(t.confirm_needed)
+
+  def test_small_slow_topoff_detected_by_rise(self):
+    t = r12.RestTest()
+    t.arm(r12.MONTHLY)
+    tt, _ = run(t, 0, 120, 13.1, True)
+    base = curve()
+    v = lambda s: 12.95 if 3 * H <= s < 3 * H + 15 * 60 else base(s)  # noqa: E731
+    _, out = run(t, tt, 6 * H + 60, v, False, step=5.0)
+    self.assertEqual(out[-1]["verdict"], r12.WATCH)
 
   def test_dc_dc_winding_down_is_not_charging(self):
     t = r12.RestTest()

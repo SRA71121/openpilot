@@ -43,6 +43,9 @@ SETTLE_S = 5 * 60.0                 # DC-DC winding down: charge detection start
 CHARGING_V = 13.8
 RISE_V = 0.05                       # sustained climb above the lowest resting reading = charged
 RISE_HOLD_S = 10.0
+PLUGGED_S = 60 * 60.0               # charging still going after this long = plugged in, not the car's own top-off
+STEP_DOWN_V = 0.15                  # the DC-DC switching off shows as a quick drop of at least this much ...
+STEP_WINDOW_S = 30.0                # ... within this many seconds
 SELF_HEAT_C = 8.0                   # idle comma runs about this much warmer than the cabin
 WARM_C = 0.0                        # warm-day confirm test needs 32 F or warmer
 BASELINE_TESTS = 3
@@ -83,6 +86,8 @@ class RestTest:
     self._win = deque()
     self._rest_min: Optional[float] = None
     self._rise_since: Optional[float] = None
+    self._charge_since: Optional[float] = None
+    self._charge_win = deque()
 
   # --- driver actions ------------------------------------------------------------
   def arm(self, mode: str) -> None:
@@ -98,6 +103,8 @@ class RestTest:
     self.park_t, self.on_v, self.points = None, None, {}
     self._win.clear()
     self._rest_min, self._rise_since = None, None
+    self._charge_since = None
+    self._charge_win.clear()
 
   def hold_wanted(self, t: float) -> bool:
     """Keep the comma awake past its normal shutdown timer?"""
@@ -136,15 +143,17 @@ class RestTest:
 
   def _running(self, t: float, volts: float, temp_c: Optional[float], warn_v: float) -> Optional[dict]:
     rest = t - self.park_t
+    if self._charge_since is not None:
+      return self._charging(t, volts, warn_v)
     if rest > SETTLE_S:
       if volts >= CHARGING_V:
-        return self._throw_out(t, "The battery was charged during the test (plugged in?). Start it again.")
+        return self._start_charge(t, volts)
       if self._rest_min is None or volts < self._rest_min:
         self._rest_min, self._rise_since = volts, None
       elif volts > self._rest_min + RISE_V:
         self._rise_since = self._rise_since if self._rise_since is not None else t
         if t - self._rise_since >= RISE_HOLD_S:
-          return self._throw_out(t, "The battery was charged during the test (plugged in?). Start it again.")
+          return self._start_charge(t, volts)
       else:
         self._rise_since = None
 
@@ -160,6 +169,37 @@ class RestTest:
     if POINTS[-1][0] in self.points:
       return self._finish(t, warn_v)
     return None
+
+  # --- the 12V got charged mid-test --------------------------------------------------
+  # Plugged in: the charger keeps the DC-DC running for hours. The car's own top-off (GM's Enhanced Battery
+  # Support Mode, when it decides the 12V is low) runs a while and stops, which shows as a quick step down.
+  def _start_charge(self, t: float, volts: float) -> None:
+    self._charge_since = self._rise_since if self._rise_since is not None else t
+    self._charge_win.clear()
+    self._charge_win.append((t, volts))
+    return None
+
+  def _charging(self, t: float, volts: float, warn_v: float) -> Optional[dict]:
+    self._charge_win.append((t, volts))
+    while self._charge_win and t - self._charge_win[0][0] > STEP_WINDOW_S:
+      self._charge_win.popleft()
+    peak = max(v for _, v in self._charge_win)
+    if t - self._charge_since >= STEP_WINDOW_S and volts <= peak - STEP_DOWN_V:
+      mins = (t - self._charge_since) / 60.0
+      return self._self_topoff(t, mins)
+    if t - self._charge_since >= PLUGGED_S:
+      return self._throw_out(t, "The battery was being charged for over an hour, so the car was likely plugged in. "
+                                "Start the test again.")
+    return None
+
+  def _self_topoff(self, t: float, mins: float) -> dict:
+    note = (f"The car recharged the 12V on its own during the test (about {mins:.0f} minutes, unplugged). "
+            "It does that when it decides the 12V is low. If you plugged in, ignore this and start the test again.")
+    if self.mode == WARM:
+      verdict, self.confirm_needed = LOAD_TEST, False
+    else:
+      verdict, self.confirm_needed, self.watch_t = WATCH, True, t
+    return self._record(self._row(t, verdict, note))
 
   def resume_after_restart(self, t: float, warn_v: float) -> Optional[dict]:
     """The comma restarted while a test was running (powered off early, or the car started)."""
@@ -353,6 +393,7 @@ def status_line(test: RestTest) -> str:
   if r["verdict"] in VALID:
     pts = r["points"]
     temp = f", {c_to_f(r['temp_c']):.0f} F" if r.get("temp_c") is not None else ""
-    end = pts.get("6h", pts.get("4h"))
-    return f"Last: {VERDICT_TEXT[r['verdict']]} ({pts.get('30m', end):.2f} to {end:.2f} V{temp})"
+    order = [name for name, _ in POINTS if name in pts]
+    first, end = pts[order[0]], pts[order[-1]]
+    return f"Last: {VERDICT_TEXT[r['verdict']]} ({first:.2f} to {end:.2f} V{temp})"
   return f"Last: {VERDICT_TEXT.get(r['verdict'], r['verdict'])}"

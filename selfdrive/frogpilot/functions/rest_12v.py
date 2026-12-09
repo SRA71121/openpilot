@@ -327,7 +327,8 @@ class RestTest:
       monthly           normally
       every 2 weeks     after a test reading or a parked reading (last 30 days) under the low-warning voltage,
                         or a Watch / load-test result
-      weekly            after one 0.3 V or more under the low-warning voltage (starting the car at risk)
+      weekly            if the next test is still low, or after a reading 0.3 V or more under the low-warning
+                        voltage (starting the car at risk)
     Back to monthly after two normal tests in a row (and no low parked readings)."""
     valid = [r for r in self._valid() if r.get("points")]
     lows = [min(r["points"].values()) for r in valid[-2:]]
@@ -339,6 +340,10 @@ class RestTest:
       return MONTH_S
     if lows and min(lows) < warn_v - CRITICAL_BELOW_WARN_V:
       return WEEK_S
+    def low(r):
+      return r["verdict"] in (WATCH, LOAD_TEST) or min(r["points"].values()) < warn_v
+    if len(valid) >= 2 and low(valid[-1]) and low(valid[-2]):
+      return WEEK_S                 # still low on the next test after going to every 2 weeks
     if (lows and min(lows) < warn_v) or any(r["verdict"] in (WATCH, LOAD_TEST) for r in valid[-2:]):
       return TWICE_MONTH_S
     return MONTH_S
@@ -433,11 +438,11 @@ def status_line(test: RestTest) -> str:
   """One line for Settings: what the test is doing now, or the last result."""
   if test.state == ARMED:
     kind = "Warm-day test" if test.mode == WARM else "6-hour test"
-    return f"{kind} armed: starts when you shut the car off. Don't plug in."
+    return f"{kind} armed: starts when you shut the car off. Don't charge the car until it's done."
   # (a test started while parked goes straight to running)
   if test.state == RUNNING:
     done = ", ".join(f"{k} {v['v']:.2f} V" for k, v in test.points.items())
-    return "Test running: don't plug in for 6 hours" + (f" ({done})" if done else "")
+    return "Test running: don't charge the car until it's done" + (f" ({done})" if done else "")
   r = test.results[-1] if test.results else None
   if not r:
     return "No tests yet"

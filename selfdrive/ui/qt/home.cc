@@ -128,14 +128,15 @@ void HomeWindow::promptRestTest(bool in_park) {
   params.put("Rest12VPromptDay", today);
   const QJsonObject st = QJsonDocument::fromJson(QByteArray::fromStdString(params.get("MaintState"))).object();
   if (!st.value("odo").isObject()) {
-    ConfirmationDialog::alert(tr("Your 12V battery check is due.\n\n"
+    ConfirmationDialog::alert(tr("Your 12V battery test is due.\n\n"
                                  "To run it, first set your odometer: Settings, Maintenance, Set odometer."), this);
     return;
   }
   // The dialog's label is bold by default; regular weight for the plain lines, bold kept for the last one.
-  ConfirmationDialog dlg("<span style=\"font-weight:400; font-size:58px;\">" + tr("Your 12V battery check is due.") + "<br><br>" +
+  ConfirmationDialog dlg("<span style=\"font-weight:400; font-size:58px;\">" + tr("Your 12V battery test is due.") + "<br><br>" +
                          tr("Start the 6-Hour 12V Test now?") + "</span><br>" +
-                         "<span style=\"font-weight:400; font-size:58px; color:#FFD000;\">" + tr("Leave the car unplugged for the next 6 hours.") + "</span><br><br>" +
+                         "<span style=\"font-weight:400; font-size:54px; background-color:#FFD000; color:#000000;\">&nbsp;<b style=\"color:#D00000;\">" +
+                         tr("DO NOT") + "</b> " + tr("charge the car for the next 6 hours, or the test is canceled.") + "&nbsp;</span><br><br>" +
                          "<b style=\"font-size:60px; color:#FFFFFF;\">" + tr("This is a monitoring aid, not a battery test!") + "</b><br>" +
                          "<span style=\"font-weight:400; font-size:46px;\">" +
                          tr("It's preventive maintenance that helps catch problems as they start. It doesn't replace a real load test.") + "</span>",

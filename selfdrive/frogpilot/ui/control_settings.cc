@@ -611,7 +611,8 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         } else if (ConfirmationDialog::confirm(tr("Start the 6-Hour 12V Test?\n\n"
                                                   "If you just parked, it starts now, counting from when you shut the car off. Otherwise it starts "
                                                   "the next time you shut the car off. The comma stays on for 6 hours and reads the 12V at "
-                                                  "1 and 15 minutes, 30 minutes, 2, 4 and 6 hours, logged with the date, time and mileage. Don't plug the car in until it's done.\n\n"
+                                                  "1 and 15 minutes, 30 minutes, 2, 4 and 6 hours, logged with the date, time and mileage.\n\n"
+                                                  "DO NOT charge the car until it's done, or the test is canceled and you won't get a result.\n\n"
                                                   "This is a monitoring aid, not a battery test."), tr("Start"), this)) {
           params.put("Rest12VArm", "monthly");
         }
@@ -633,7 +634,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
                                            "\u2022 Clamps are tight and don't move by hand\n\n"
                                            "Loose or corroded terminals can cause low readings that look like a weak battery.\n\n"
                                            "Run it on a day at 32\u00B0F or warmer. If you just parked, it starts now; otherwise the next time you "
-                                           "shut the car off. Don't plug in for 6 hours."),
+                                           "shut the car off.\n\nDO NOT charge the car for 6 hours, or the test is canceled."),
                                         tr("Terminals checked, start test"), this)) {
           params.put("Rest12VArm", "warm");
         }
@@ -936,7 +937,7 @@ bool FrogPilotControlsPanel::odometerSet() {
 
 bool FrogPilotControlsPanel::restTestBusy() {
   QString status = QString::fromStdString(params.get("Rest12VStatus"));
-  return params.get("Rest12VArm") != "" || status.contains("plug in", Qt::CaseInsensitive);
+  return params.get("Rest12VArm") != "" || status.contains("charge the car", Qt::CaseInsensitive);
 }
 
 void FrogPilotControlsPanel::refreshRestTest(bool pending) {
@@ -946,11 +947,11 @@ void FrogPilotControlsPanel::refreshRestTest(bool pending) {
   if (cancelling) {
     status = tr("Cancelling...");
   } else if (pending && !arm.isEmpty()) {
-    status = (arm == "warm" ? tr("Warm-day test") : tr("6-hour test")) + tr(" starting. Don't plug in.");
+    status = (arm == "warm" ? tr("Warm-day test") : tr("6-hour test")) + tr(" starting. Don't charge the car until it's done.");
   } else if (status.isEmpty()) {
     status = tr("No tests yet");
   }
-  const bool busy = !cancelling && status.contains("plug in", Qt::CaseInsensitive);
+  const bool busy = !cancelling && status.contains("charge the car", Qt::CaseInsensitive);
   const QString disclaimer = tr("Based on readings from the comma and the car. This is a monitoring aid, not a battery test. It may not catch every "
                                 "weak or failing battery, and a \"Watch\" or \"Load test\" result doesn't prove the battery is bad. Have the battery "
                                 "properly load tested before replacing it.");
@@ -959,9 +960,11 @@ void FrogPilotControlsPanel::refreshRestTest(bool pending) {
   QString color = (pending || busy) ? QString() : QString::fromStdString(params.get("Rest12VColor"));
   if (!QColor::isValidColor(color)) color = "#9A9A9A";
   restTestButton->setDescription("<b><span style=\"color:" + color + "\">" + status + "</span></b>" + (meaning.isEmpty() ? QString() : "<br>" + meaning) + "<br><br>" +
-    tr("Watches your 12V battery settle and drop over 6 hours parked, unplugged: readings with the car on, then at 1, 15 and 30 minutes, "
+    tr("Watches your 12V battery settle and drop over 6 hours parked: readings with the car on, then at 1, 15 and 30 minutes, "
        "2, 4 and 6 hours. Run it about once a month; the first 3 tests learn what's normal for your battery. "
-       "Results are kept in Fleet Manager.") + "<br><br>" + disclaimer);
+       "Results are kept in Fleet Manager.") + "<br><br>" +
+    "<span style=\"background-color:#FFD000; color:#000000;\">&nbsp;<b style=\"color:#D00000;\">" + tr("DO NOT") + "</b> " +
+    tr("charge the car during the battery test, or the test is canceled and you won't get a result.") + "&nbsp;</span><br><br>" + disclaimer);
   const bool confirm = params.getBool("Rest12VConfirm");
   warmTestButton->setEnabled(confirm && !busy);
   warmTestButton->setDescription(confirm

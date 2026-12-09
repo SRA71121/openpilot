@@ -101,6 +101,20 @@ class TestRest(unittest.TestCase):
       test_run(t, t0=(140 + 15 * i) * D, temp=0.0)
     self.assertEqual(t.test_gap_s(WARN), r12.MONTH_S)
 
+  def test_still_low_on_the_next_test_goes_weekly(self):
+    D = 86400.0
+    t = r12.RestTest()
+    for i in range(3):
+      t.arm(r12.MONTHLY)
+      test_run(t, t0=i * 40 * D, temp=20.0)
+    t.arm(r12.MONTHLY)
+    test_run(t, t0=120 * D, rest_v=12.15, temp=-10.0)           # low -> every 2 weeks
+    self.assertEqual(t.test_gap_s(WARN), r12.TWICE_MONTH_S)
+    t.confirm_needed = False
+    t.arm(r12.MONTHLY)
+    test_run(t, t0=135 * D, rest_v=12.15, temp=-10.0)           # still low -> weekly
+    self.assertEqual(t.test_gap_s(WARN), r12.WEEK_S)
+
   def test_low_on_a_warm_day_goes_straight_to_load_test(self):
     t = r12.RestTest()
     for i in range(3):
@@ -299,7 +313,7 @@ class TestRest(unittest.TestCase):
     self.assertTrue(t.monthly_due(0.0))
     self.assertEqual(r12.status_line(t), "No tests yet")
     t.arm(r12.MONTHLY)
-    self.assertIn("Don't plug in", r12.status_line(t))
+    self.assertIn("Don't charge the car", r12.status_line(t))
     test_run(t, temp=0.0)
     self.assertFalse(t.monthly_due(10 * 86400.0))
     self.assertTrue(t.monthly_due(40 * 86400.0))

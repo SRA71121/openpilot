@@ -217,6 +217,9 @@ class RestTest:
     return None
 
   def _self_topoff(self, t: float, mins: float) -> dict:
+    # readings taken once the charging had started aren't resting readings: drop them
+    cut = (self._charge_since - self.park_t) - AVG_S - RISE_HOLD_S
+    self.points = {k: v for k, v in self.points.items() if v["after_s"] < cut}
     note = (f"The car recharged the 12V on its own during the test (about {mins:.0f} minutes, unplugged). "
             "It does that when it decides the 12V is low. If you plugged in, ignore this and start the test again.")
     if self.mode == WARM:
@@ -437,7 +440,9 @@ def meaning_line(test: RestTest) -> str:
   """What the last result means (empty while a test is armed or running, or if it was thrown out)."""
   if test.state != IDLE or not test.results:
     return ""
-  return VERDICT_MEANING.get(test.results[-1]["verdict"], "")
+  r = test.results[-1]
+  note = r.get("note") or ""
+  return (VERDICT_MEANING.get(r["verdict"], "") + (" " + note if note else "")).strip()
 
 
 def status_line(test: RestTest) -> str:
@@ -452,8 +457,8 @@ def status_line(test: RestTest) -> str:
   r = test.results[-1] if test.results else None
   if not r:
     return "No tests yet"
-  if r["verdict"] in VALID and not r.get("points"):
-    return f"Last: {VERDICT_TEXT[r['verdict']]}"
+  if r["verdict"] in VALID and GRADE_POINT not in (r.get("points") or {}):
+    return f"Last: {VERDICT_TEXT[r['verdict']]}"   # ended early: the note says why
   if r["verdict"] in VALID:
     pts = r["points"]
     temp = f", {c_to_f(r['temp_c']):.0f} F" if r.get("temp_c") is not None else ""

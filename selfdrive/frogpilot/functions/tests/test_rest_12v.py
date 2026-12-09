@@ -253,6 +253,8 @@ class TestRest(unittest.TestCase):
       self.assertIn("on its own", out[-1]["note"])
       self.assertIn("about 20 minutes", out[-1]["note"])
       self.assertTrue(r12.status_line(t).startswith("Last: "))
+      self.assertNotIn("2h", out[-1]["points"])          # taken as the charging started: dropped
+      self.assertIn("on its own", r12.meaning_line(t))
       if mode == r12.MONTHLY:
         self.assertTrue(t.confirm_needed)
 

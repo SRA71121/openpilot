@@ -105,6 +105,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"FollowWarningSpeed", "Warn Above Speed", "Only warn above this speed, so stop-and-go traffic doesn't set it off.", ""},
 
     {"Battery12VMonitor", "12V Battery Monitor", "Watches the 12V battery while parked: low, cold and repeated-low warnings, the 6-Hour 12V Test, and a history of each battery. Off: no warnings, and the comma always shuts off on your normal timer.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
+    {"Rest12VPromptWhen", "12V Test Reminder", "When a 6-Hour 12V Test is due, a reminder pops up while the car is on and in Park. Start the car: right after you start it, before you drive off (the test then runs after your next shutoff). Park: the moment you shift into Park at the end of a drive.", ""},
     {"SmartEco12VWarn", "12V Low Warning Below", "One 12V reading is taken per park, right before the comma shuts itself off (your Device Shutdown Timer sets how long the battery has rested). Warn when it drops below this. Lead-acid: ~12.2 V is about half charged. LiFePO4 rests higher (~13.2 V).", ""},
 
     {"WindshieldCheck", "Windshield View Check", "Watches the road camera for a fogged or blocked windshield. When the view stays blurry, a yellow warning comes up with one chime, stays on screen until the view clears, and openpilot can't be engaged until then. "
@@ -576,6 +577,10 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         }
       }
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 1, 5, std::map<int, QString>(), this, false, " mph");
+    } else if (param == "Rest12VPromptWhen") {
+      std::vector<QString> whenOptions{tr("Start the Car"), tr("Park")};
+      toggle = new FrogPilotButtonParamControl(param, title, desc, icon, whenOptions, 300);
+
     } else if (param == "SmartEco12VWarn") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 11.5, 13.5, std::map<int, QString>(), this, false, " V", 1, 0.1);
 

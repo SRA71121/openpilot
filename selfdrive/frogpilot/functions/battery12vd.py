@@ -163,7 +163,9 @@ def main():
           except Exception:
             cloudlog.exception("battery12vd: hold flag failed")
         last_verdict = rest.last_valid_verdict()
-        shown = (status_line(rest), rest.monthly_due(wall), rest.confirm_needed, last_verdict, rest.state)
+        recent_low_park = any(r[1] < warn for r in log12.trusted() if r[0] >= wall - 30 * 86400 and r[0] >= log12.installed_t)
+        due = rest.monthly_due(wall, time.localtime(wall).tm_mon, warn, recent_low_park)
+        shown = (status_line(rest), due, rest.confirm_needed, last_verdict, rest.state)
         if shown != rest_shown:
           rest_shown = shown
           try:

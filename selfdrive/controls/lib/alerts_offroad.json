@@ -70,7 +70,7 @@
     "severity": 1
   },
   "Offroad_Rest12VDue": {
-    "text": "Your monthly 6-Hour 12V Test is due. Start it in Settings (12V Battery Monitor). It runs the next time you park; leave the car unplugged for 6 hours.",
+    "text": "Your 6-Hour 12V Test is due (monthly, or every 2 weeks in winter after a low reading). Start it from the popup after you park, or in Settings (12V Battery Monitor). Leave the car unplugged for 6 hours.",
     "severity": 0
   },
   "Offroad_Rest12VWatch": {

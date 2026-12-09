@@ -52,6 +52,8 @@ BASELINE_TESTS = 3
 WATCH_V = 0.15                      # 4-hour reading this far under normal -> watch
 WATCH_DECAY_V = 0.08                # 30 min -> 4 h decay this far over normal -> watch
 MONTH_S = 30 * 86400.0
+TWICE_MONTH_S = 15 * 86400.0       # winter, after something looked low
+WINTER_MONTHS = (11, 12, 1, 2, 3)   # same seasons as the Smart Eco power ceilings
 ARM_PARKED_S = 30 * 60.0            # started within this long of parking: count from the shutoff
 SAME_TEMP_C = 3.0                   # "about the same temperature" (~5 F) for the cold-to-cold check
 WATCH_WAIT_S = 7 * 86400.0          # no warm-day test within a week of a Watch -> load test
@@ -311,11 +313,28 @@ class RestTest:
     return n is not None and (v4 < n[0] - WATCH_V or decay > n[1] + WATCH_DECAY_V)
 
   # --- reminders -----------------------------------------------------------------
-  def monthly_due(self, now: float) -> bool:
+  def frequent(self, month: int, warn_v: float, recent_low_park: bool = False) -> bool:
+    """Winter only: test every 2 weeks instead of monthly after something looked low (a test reading
+    under the low-warning voltage, a Watch, or a parked reading under it in the last 30 days).
+    Back to monthly after two normal tests in a row, or when winter ends."""
+    if month not in WINTER_MONTHS:
+      return False
+    valid = [r for r in self._valid() if r.get("points")]
+    def normal(r):
+      return r["verdict"] in GOOD and min(r["points"].values()) >= warn_v
+    if len(valid) >= 2 and normal(valid[-1]) and normal(valid[-2]) and not recent_low_park:
+      return False
+    if recent_low_park:
+      return True
+    return any(r["verdict"] in (WATCH, LOAD_TEST) or min(r["points"].values()) < warn_v for r in valid[-2:])
+
+  def monthly_due(self, now: float, month: int = 0, warn_v: float = 0.0, recent_low_park: bool = False) -> bool:
+    """Is the next scheduled test due? Monthly, or every 2 weeks in winter after something looked low."""
     if self.state != IDLE or self.confirm_needed:
       return False
     monthly = [r for r in self._valid() if r.get("mode") != WARM]
-    return not monthly or now - monthly[-1]["t"] >= MONTH_S
+    gap = TWICE_MONTH_S if self.frequent(month, warn_v, recent_low_park) else MONTH_S
+    return not monthly or now - monthly[-1]["t"] >= gap
 
   def last_valid_verdict(self) -> Optional[str]:
     v = self._valid()
@@ -356,7 +375,8 @@ LOAD_TEST_PREP = ("Before your load test: with the car off, remove the 12V batte
                   "least 2-3 hours, then have it tested out of the car, on its own. In-car testing can be thrown off by the car's "
                   "electronics and a cold battery. If it's low on charge, have it charged first; a discharged battery can fail a load "
                   "test even when it's fine. LiFePO4: parts-store testers are made for lead-acid, so use a tester made for lithium "
-                  "or check with the battery's maker.")
+                  "or check with the battery's maker. If you replace it: a new battery may have sat on the store shelf for months, "
+                  "so charge it fully with a battery charger before you install it.")
 
 VERDICT_MEANING = {
   BASELINE: "Recording what normal looks like for this battery. No grade yet.",

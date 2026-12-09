@@ -74,6 +74,30 @@ class TestRest(unittest.TestCase):
     self.assertEqual(out[-1]["verdict"], r12.BASELINE)
     self.assertEqual(set(out[-1]["points"]), {"30m", "2h", "4h", "6h"})
 
+  def test_winter_goes_every_two_weeks_after_a_low_reading(self):
+    D = 86400.0
+    t = r12.RestTest()
+    for i in range(3):
+      t.arm(r12.MONTHLY)
+      test_run(t, t0=i * 40 * D, temp=20.0)
+    last = 80 * D
+    self.assertFalse(t.monthly_due(last + 20 * D, month=1, warn_v=WARN))           # winter, all normal: monthly
+    self.assertFalse(t.monthly_due(last + 20 * D, month=1, warn_v=WARN, recent_low_park=False))
+    self.assertTrue(t.monthly_due(last + 20 * D, month=1, warn_v=WARN, recent_low_park=True))   # a low park reading
+    self.assertFalse(t.monthly_due(last + 20 * D, month=7, warn_v=WARN, recent_low_park=True))  # summer: still monthly
+    # a test that dips under the warning voltage -> every 2 weeks; two normal ones in a row -> monthly again
+    t.arm(r12.MONTHLY)
+    test_run(t, t0=120 * D, rest_v=12.15, temp=20.0)
+    self.assertTrue(t.frequent(1, WARN))
+    t.confirm_needed = False                       # (warm-day test skipped for this check)
+    for i in range(2):
+      t.arm(r12.MONTHLY)
+      test_run(t, t0=(140 + 15 * i) * D, temp=20.0)
+    self.assertFalse(t.frequent(1, WARN))
+
+  def test_load_test_text_mentions_charging_a_new_battery(self):
+    self.assertIn("charge it fully", r12.VERDICT_MEANING[r12.LOAD_TEST])
+
   def test_result_keeps_start_time_and_mileage(self):
     t = r12.RestTest()
     t.arm(r12.MONTHLY)

@@ -10,6 +10,7 @@ Reads only peripheralState and deviceState. Commands nothing.
 Shows an offroad alert when the latest trusted reading is below "SmartEco12VWarn".
 Also runs the 6-Hour 12V Test (rest_12v.py), which replaced the old daily 2-hour parked test.
 """
+import json
 import signal
 import time
 
@@ -35,6 +36,21 @@ REST_MEANING = "Rest12VMeaning"
 REST_COLOR = "Rest12VColor"
 CONFIRM_PARAM = "Rest12VConfirm"      # warm-day test available (after a Watch)
 FRESH_BOOT_S = 180.0                  # comma uptime under this at start = it just booted
+
+
+KM_TO_MI = 0.621371
+
+
+def odometer_mi(params):
+  """Odometer from the Maintenance 'Set odometer' sync plus the comma's distance since; None if never set."""
+  try:
+    odo = (json.loads(params.get("MaintState", encoding="utf8") or "{}") or {}).get("odo")
+    if not odo:
+      return None
+    km = float(params.get("FrogPilotKilometers", encoding="utf8") or odo["km"])
+    return odo["odo_mi"] + (km - odo["km"]) * KM_TO_MI
+  except Exception:
+    return None
 
 
 def uptime_s():
@@ -129,7 +145,7 @@ def main():
           params.remove(ARM_PARAM)
           if arm == "cancel":
             rest.cancel()
-          elif arm in ("monthly", "warm"):
+          elif arm in ("monthly", "warm") and odometer_mi(params) is not None:   # Settings also checks this
             rest.arm(arm)
           last_save = 0.0
         if rest.check_watch_wait(wall):
@@ -137,6 +153,8 @@ def main():
         prev = (rest.state, len(rest.points))
         if rest.update(wall, volts, driving, temp_c, warn) or (rest.state, len(rest.points)) != prev:
           last_save = 0.0   # save right away: the comma may power off before the next periodic save
+        if rest.state == "running" and rest.odo_mi is None:
+          rest.odo_mi = odometer_mi(params)
         new_hold = rest.hold_wanted(wall)
         if new_hold != hold:
           hold = new_hold

@@ -1,4 +1,6 @@
 #include <QDateTime>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include "selfdrive/frogpilot/ui/control_settings.h"
 
@@ -598,10 +600,13 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
           if (ConfirmationDialog::confirm(tr("Cancel the 12V test that's in progress?"), tr("Cancel Test"), this)) {
             params.put("Rest12VArm", "cancel");
           }
+        } else if (!odometerSet()) {
+          ConfirmationDialog::alert(tr("Set your odometer first: Settings, Maintenance, Set odometer.\n\n"
+                                       "Each 12V test is logged with the date, time and mileage, so results can be tracked over the life of the battery."), this);
         } else if (ConfirmationDialog::confirm(tr("Start the 6-Hour 12V Test?\n\n"
                                                   "If you just parked, it starts now, counting from when you shut the car off. Otherwise it starts "
                                                   "the next time you shut the car off. The comma stays on for 6 hours and reads the 12V at "
-                                                  "30 minutes, 2, 4 and 6 hours. Don't plug the car in until it's done.\n\n"
+                                                  "30 minutes, 2, 4 and 6 hours, logged with the date, time and mileage. Don't plug the car in until it's done.\n\n"
                                                   "This is a monitoring aid, not a battery test."), tr("Start"), this)) {
           params.put("Rest12VArm", "monthly");
         }
@@ -612,6 +617,10 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
       warmTestButton = new ButtonControl(tr("Warm-day Test"), tr("START"), "");
       QObject::connect(warmTestButton, &ButtonControl::clicked, [this]() {
         if (restTestBusy()) {
+          return;
+        }
+        if (!odometerSet()) {
+          ConfirmationDialog::alert(tr("Set your odometer first: Settings, Maintenance, Set odometer."), this);
           return;
         }
         if (ConfirmationDialog::confirm(tr("Before this test, check your 12V battery:\n"
@@ -915,6 +924,11 @@ void FrogPilotControlsPanel::hideEvent(QHideEvent *event) {
 }
 
 // Smart Eco fork: 6-Hour 12V Test helpers
+bool FrogPilotControlsPanel::odometerSet() {
+  const QJsonObject st = QJsonDocument::fromJson(QByteArray::fromStdString(params.get("MaintState"))).object();
+  return st.value("odo").isObject();
+}
+
 bool FrogPilotControlsPanel::restTestBusy() {
   QString status = QString::fromStdString(params.get("Rest12VStatus"));
   return params.get("Rest12VArm") != "" || status.contains("plug in", Qt::CaseInsensitive);

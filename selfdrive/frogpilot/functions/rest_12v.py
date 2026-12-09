@@ -80,6 +80,7 @@ class RestTest:
     self.confirm_needed: bool = bool(d.get("confirm_needed", False))
     self.watch_t: Optional[float] = d.get("watch_t")
     self.results: List[dict] = d.get("results") or []
+    self.odo_mi: Optional[float] = d.get("odo_mi")   # odometer when the test started (set by the daemon)
     self.installed_t: float = 0.0
     # runtime only
     self._started: Optional[bool] = None
@@ -111,7 +112,7 @@ class RestTest:
     self._reset_run()
 
   def _reset_run(self) -> None:
-    self.park_t, self.on_v, self.points = None, None, {}
+    self.park_t, self.on_v, self.points, self.odo_mi = None, None, {}, None
     self._win.clear()
     self._rest_min, self._rise_since = None, None
     self._charge_since = None
@@ -237,7 +238,8 @@ class RestTest:
   # --- results -------------------------------------------------------------------
   def _row(self, t: float, verdict: str, note: str) -> dict:
     temps = [p["temp_c"] for p in self.points.values() if p.get("temp_c") is not None]
-    return {"t": round(t, 1), "mode": self.mode, "on_v": self.on_v,
+    return {"t": round(t, 1), "start_t": round(self.park_t, 1) if self.park_t else None,
+            "odo_mi": round(self.odo_mi) if self.odo_mi is not None else None, "mode": self.mode, "on_v": self.on_v,
             "points": {k: v["v"] for k, v in self.points.items()},
             "temp_c": min(temps) if temps else None, "verdict": verdict, "note": note}
 
@@ -322,7 +324,7 @@ class RestTest:
   # --- storage -------------------------------------------------------------------
   def to_dict(self) -> dict:
     return {"state": self.state, "mode": self.mode, "park_t": self.park_t, "on_v": self.on_v, "points": self.points,
-            "confirm_needed": self.confirm_needed, "watch_t": self.watch_t, "results": self.results}
+            "confirm_needed": self.confirm_needed, "watch_t": self.watch_t, "odo_mi": self.odo_mi, "results": self.results}
 
   def save(self, path: str = DATA_PATH) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)

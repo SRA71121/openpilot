@@ -58,6 +58,7 @@ private:
   ButtonControl *restTestButton;
   ButtonControl *warmTestButton;
   bool restTestBusy();
+  bool odometerSet();
   void refreshRestTest(bool pending = false);
   std::set<QString> speedLimitControllerKeys = {"SLCControls", "SLCQOL", "SLCVisuals"};
   std::set<QString> speedLimitControllerControlsKeys = {"Offset1", "Offset2", "Offset3", "Offset4", "SLCFallback", "SLCOverride", "SLCPriority"};

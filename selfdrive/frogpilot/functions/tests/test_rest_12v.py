@@ -74,6 +74,22 @@ class TestRest(unittest.TestCase):
     self.assertEqual(out[-1]["verdict"], r12.BASELINE)
     self.assertEqual(set(out[-1]["points"]), {"30m", "2h", "4h", "6h"})
 
+  def test_result_keeps_start_time_and_mileage(self):
+    t = r12.RestTest()
+    t.arm(r12.MONTHLY)
+    tt, _ = run(t, 0, 120, 13.1, True)
+    run(t, tt, 5, 12.9, False)
+    t.odo_mi = 61234.4                                   # the daemon stamps this when the test starts
+    with tempfile.TemporaryDirectory() as d:          # survives a save/load
+      p = os.path.join(d, "x.json")
+      t.save(p)
+      t2 = r12.RestTest.load(p)
+    self.assertAlmostEqual(t2.odo_mi, 61234.4)
+    _, out = run(t, tt + 5, 6 * H, curve(), False, step=5.0)
+    self.assertEqual(out[-1]["odo_mi"], 61234)
+    self.assertAlmostEqual(out[-1]["start_t"], 120, delta=2)
+    self.assertIsNone(t.odo_mi)                          # cleared for the next test
+
   def test_arm_long_after_parking_waits_for_next_shutoff(self):
     t = r12.RestTest()
     tt, _ = run(t, 0, 120, 13.1, True)

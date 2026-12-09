@@ -397,9 +397,11 @@ LOAD_TEST_PREP = ("Before your load test: with the car off, remove the 12V batte
                   "or check with the battery's maker. If you replace it: a new battery may have sat on the store shelf for months, "
                   "so charge it fully with a battery charger before you install it.")
 
-CHARGE_FIRST = ("Charge it fully first. The car only tops the 12V up partway (to about three-quarters), it never fully "
-                "charges it. Charge it with a battery charger until full, then run the test again. If it's still low after a "
-                "full charge, the battery itself is the problem. ")
+CHARGE_FIRST = ("Before charging, check the terminals: no corrosion between the battery posts and the clamps, and the clamps "
+                "tight. Then charge it fully. The car only tops the 12V up partway (to about three-quarters), it never fully "
+                "charges it. Charge it with a battery charger until full; if it's cold out, take the battery out and charge it "
+                "somewhere warm, since a cold lead-acid battery doesn't take a charge well. Then run the test again. If it's "
+                "still low after a full charge, the battery itself is the problem. ")
 
 VERDICT_MEANING = {
   BASELINE: "Recording what normal looks like for this battery. No grade yet.",

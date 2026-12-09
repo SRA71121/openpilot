@@ -62,6 +62,31 @@ class TestRest(unittest.TestCase):
     self.assertEqual(res["verdict"], r12.BASELINE)
     self.assertFalse(t2.hold_wanted(7 * H))      # comma may shut off once the test is done
 
+  def test_arm_after_parking_starts_from_shutoff(self):
+    t = r12.RestTest()
+    tt, _ = run(t, 0, 120, 13.1, True)               # drive in, no test armed
+    tt, _ = run(t, tt, 10 * 60, curve(), False, step=5.0)   # parked 10 min, walking toward the door
+    t.arm(r12.MONTHLY)
+    self.assertEqual(t.state, r12.RUNNING)
+    self.assertAlmostEqual(t.park_t, 120, delta=2)    # counts from the shutoff, not from the tap
+    self.assertAlmostEqual(t.on_v, 13.1, places=2)
+    _, out = run(t, tt, 6 * H, lambda s: curve()(s + 600), False, step=5.0)
+    self.assertEqual(out[-1]["verdict"], r12.BASELINE)
+    self.assertEqual(set(out[-1]["points"]), {"30m", "2h", "4h", "6h"})
+
+  def test_arm_long_after_parking_waits_for_next_shutoff(self):
+    t = r12.RestTest()
+    tt, _ = run(t, 0, 120, 13.1, True)
+    tt, _ = run(t, tt, 45 * 60, curve(), False, step=5.0)
+    t.arm(r12.MONTHLY)
+    self.assertEqual(t.state, r12.ARMED)
+
+  def test_arm_after_comma_boot_while_parked_waits(self):
+    t = r12.RestTest()
+    run(t, 0, 30, 12.6, False)                        # comma woke parked; no shutoff seen
+    t.arm(r12.MONTHLY)
+    self.assertEqual(t.state, r12.ARMED)
+
   def test_baseline_then_healthy_then_watch(self):
     t = r12.RestTest()
     for i in range(3):

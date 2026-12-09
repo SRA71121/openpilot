@@ -52,6 +52,7 @@ BASELINE_TESTS = 3
 WATCH_V = 0.15                      # 4-hour reading this far under normal -> watch
 WATCH_DECAY_V = 0.08                # 30 min -> 4 h decay this far over normal -> watch
 MONTH_S = 30 * 86400.0
+ARM_PARKED_S = 30 * 60.0            # started within this long of parking: count from the shutoff
 SAME_TEMP_C = 3.0                   # "about the same temperature" (~5 F) for the cold-to-cold check
 WATCH_WAIT_S = 7 * 86400.0          # no warm-day test within a week of a Watch -> load test
 MAX_RESULTS = 200
@@ -83,6 +84,9 @@ class RestTest:
     # runtime only
     self._started: Optional[bool] = None
     self._on = deque()
+    self._last_shutoff_t: Optional[float] = None   # this comma session only
+    self._last_on_v: Optional[float] = None
+    self._last_t: Optional[float] = None
     self._win = deque()
     self._rest_min: Optional[float] = None
     self._rise_since: Optional[float] = None
@@ -91,9 +95,16 @@ class RestTest:
 
   # --- driver actions ------------------------------------------------------------
   def arm(self, mode: str) -> None:
+    """Start a test. Already parked (shut off since the comma woke up): it starts from that shutoff.
+    Otherwise it waits for the next time the car is shut off."""
     self.mode = WARM if mode == WARM else MONTHLY
-    self.state = ARMED
     self._reset_run()
+    if (self._started is False and self._last_shutoff_t is not None and self._last_t is not None
+        and self._last_t - self._last_shutoff_t <= ARM_PARKED_S):
+      self.state = RUNNING
+      self.park_t, self.on_v = self._last_shutoff_t, self._last_on_v
+    else:
+      self.state = ARMED
 
   def cancel(self) -> None:
     self.state = IDLE
@@ -117,19 +128,24 @@ class RestTest:
     if volts < 5.0 or volts > 20.0:
       return None
 
+    self._last_t = t
+    if started:
+      self._on.append((t, volts))
+      while self._on and t - self._on[0][0] > ON_AVG_S:
+        self._on.popleft()
+    elif self._started:
+      # just shut off: remember it, so a test started from Settings while parked counts from here
+      self._last_shutoff_t = t
+      self._last_on_v = round(sum(v for _, v in self._on) / len(self._on), 3) if self._on else None
+      self._on.clear()
+
     if self.state == ARMED:
-      if started:
-        self._on.append((t, volts))
-        while self._on and t - self._on[0][0] > ON_AVG_S:
-          self._on.popleft()
-      elif self._started:
-        # just shut off: the test starts now
-        self.on_v = round(sum(v for _, v in self._on) / len(self._on), 3) if self._on else None
+      if not started and self._started:
+        self.on_v = self._last_on_v
         self.park_t = t
         self.state = RUNNING
         self.points = {}
         self._win.clear()
-
     elif self.state == RUNNING:
       if self.park_t is None:
         self.park_t = t                     # shouldn't happen; start counting now
@@ -382,6 +398,7 @@ def status_line(test: RestTest) -> str:
   if test.state == ARMED:
     kind = "Warm-day test" if test.mode == WARM else "6-hour test"
     return f"{kind} armed: starts when you shut the car off. Don't plug in."
+  # (a test started while parked goes straight to running)
   if test.state == RUNNING:
     done = ", ".join(f"{k} {v['v']:.2f} V" for k, v in test.points.items())
     return "Test running: don't plug in for 6 hours" + (f" ({done})" if done else "")

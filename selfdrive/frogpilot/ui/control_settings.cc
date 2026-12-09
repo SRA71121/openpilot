@@ -599,8 +599,9 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
             params.put("Rest12VArm", "cancel");
           }
         } else if (ConfirmationDialog::confirm(tr("Start the 6-Hour 12V Test?\n\n"
-                                                  "It starts the next time you shut the car off. The comma stays on for 6 hours and reads "
-                                                  "the 12V at 30 minutes, 2, 4 and 6 hours. Don't plug the car in until it's done.\n\n"
+                                                  "If you just parked, it starts now, counting from when you shut the car off. Otherwise it starts "
+                                                  "the next time you shut the car off. The comma stays on for 6 hours and reads the 12V at "
+                                                  "30 minutes, 2, 4 and 6 hours. Don't plug the car in until it's done.\n\n"
                                                   "This is a monitoring aid, not a battery test."), tr("Start"), this)) {
           params.put("Rest12VArm", "monthly");
         }
@@ -617,8 +618,8 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
                                            "\u2022 Terminals are clean, with no corrosion\n"
                                            "\u2022 Clamps are tight and don't move by hand\n\n"
                                            "Loose or corroded terminals can cause low readings that look like a weak battery.\n\n"
-                                           "Run it on a day at 32\u00B0F or warmer. It starts the next time you shut the car off; "
-                                           "don't plug in for 6 hours."),
+                                           "Run it on a day at 32\u00B0F or warmer. If you just parked, it starts now; otherwise the next time you "
+                                           "shut the car off. Don't plug in for 6 hours."),
                                         tr("Terminals checked, start test"), this)) {
           params.put("Rest12VArm", "warm");
         }
@@ -926,7 +927,7 @@ void FrogPilotControlsPanel::refreshRestTest(bool pending) {
   if (cancelling) {
     status = tr("Cancelling...");
   } else if (pending && !arm.isEmpty()) {
-    status = (arm == "warm" ? tr("Warm-day test") : tr("6-hour test")) + tr(" armed: starts when you shut the car off. Don't plug in.");
+    status = (arm == "warm" ? tr("Warm-day test") : tr("6-hour test")) + tr(" starting. Don't plug in.");
   } else if (status.isEmpty()) {
     status = tr("No tests yet");
   }

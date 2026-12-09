@@ -74,11 +74,11 @@
     "severity": 0
   },
   "Offroad_Rest12VWatch": {
-    "text": "6-Hour 12V Test result: Watch. The battery read lower or dropped faster than its normal. Cold weather can cause this. To confirm, run the Warm-day Test on a day at 32°F or warmer (Settings, 12V Battery Monitor).",
+    "text": "6-Hour 12V Test result: Watch. The battery read lower or dropped faster than its normal. Cold weather can cause this. To confirm, run the Warm-day Test on a day at 32°F or warmer (Settings, 12V Battery Monitor). If there's no warm day within a week, it will recommend a load test.",
     "severity": 1
   },
   "Offroad_Rest12VLoadTest": {
-    "text": "Low again on a warm day. Have your battery load tested at a parts store or shop. This is a monitoring result, not a confirmed failure.",
+    "text": "12V battery: have it load tested. Remove it with the car off, let it sit inside at room temperature for 2-3 hours, and have it tested out of the car (charge it first if it's low). This is a monitoring result, not a confirmed failure.",
     "severity": 1
   }
 }

@@ -49,6 +49,8 @@ BASELINE_TESTS = 3
 WATCH_V = 0.15                      # 4-hour reading this far under normal -> watch
 WATCH_DECAY_V = 0.08                # 30 min -> 4 h decay this far over normal -> watch
 MONTH_S = 30 * 86400.0
+SAME_TEMP_C = 3.0                   # "about the same temperature" (~5 F) for the cold-to-cold check
+WATCH_WAIT_S = 7 * 86400.0          # no warm-day test within a week of a Watch -> load test
 MAX_RESULTS = 200
 
 IDLE, ARMED, RUNNING = "idle", "armed", "running"
@@ -72,6 +74,7 @@ class RestTest:
     self.on_v: Optional[float] = d.get("on_v")
     self.points: Dict[str, dict] = d.get("points") or {}
     self.confirm_needed: bool = bool(d.get("confirm_needed", False))
+    self.watch_t: Optional[float] = d.get("watch_t")
     self.results: List[dict] = d.get("results") or []
     self.installed_t: float = 0.0
     # runtime only
@@ -204,20 +207,39 @@ class RestTest:
     if self.mode == WARM:
       verdict = LOAD_TEST if low else COLD_NOT_WEAK
       self.confirm_needed = False
+    elif low and self._healthy_at_same_temp(temp):
+      verdict = LOAD_TEST
+      self.confirm_needed = False
+      note = (note + " " if note else "") + "Earlier tests at about this temperature were fine, so cold alone doesn't explain it."
     elif low:
-      verdict, self.confirm_needed = WATCH, True
+      verdict, self.confirm_needed, self.watch_t = WATCH, True, t
     elif len(self._valid()) < BASELINE_TESTS:
       verdict = BASELINE
     else:
       verdict = HEALTHY
     return self._record(self._row(t, verdict, note))
 
+  def _healthy_at_same_temp(self, temp: Optional[float]) -> bool:
+    if temp is None:
+      return False
+    return any(r["verdict"] in (HEALTHY, BASELINE) and r.get("temp_c") is not None and abs(r["temp_c"] - temp) <= SAME_TEMP_C
+               for r in self._valid())
+
+  def check_watch_wait(self, now: float) -> Optional[dict]:
+    """A week after a Watch with no warm-day test: stop waiting and recommend a load test."""
+    if self.confirm_needed and self.state == IDLE and self.watch_t and now - self.watch_t >= WATCH_WAIT_S:
+      self.confirm_needed = False
+      self.mode = MONTHLY
+      return self._record({"t": round(now, 1), "mode": "watch_wait", "on_v": None, "points": {}, "temp_c": None,
+                           "verdict": LOAD_TEST, "note": "No warm-day test within a week of the Watch result."})
+    return None
+
   def _valid(self) -> List[dict]:
     return [r for r in self.results if r.get("verdict") in VALID and r["t"] >= self.installed_t]
 
   def normal(self) -> Optional[tuple]:
     """(4-hour volts, 30 min -> 4 h decay) normal for the current battery."""
-    good = [r for r in self._valid() if r["verdict"] in GOOD and GRADE_POINT in r["points"]][-6:]
+    good = [r for r in self._valid() if r["verdict"] in GOOD and GRADE_POINT in r.get("points", {})][-6:]
     if len(good) < BASELINE_TESTS:
       return None
     v4 = sorted(r["points"][GRADE_POINT] for r in good)
@@ -244,7 +266,7 @@ class RestTest:
   # --- storage -------------------------------------------------------------------
   def to_dict(self) -> dict:
     return {"state": self.state, "mode": self.mode, "park_t": self.park_t, "on_v": self.on_v, "points": self.points,
-            "confirm_needed": self.confirm_needed, "results": self.results}
+            "confirm_needed": self.confirm_needed, "watch_t": self.watch_t, "results": self.results}
 
   def save(self, path: str = DATA_PATH) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -272,13 +294,21 @@ VERDICT_TEXT = {
 }
 
 
+LOAD_TEST_PREP = ("Before your load test: with the car off, remove the 12V battery. Let it sit inside at room temperature for at "
+                  "least 2-3 hours, then have it tested out of the car, on its own. In-car testing can be thrown off by the car's "
+                  "electronics and a cold battery. If it's low on charge, have it charged first; a discharged battery can fail a load "
+                  "test even when it's fine. LiFePO4: parts-store testers are made for lead-acid, so use a tester made for lithium "
+                  "or check with the battery's maker.")
+
 VERDICT_MEANING = {
   BASELINE: "Recording what normal looks like for this battery. No grade yet.",
   HEALTHY: "The 4-hour reading and the drop are in line with this battery's normal. Nothing to do.",
   WATCH: "It read lower or dropped faster than its normal. Cold weather or an aging battery can both do this. "
-         "Run the Warm-day Test to tell which.",
-  COLD_NOT_WEAK: "The warm-day test came back normal, so the earlier low reading was the cold.",
-  LOAD_TEST: "Low again on a warm day. Have the battery load tested before replacing it.",
+         "Run the Warm-day Test to tell which. If there's no day at 32\u00B0F or warmer within a week, "
+         "this will change to \"Get it load tested.\"",
+  COLD_NOT_WEAK: "The warm-day test came back normal, so the earlier low reading was the cold. In very cold weather, a battery "
+                 "warmer or heating pad made for car batteries can help keep a lead-acid battery strong.",
+  LOAD_TEST: "Have the battery load tested before replacing it. " + LOAD_TEST_PREP,
 }
 
 
@@ -318,6 +348,8 @@ def status_line(test: RestTest) -> str:
   r = test.results[-1] if test.results else None
   if not r:
     return "No tests yet"
+  if r["verdict"] in VALID and not r.get("points"):
+    return f"Last: {VERDICT_TEXT[r['verdict']]}"
   if r["verdict"] in VALID:
     pts = r["points"]
     temp = f", {c_to_f(r['temp_c']):.0f} F" if r.get("temp_c") is not None else ""

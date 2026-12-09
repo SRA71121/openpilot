@@ -70,7 +70,7 @@ class TestRest(unittest.TestCase):
     t.arm(r12.MONTHLY)
     self.assertEqual(test_run(t, t0=130 * 86400.0)[-1]["verdict"], r12.HEALTHY)
     t.arm(r12.MONTHLY)
-    self.assertEqual(test_run(t, t0=170 * 86400.0, decay_4h=0.20)[-1]["verdict"], r12.WATCH)   # decays faster
+    self.assertEqual(test_run(t, t0=170 * 86400.0, decay_4h=0.20, temp=0.0)[-1]["verdict"], r12.WATCH)   # colder, decays faster
     self.assertTrue(t.confirm_needed)
     self.assertFalse(t.monthly_due(400 * 86400.0))
 
@@ -80,7 +80,7 @@ class TestRest(unittest.TestCase):
       t.arm(r12.MONTHLY)
       test_run(t, t0=i * 40 * 86400.0)
     t.arm(r12.MONTHLY)
-    self.assertEqual(test_run(t, t0=130 * 86400.0, rest_v=12.38)[-1]["verdict"], r12.WATCH)
+    self.assertEqual(test_run(t, t0=130 * 86400.0, rest_v=12.38, temp=0.0)[-1]["verdict"], r12.WATCH)
 
   def test_warm_confirm(self):
     for warm_v, expect in ((12.60, r12.COLD_NOT_WEAK), (12.35, r12.LOAD_TEST)):
@@ -93,6 +93,33 @@ class TestRest(unittest.TestCase):
       t.arm(r12.WARM)
       self.assertEqual(test_run(t, t0=140 * 86400.0, rest_v=warm_v, temp=20.0)[-1]["verdict"], expect)
       self.assertFalse(t.confirm_needed)
+
+  def test_cold_to_cold_goes_straight_to_load_test(self):
+    t = r12.RestTest()
+    for i in range(3):
+      t.arm(r12.MONTHLY)
+      test_run(t, t0=i * 40 * 86400.0, temp=0.0)      # healthy at about -8 C
+    t.arm(r12.MONTHLY)
+    res = test_run(t, t0=130 * 86400.0, rest_v=12.35, temp=1.0)[-1]
+    self.assertEqual(res["verdict"], r12.LOAD_TEST)
+    self.assertIn("same temperature", res["note"].replace("about this temperature", "same temperature"))
+    self.assertFalse(t.confirm_needed)
+
+  def test_colder_than_before_is_watch_then_load_test_after_a_week(self):
+    t = r12.RestTest()
+    for i in range(3):
+      t.arm(r12.MONTHLY)
+      test_run(t, t0=i * 40 * 86400.0, temp=20.0)     # healthy in mild weather
+    t.arm(r12.MONTHLY)
+    t0 = 130 * 86400.0
+    self.assertEqual(test_run(t, t0=t0, rest_v=12.35, temp=0.0)[-1]["verdict"], r12.WATCH)
+    self.assertIsNone(t.check_watch_wait(t0 + 6 * 86400.0))
+    res = t.check_watch_wait(t0 + 8 * 86400.0)
+    self.assertEqual(res["verdict"], r12.LOAD_TEST)
+    self.assertFalse(t.confirm_needed)
+    self.assertEqual(r12.status_line(t), "Last: Get it load tested")
+    self.assertIn("room temperature", r12.meaning_line(t))
+    self.assertIsNotNone(t.normal())                   # rows without readings don't break the baseline
 
   def test_warm_test_too_cold(self):
     t = r12.RestTest()

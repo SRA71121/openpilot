@@ -132,6 +132,8 @@ def main():
           elif arm in ("monthly", "warm"):
             rest.arm(arm)
           last_save = 0.0
+        if rest.check_watch_wait(wall):
+          last_save = 0.0
         prev = (rest.state, len(rest.points))
         if rest.update(wall, volts, driving, temp_c, warn) or (rest.state, len(rest.points)) != prev:
           last_save = 0.0   # save right away: the comma may power off before the next periodic save

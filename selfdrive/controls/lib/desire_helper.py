@@ -119,6 +119,12 @@ class DesireHelper:
           self.lane_change_state = LaneChangeState.laneChangeStarting
 
       # LaneChangeState.laneChangeStarting
+      elif self.lane_change_state == LaneChangeState.laneChangeStarting and self.blindspot_abort(carstate):
+        # Smart Eco fork: a car showed up in the blind spot early in the move - call it off and stay in this lane
+        self.lane_change_state = LaneChangeState.off
+        self.lane_change_direction = LaneChangeDirection.none
+        self.lane_change_completed = True  # don't start again until the blinker is cycled
+
       elif self.lane_change_state == LaneChangeState.laneChangeStarting:
         # fade out over .5s
         self.lane_change_ll_prob = max(self.lane_change_ll_prob - 2 * DT_MDL, 0.0)
@@ -170,11 +176,19 @@ class DesireHelper:
     if self.params_memory.get_bool("FrogPilotTogglesUpdated"):
       self.update_frogpilot_params()
 
+  def blindspot_abort(self, carstate) -> bool:
+    # only early on (first ~2 s), while the car is still mostly in its own lane
+    if self.lane_change_timer > 2.0:
+      return False
+    return bool((carstate.leftBlindspot and self.lane_change_direction == LaneChangeDirection.left) or
+                (carstate.rightBlindspot and self.lane_change_direction == LaneChangeDirection.right))
+
   def update_frogpilot_params(self):
     is_metric = self.params.get_bool("IsMetric")
 
     self.nudgeless = self.params.get_bool("NudgelessLaneChange")
-    self.lane_change_delay = self.params.get_int("LaneChangeTime") if self.nudgeless else 0
+    # Smart Eco fork: the slider is in half-second steps (its labels say value / 2 seconds), but this used to wait the raw value
+    self.lane_change_delay = self.params.get_float("LaneChangeTime") / 2.0 if self.nudgeless else 0
     self.lane_detection = self.nudgeless and self.params.get_bool("LaneDetection")
     self.lane_detection_width = self.params.get_int("LaneDetectionWidth") * (1 if is_metric else CV.FOOT_TO_METER) / 10 if self.lane_detection else 0
     self.one_lane_change = self.nudgeless and self.params.get_bool("OneLaneChange")

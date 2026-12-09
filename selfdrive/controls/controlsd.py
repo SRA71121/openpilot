@@ -43,6 +43,10 @@ from openpilot.selfdrive.frogpilot.functions.green_light import GreenLightGate
 from openpilot.selfdrive.frogpilot.functions.green_wakeup import GreenWakeGate
 from openpilot.selfdrive.frogpilot.functions.follow_warning import FollowWarning
 from openpilot.selfdrive.frogpilot.functions.lane_offset import LaneOffset
+from openpilot.selfdrive.frogpilot.functions.curve_guard import CurveGuard
+from openpilot.selfdrive.frogpilot.functions.blindspot_guard import BlindSpotGuard
+
+LANE_CHANGE_JERK = 0.6  # m/s^3: Smart Eco fork, how quickly a lane change may build sideways force (gentle, not a dart)
 
 SOFT_DISABLE_TIME = 3  # seconds
 LDW_MIN_SPEED = 31 * CV.MPH_TO_MS
@@ -212,6 +216,13 @@ class Controls:
     self.lane_offset_dk = 0.0
     self.lane_offset_model_frame = -1
     self.lane_offset_frame = 0
+    self.curve_guard = CurveGuard()
+    self.curve_guard_on = False
+    self.curve_guard_dk = 0.0
+    self.bsm_guard = BlindSpotGuard()
+    self.bsm_guard_dk = 0.0
+    self.prev_lc_state = LaneChangeState.off
+    self.lc_abort_alert_frames = 0
     self.windshield_fogged = False
 
     self.drive_distance = 0
@@ -480,6 +491,16 @@ class Controls:
     elif self.sm['modelV2'].meta.laneChangeState in (LaneChangeState.laneChangeStarting,
                                                     LaneChangeState.laneChangeFinishing):
       self.events.add(EventName.laneChange)
+
+    # Smart Eco fork: lane change called off for a car in the blind spot, or the safety nudge is steering back
+    lc_state = self.sm['modelV2'].meta.laneChangeState
+    if self.prev_lc_state == LaneChangeState.laneChangeStarting and lc_state == LaneChangeState.off and \
+       (CS.leftBlindspot or CS.rightBlindspot):
+      self.lc_abort_alert_frames = 200  # 2 s
+    self.prev_lc_state = lc_state
+    if self.lc_abort_alert_frames > 0 or self.bsm_guard.active:
+      self.lc_abort_alert_frames = max(self.lc_abort_alert_frames - 1, 0)
+      self.events.add(EventName.laneChangeBlockedLoud)
 
     # Handle turning
     if not CS.standstill:
@@ -996,7 +1017,13 @@ class Controls:
 
       # Steering PID loop and lateral MPC
       self.update_lane_offset(CS, CC, model_v2)
-      self.desired_curvature = clip_curvature(CS.vEgo, self.desired_curvature, model_v2.action.desiredCurvature + self.lane_offset_dk)
+      prev_curvature = self.desired_curvature
+      self.desired_curvature = clip_curvature(CS.vEgo, self.desired_curvature,
+                                              model_v2.action.desiredCurvature + self.lane_offset_dk + self.curve_guard_dk + self.bsm_guard_dk)
+      # Smart Eco fork: gentle lane changes - ease into and out of the move instead of darting
+      if model_v2.meta.laneChangeState in (LaneChangeState.laneChangeStarting, LaneChangeState.laneChangeFinishing):
+        step = LANE_CHANGE_JERK / max(CS.vEgo, 9.0) ** 2 * DT_CTRL
+        self.desired_curvature = clip(self.desired_curvature, prev_curvature - step, prev_curvature + step)
       actuators.curvature = self.desired_curvature
       actuators.steer, actuators.steeringAngleDeg, lac_log = self.LaC.update(CC.latActive, CS, self.VM, lp,
                                                                              self.steer_limited, self.desired_curvature,
@@ -1237,6 +1264,7 @@ class Controls:
       except ValueError:
         self.lane_offset_in = 0
       self.windshield_fogged = self.params.get_bool("WindshieldCheck") and self.params_memory.get_bool("WindshieldFogged")
+      self.curve_guard_on = self.params.get_bool("CurveCentering")
     model_frame = self.sm.recv_frame['modelV2']
     if model_frame == self.lane_offset_model_frame:
       return  # only recompute when the model sends new lane lines (20x a second)
@@ -1245,11 +1273,19 @@ class Controls:
     lines, probs = model_v2.laneLines, model_v2.laneLineProbs
     if len(lines) < 3 or len(probs) < 3 or not len(lines[1].y):
       self.lane_offset_dk = self.lane_offset.update(dt, False, 0, CS.vEgo, False, False, False, 0., 0., 0., 0.)
+      self.curve_guard_dk = self.curve_guard.update(dt, False, CS.vEgo, False, False, False, 0., 0., 0., 0., 0.)
+      self.bsm_guard_dk = self.bsm_guard.update(dt, False, CS.vEgo, False, False, False, False, False, 0., 0., 0., 0.)
       return
     enabled = self.lane_offset_on or self.lane_offset_in != 0
     lane_changing = model_v2.meta.laneChangeState != LaneChangeState.off
     self.lane_offset_dk = self.lane_offset.update(dt, enabled, self.lane_offset_in, CS.vEgo, CC.latActive, CS.steeringPressed,
                                                   lane_changing, lines[1].y[0], lines[2].y[0], probs[1], probs[2])
+    # Smart Eco fork: curve centering - only in curves, only when a tire gets within 12 in of a line (curve_guard.py)
+    self.curve_guard_dk = self.curve_guard.update(dt, self.curve_guard_on, CS.vEgo, CC.latActive, CS.steeringPressed, lane_changing,
+                                                  model_v2.action.desiredCurvature, lines[1].y[0], lines[2].y[0], probs[1], probs[2])
+    # Smart Eco fork: blinker on + that mirror lit + drifting toward that line -> firm steer back (blindspot_guard.py)
+    self.bsm_guard_dk = self.bsm_guard.update(dt, self.CP.enableBsm, CS.vEgo, CC.latActive, CS.leftBlinker, CS.rightBlinker,
+                                              CS.leftBlindspot, CS.rightBlindspot, lines[1].y[0], lines[2].y[0], probs[1], probs[2])
 
   def update_brake_clean(self):
     # Checked once a second. Only time with openpilot controlling speed counts: the clock starts at the first

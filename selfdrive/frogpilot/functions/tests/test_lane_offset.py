@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 import unittest
 
-from openpilot.selfdrive.frogpilot.functions.lane_offset import LaneOffset, offset_label, IN_TO_M, MAX_LAT_ACCEL
+from openpilot.selfdrive.frogpilot.functions.lane_offset import LaneOffset, offset_label, IN_TO_M, MAX_LAT_ACCEL, EXTRA_PER_IN
 
 DT = 0.05  # model rate
 
 
-def simulate(setting_in, seconds=60.0, v=25.0, model_pref_left=-0.066, enabled=True, lines=True):
+def simulate(setting_in, seconds=180.0, v=25.0, model_pref_left=-0.066, enabled=True, lines=True):
   """Car + a model that steers toward its own preferred spot (2.6 in right of center, like Stephen's logs)."""
   lo = LaneOffset()
   y_left, heading = 0.0, 0.0      # car position left of lane center (m), heading left (rad)
@@ -30,7 +30,7 @@ class TestLaneOffset(unittest.TestCase):
   def test_reaches_setting(self):
     for setting in (0, 3, -5, 10, -10):
       y, _ = simulate(setting)
-      self.assertAlmostEqual(y / IN_TO_M, setting, delta=1.0, msg=f"setting {setting}")
+      self.assertAlmostEqual(y / IN_TO_M, setting, delta=1.5, msg=f"setting {setting}")  # gentle: gets within the 2 in zone and drifts in slowly
 
   def test_off_is_stock(self):
     y, lo = simulate(0, enabled=False)
@@ -47,11 +47,23 @@ class TestLaneOffset(unittest.TestCase):
     for _ in range(int(20 / DT)):
       # car way off to the right, setting full left: output must stay under the cap
       worst = max(worst, abs(lo.update(DT, True, 10, 25.0, True, False, False, -0.5, 2.7, 0.9, 0.9)))
-    self.assertLessEqual(worst * 25.0 ** 2, MAX_LAT_ACCEL + 1e-6)
+    self.assertLessEqual(worst * 25.0 ** 2, MAX_LAT_ACCEL + EXTRA_PER_IN * 10 + 1e-6)
+
+  def test_calmer_than_first_version(self):
+    # flickery lane lines must not make the push flip back and forth quickly
+    lo = LaneOffset()
+    flips, last = 0, 0.0
+    for k in range(int(60 / DT)):
+      jitter = 0.08 if (k // 4) % 2 else -0.08   # lines jumping 3 in back and forth
+      dk = lo.update(DT, True, 0, 25.0, True, False, False, -1.6 + jitter, 1.6 + jitter, 0.9, 0.9)
+      if dk * last < 0:
+        flips += 1
+      last = dk if dk != 0 else last
+    self.assertLessEqual(flips, 2)
 
   def test_sign_left_is_negative(self):
     lo = LaneOffset()
-    for _ in range(40):
+    for _ in range(200):
       dk = lo.update(DT, True, 5, 25.0, True, False, False, -1.6, 1.6, 0.9, 0.9)
     self.assertLess(dk, 0.0)  # wants to go left -> negative (left) curvature
 

@@ -10,6 +10,10 @@ It only acts when both lane lines are clearly seen, above ~20 mph, with no lane 
 steering himself. Otherwise it fades out and the model drives as normal. The nudge is capped at a very small
 amount of sideways force, so it can't do anything sudden.
 
+Dec 8 retune after the first drive: it ping-ponged on straights (steering sway up 50-100%). Now it ignores
+anything within 2 in of the setting, smooths the measured position, pushes about a third as hard and
+changes that push slowly.
+
 Model frame: y is positive to the RIGHT, and openpilot curvature is positive to the RIGHT too.
 """
 IN_TO_M = 0.0254
@@ -18,11 +22,15 @@ MAX_IN = 10
 MIN_SPEED = 9.0         # m/s (~20 mph)
 MIN_PROB = 0.6          # both lane lines at least this sure
 LANE_W = (2.6, 4.6)     # sane lane width, m
-LOOK_T = 2.5            # s: aim to close the gap over roughly this much road
-LOOK_MIN = 15.0         # m
-KI = 8e-4             # 1/(m*m*s): slowly learns how hard the model pushes back
-MAX_LAT_ACCEL = 0.4    # m/s^2: the most sideways push this is allowed to add
-TARGET_RATE = 0.05      # m/s: a tap moves the target gradually (1 inch takes about half a second)
+LOOK_T = 4.0            # s: aim to close the gap over this much road (was 2.5: too eager)
+LOOK_MIN = 20.0         # m
+KI = 2.0e-4             # 1/(m*m*s): slowly learns how hard the model pushes back (was 8e-4)
+MAX_LAT_ACCEL = 0.15    # m/s^2: the most sideways push this can add near center (was 0.4)
+EXTRA_PER_IN = 0.02     # m/s^2 more per inch of offset set, so far-off settings can still be held
+PUSH_RATE = 0.05        # m/s^3: how fast that push may change, so it can't ping-pong
+DEADBAND = 2.0 * IN_TO_M  # within 2 in of the setting = close enough, no correcting
+POS_TAU = 2.5           # s: smooth the measured lane position (tree shadows make the lines flicker)
+TARGET_RATE = 0.05      # m/s: a tap moves the target gradually
 FADE_RATE = 1.0         # 1/s: fade in/out over about a second
 I_DECAY = 0.2           # 1/s: forget the learned push slowly while it can't see the lines
 
@@ -40,6 +48,7 @@ def offset_label(inches: int) -> str:
 class LaneOffset:
   def __init__(self):
     self.target = 0.0   # m, + = left of center (ramps toward the setting)
+    self.pos = None     # smoothed position, m, + = car left of lane center
     self.i = 0.0        # learned curvature, 1/m
     self.w = 0.0        # fade weight 0..1
     self.dk = 0.0       # last output, 1/m (+ = right)
@@ -56,20 +65,29 @@ class LaneOffset:
           lp > MIN_PROB and rp > MIN_PROB and LANE_W[0] < width < LANE_W[1])
 
     self.w = clip(self.w + (FADE_RATE if ok else -FADE_RATE) * dt, 0.0, 1.0)
-    dk_max = MAX_LAT_ACCEL / max(v_ego, MIN_SPEED) ** 2
+    v = max(v_ego, MIN_SPEED)
+    dk_max = (MAX_LAT_ACCEL + EXTRA_PER_IN * abs(self.target) / IN_TO_M) / v ** 2
+    want = self.dk
 
     if ok:
-      pos_left = (l0 + r0) / 2.0        # lane center to the right of the car -> car is left of center
-      err_left = self.target - pos_left  # > 0: need to move left
+      raw = (l0 + r0) / 2.0  # lane center to the right of the car -> car is left of center
+      self.pos = raw if self.pos is None else self.pos + (raw - self.pos) * min(dt / POS_TAU, 1.0)
+      err = self.target - self.pos                      # > 0: need to move left
+      near = abs(err) < DEADBAND                        # close enough: no active correcting,
+      err_p = 0.0 if near else err - DEADBAND * (1 if err > 0 else -1)
       look = max(v_ego * LOOK_T, LOOK_MIN)
-      p = -2.0 * err_left / look ** 2    # left = negative curvature
+      p = -2.0 * err_p / look ** 2                      # left = negative curvature
       if not steering_pressed:
-        i_new = self.i - KI * err_left * dt
+        i_new = self.i - KI * (0.1 if near else 1.0) * err * dt  # ...just a very slow drift the rest of the way
         if abs(p + i_new) < dk_max or abs(i_new) < abs(self.i):  # don't wind up against the cap
           self.i = clip(i_new, -dk_max, dk_max)
-      self.dk = clip(p + self.i, -dk_max, dk_max)
+      want = clip(p + self.i, -dk_max, dk_max)
     else:
+      self.pos = None
       self.i *= max(0.0, 1.0 - I_DECAY * dt)
-      self.dk = clip(self.dk, -dk_max, dk_max)
+      want = clip(self.dk, -dk_max, dk_max)
 
+    # the push itself changes slowly, so it can't flip back and forth
+    rate = PUSH_RATE / v ** 2 * dt
+    self.dk += clip(want - self.dk, -rate, rate)
     return self.dk * self.w

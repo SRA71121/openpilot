@@ -85,6 +85,19 @@ def enable_detailed_eco_bar_once(params, params_storage) -> None:
     cloudlog.exception("Smart Eco: detailed eco bar enable failed")
 
 
+def lane_change_three_blinks_once(params, params_storage) -> None:
+  # Smart Eco fork (Dec 2026, Stephen's request): the Lane Change Timer now waits what its label says (half-second
+  # steps). One time, set it to 2 seconds (about 3 blinks). After that the slider is his to change.
+  try:
+    if (params.get("SmartEcoLaneChange2s", encoding="utf-8") or "") == "1":
+      return
+    params.put_float("LaneChangeTime", 4.0)
+    params_storage.put_float("LaneChangeTime", 4.0)
+    params.put("SmartEcoLaneChange2s", "1")
+  except Exception:
+    cloudlog.exception("Smart Eco: lane change timer set failed")
+
+
 def enable_lateral_jerk_once(params, params_storage) -> None:
   # Smart Eco fork (Dec 2026, Stephen's request): one time, turn Use Lateral Jerk back on (part of his best
   # steering setup). After that the toggle is his to change.
@@ -198,6 +211,7 @@ def manager_init() -> None:
     ("LatJerkLookahead", "2.0"),
     ("LaneOffsetButtons", "0"),
     ("LaneOffset", "0"),
+    ("CurveCentering", "0"),
     ("WindshieldCheck", "1"),
     ("EarlyStopEase", "1"),
     ("SmartEcoS1Min", "2.5"),
@@ -454,6 +468,7 @@ def manager_init() -> None:
   enable_lead_departing_once(params, params_storage)
   enable_detailed_eco_bar_once(params, params_storage)
   enable_lateral_jerk_once(params, params_storage)
+  lane_change_three_blinks_once(params, params_storage)
 
   # Create folders needed for msgq
   try:

@@ -33,6 +33,7 @@ from typing import List, Optional
 DATA_PATH = "/data/smart_eco/12v.json"
 SAMPLE_EVERY_S = 60.0
 CHARGING_V = 13.8
+NOT_A_CAR_V = 9.0                    # below this the comma is on USB power, not a car battery: ignore
 REPEAT_WINDOW_S = 14 * 24 * 3600.0   # two low parks within this window = "repeatedly"
 SELF_HEAT_C = 8.0                    # comma idles this much warmer than the cabin (rough)
 COLD_C = 0.0                         # 32 F
@@ -78,8 +79,8 @@ class Battery12VLog:
       self._rest_min_v = None
       self._rise_since = None
     self._driving = False
-    if volts < 5.0 or volts > 20.0:
-      return False               # no reading
+    if volts < NOT_A_CAR_V or volts > 20.0:
+      return False               # no reading (under 9 V = not on a car battery, e.g. the comma on a USB charger indoors)
     if volts >= CHARGING_V:
       self._restart(t)           # DC-DC running (charging): rest clock restarts when it stops
       return False

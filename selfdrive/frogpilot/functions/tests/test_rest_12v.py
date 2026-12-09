@@ -38,6 +38,13 @@ def test_run(test, t0=0.0, rest_v=12.60, decay_4h=0.06, temp=10.0, park_s=6 * H 
 
 
 class TestRest(unittest.TestCase):
+  def test_usb_power_indoors_is_ignored(self):
+    t = r12.RestTest()
+    t.arm(r12.MONTHLY)
+    run(t, 0, 600, 5.1, False)                         # comma on a phone charger: ~5 V, no car
+    self.assertEqual(t.state, r12.ARMED)
+    self.assertEqual(t.results, [])
+
   def test_idle_does_nothing(self):
     t = r12.RestTest()
     self.assertEqual(test_run(t), [])

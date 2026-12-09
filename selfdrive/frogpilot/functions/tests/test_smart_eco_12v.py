@@ -118,6 +118,14 @@ class TestColdAndDrop(unittest.TestCase):
     log.add(t, 14.1, True)         # next drive commits it
     return log
 
+  def test_usb_power_indoors_is_not_a_reading(self):
+    log = Battery12VLog()
+    for i in range(4000):
+      log.add(float(i), 5.1, False, 20.0)               # comma on a phone charger indoors
+    self.assertIsNone(log.pending)
+    log.add(4001.0, 12.9, True)
+    self.assertEqual(log.readings, [])
+
   def test_no_drop_test_any_more(self):
     # the daily 2-hour drop test was replaced by the 6-Hour 12V Test
     log = self._park(lambda h: 12.6 - 0.12 * h)

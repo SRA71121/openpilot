@@ -133,8 +133,8 @@ class RestTest:
   def update(self, t: float, volts: float, started: bool, temp_c: Optional[float], warn_v: float) -> Optional[dict]:
     """Feed every reading (about once a second). Returns a result dict when a test ends."""
     result = None
-    if volts < 5.0 or volts > 20.0:
-      return None
+    if volts < 9.0 or volts > 20.0:
+      return None                   # under 9 V = not on a car battery (e.g. the comma on a USB charger indoors)
 
     self._last_t = t
     if started:

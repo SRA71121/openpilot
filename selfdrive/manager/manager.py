@@ -28,17 +28,39 @@ from openpilot.system.version import is_dirty, get_commit, get_version, get_orig
 from openpilot.selfdrive.frogpilot.functions.frogpilot_functions import DEFAULT_MODEL
 
 
+# One-time changes remember they ran in BOTH /data and /persist, so a factory reset + reinstall
+# (which wipes /data) doesn't run them again and undo the driver's own choices.
+def _once_done(params, params_storage, key, value) -> bool:
+  if (params.get(key, encoding="utf-8") or "") == value:
+    return True
+  try:
+    if (params_storage.get(key, encoding="utf-8") or "") == value:
+      params.put(key, value)
+      return True
+  except Exception:
+    pass
+  return False
+
+
+def _mark_once(params, params_storage, key, value) -> None:
+  params.put(key, value)
+  try:
+    params_storage.put(key, value)
+  except Exception:
+    pass
+
+
 # Smart Eco fork: one-time change, first boot after this update only - Steer Ratio back to stock
 # (= use the ratio the comma learned for this car). Nothing else is touched; later manual changes stick.
 def restore_stock_steer_ratio(params, params_storage) -> None:
   try:
-    if (params.get("SmartEcoTestBaseline", encoding="utf-8") or "") == "steer-stock-1":
+    if _once_done(params, params_storage, "SmartEcoTestBaseline", "steer-stock-1"):
       return
     stock = params.get("SteerRatioStock")
     if stock is not None:
       params.put("SteerRatio", stock)
       params_storage.put("SteerRatio", stock)
-      params.put("SmartEcoTestBaseline", "steer-stock-1")
+      _mark_once(params, params_storage, "SmartEcoTestBaseline", "steer-stock-1")
       cloudlog.warning("Smart Eco: Steer Ratio restored to stock")
   except Exception:
     cloudlog.exception("Smart Eco: steer ratio restore failed")
@@ -48,12 +70,12 @@ def set_standard_personality_once(params, params_storage) -> None:
   # Smart Eco fork (Dec 2026, Stephen's request): one time, switch the following profile from Aggressive
   # to Standard (1.75 s gap, smoother braking). After that the distance button works normally and his choice sticks.
   try:
-    if (params.get("SmartEcoPersonalityReset", encoding="utf-8") or "") == "standard-1":
+    if _once_done(params, params_storage, "SmartEcoPersonalityReset", "standard-1"):
       return
     value = str(log.LongitudinalPersonality.standard)
     params.put("LongitudinalPersonality", value)
     params_storage.put("LongitudinalPersonality", value)
-    params.put("SmartEcoPersonalityReset", "standard-1")
+    _mark_once(params, params_storage, "SmartEcoPersonalityReset", "standard-1")
     cloudlog.warning("Smart Eco: following profile set to Standard")
   except Exception:
     cloudlog.exception("Smart Eco: personality reset failed")
@@ -63,11 +85,11 @@ def enable_lead_departing_once(params, params_storage) -> None:
   # Smart Eco fork (Dec 2026, Stephen's request): one time, turn on the "car ahead pulled away" chime.
   # After that the toggle is his to change.
   try:
-    if (params.get("SmartEcoLeadDepartOn", encoding="utf-8") or "") == "1":
+    if _once_done(params, params_storage, "SmartEcoLeadDepartOn", "1"):
       return
     params.put_bool("LeadDepartingAlert", True)
     params_storage.put_bool("LeadDepartingAlert", True)
-    params.put("SmartEcoLeadDepartOn", "1")
+    _mark_once(params, params_storage, "SmartEcoLeadDepartOn", "1")
   except Exception:
     cloudlog.exception("Smart Eco: lead departing enable failed")
 
@@ -76,11 +98,11 @@ def enable_detailed_eco_bar_once(params, params_storage) -> None:
   # Smart Eco fork (Dec 2026, Stephen's request): one time, switch the eco bar to the full (detailed) version.
   # After that the Detailed Eco Bar toggle is his to change.
   try:
-    if (params.get("SmartEcoDetailOn", encoding="utf-8") or "") == "1":
+    if _once_done(params, params_storage, "SmartEcoDetailOn", "1"):
       return
     params.put_bool("SmartEcoScoreDetail", True)
     params_storage.put_bool("SmartEcoScoreDetail", True)
-    params.put("SmartEcoDetailOn", "1")
+    _mark_once(params, params_storage, "SmartEcoDetailOn", "1")
   except Exception:
     cloudlog.exception("Smart Eco: detailed eco bar enable failed")
 
@@ -89,11 +111,11 @@ def lane_change_three_blinks_once(params, params_storage) -> None:
   # Smart Eco fork (Dec 2026, Stephen's request): the Lane Change Timer now waits what its label says (half-second
   # steps). One time, set it to 2 seconds (about 3 blinks). After that the slider is his to change.
   try:
-    if (params.get("SmartEcoLaneChange2s", encoding="utf-8") or "") == "1":
+    if _once_done(params, params_storage, "SmartEcoLaneChange2s", "1"):
       return
     params.put_float("LaneChangeTime", 4.0)
     params_storage.put_float("LaneChangeTime", 4.0)
-    params.put("SmartEcoLaneChange2s", "1")
+    _mark_once(params, params_storage, "SmartEcoLaneChange2s", "1")
   except Exception:
     cloudlog.exception("Smart Eco: lane change timer set failed")
 
@@ -102,11 +124,11 @@ def enable_lateral_jerk_once(params, params_storage) -> None:
   # Smart Eco fork (Dec 2026, Stephen's request): one time, turn Use Lateral Jerk back on (part of his best
   # steering setup). After that the toggle is his to change.
   try:
-    if (params.get("SmartEcoLatJerkOn", encoding="utf-8") or "") == "1":
+    if _once_done(params, params_storage, "SmartEcoLatJerkOn", "1"):
       return
     params.put_bool("UseLateralJerk", True)
     params_storage.put_bool("UseLateralJerk", True)
-    params.put("SmartEcoLatJerkOn", "1")
+    _mark_once(params, params_storage, "SmartEcoLatJerkOn", "1")
   except Exception:
     cloudlog.exception("Smart Eco: lateral jerk enable failed")
 

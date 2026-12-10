@@ -85,7 +85,9 @@ class Soundd:
     self.spl_filter_weighted = FirstOrderFilter(0, 2.5, FILTER_DT, initialized=False)
 
   def load_sounds(self):
-    self.loaded_sounds: Dict[int, np.ndarray] = {}
+    # Smart Eco fork: build the new set first, then swap it in all at once. The audio callback runs on its own
+    # thread; emptying the live dict while a chime played made it fail, stop the stream and crash soundd.
+    loaded_sounds: Dict[int, np.ndarray] = {}
 
     # Load all sounds
     for sound in sound_list:
@@ -101,7 +103,9 @@ class Soundd:
       assert wavefile.getframerate() == SAMPLE_RATE
 
       length = wavefile.getnframes()
-      self.loaded_sounds[sound] = np.frombuffer(wavefile.readframes(length), dtype=np.int16).astype(np.float32) / (2**16/2)
+      loaded_sounds[sound] = np.frombuffer(wavefile.readframes(length), dtype=np.int16).astype(np.float32) / (2**16/2)
+
+    self.loaded_sounds = loaded_sounds
 
   def get_sound_data(self, frames): # get "frames" worth of data from the current alert sound, looping when required
 
@@ -109,7 +113,9 @@ class Soundd:
 
     if self.current_alert != AudibleAlert.none:
       num_loops = sound_list[self.current_alert][1]
-      sound_data = self.loaded_sounds[self.current_alert]
+      sound_data = self.loaded_sounds.get(self.current_alert)
+      if sound_data is None or len(sound_data) == 0:
+        return ret
       written_frames = 0
 
       current_sound_frame = self.current_sound_frame % len(sound_data)

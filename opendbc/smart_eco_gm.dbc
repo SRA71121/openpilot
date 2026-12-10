@@ -1,0 +1,17 @@
+VERSION ""
+
+
+NS_ :
+
+BS_:
+
+BU_: XXX K17_EBCM
+
+BO_ 211 SmartEcoMotorTorque: 3 XXX
+ SG_ MotorTorqueRaw : 7|16@0- (1,0) [-32768|32767] "" XXX
+
+BO_ 711 BECMBatteryVoltageCurrent: 6 K17_EBCM
+ SG_ HVBatteryVoltage : 31|12@0+ (0.125,0) [0|511.875] "V"  XXX
+ SG_ HVBatteryCurrent : 12|13@0- (0.15,0) [-614.4|614.25] "A"  XXX
+
+CM_ "Smart Eco fork: read-only power signals for smart_ecod. 0xD3 bytes 0-1 track drive-motor torque on the 2022 Bolt (found from Stephen's logs); 0x2C7 copied from gm_global_a_powertrain.";

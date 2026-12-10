@@ -22,7 +22,8 @@ from cereal import car, log
 from openpilot.common.params import Params
 from openpilot.common.realtime import Ratekeeper
 from openpilot.common.swaglog import cloudlog
-from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoInputs, EcoScore, MeasuredPower, SmartEcoMonitor, parse_config, \
+from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoInputs, EcoScore, MeasuredPower, MotorTorquePower, SmartEcoMonitor, \
+  parse_config, \
   read_season_bands
 from openpilot.selfdrive.frogpilot.functions import smart_eco_trips as trips
 
@@ -31,6 +32,9 @@ PARAMS_RELOAD_S = 5.0
 PROBE_S = 60.0               # stop draining CAN if the HV message never shows up
 HV_MSG = "BECMBatteryVoltageCurrent"
 HV_ADDR = 711                # 0x2C7
+TQ_MSG = "SmartEcoMotorTorque"
+TQ_ADDR = 211                # 0xD3: drive-motor torque (Smart Eco fork, from Stephen's logs)
+ECO_DBC = "smart_eco_gm"     # read-only extra DBC with just these two messages
 PT_BUS = 0
 CHECKPOINT_S = 30.0
 
@@ -44,8 +48,7 @@ def make_hv_parser(CP):
     return None
   try:
     from opendbc.can.parser import CANParser
-    from openpilot.selfdrive.car.gm.values import DBC
-    return CANParser(DBC[CP.carFingerprint]["pt"], [(HV_MSG, 0)], PT_BUS)
+    return CANParser(ECO_DBC, [(HV_MSG, 0), (TQ_MSG, 0)], PT_BUS)
   except Exception:
     cloudlog.exception("smart_ecod: HV parser unavailable, using estimate only")
     return None
@@ -65,6 +68,7 @@ def main():
 
   measured = MeasuredPower(int(cfg.model.get("measured_current_sign") or 0)) if hv_parser else None
   monitor = SmartEcoMonitor(cfg, car_mass, measured)
+  torque = MotorTorquePower() if hv_parser else None
 
   can_sock = messaging.sub_sock("can", timeout=0) if hv_parser else None
   sm = messaging.SubMaster(["carState", "carControl", "liveLocationKalman"])
@@ -89,7 +93,7 @@ def main():
   signal.signal(signal.SIGTERM, _stop)
 
   try:
-    _loop(params, monitor, measured, hv_parser, can_sock, sm, pm, rk, trip, car_mass,
+    _loop(params, monitor, measured, torque, hv_parser, can_sock, sm, pm, rk, trip, car_mass,
           profiles_raw, model_raw, bands, score, start_t, last_reload, hv_seen, last_checkpoint, last_t)
   finally:
     try:
@@ -98,7 +102,7 @@ def main():
       cloudlog.exception("smart_ecod: trip finalize failed")
 
 
-def _loop(params, monitor, measured, hv_parser, can_sock, sm, pm, rk, trip, car_mass,
+def _loop(params, monitor, measured, torque, hv_parser, can_sock, sm, pm, rk, trip, car_mass,
           profiles_raw, model_raw, bands, score, start_t, last_reload, hv_seen, last_checkpoint, last_t):
   while True:
     sm.update(0)
@@ -121,8 +125,11 @@ def _loop(params, monitor, measured, hv_parser, can_sock, sm, pm, rk, trip, car_
           hv_seen = True
           vals = hv_parser.vl[HV_MSG]
           measured.update(now, float(vals["HVBatteryVoltage"]), float(vals["HVBatteryCurrent"]))
+        if TQ_ADDR in updated:
+          hv_seen = True
+          torque.update(now, float(hv_parser.vl[TQ_MSG]["MotorTorqueRaw"]), float(sm["carState"].vEgo))
       if not hv_seen and now - start_t > PROBE_S:
-        cloudlog.warning("smart_ecod: 0x2C7 not seen on bus; using power estimate only")
+        cloudlog.warning("smart_ecod: no power signals on bus; using power estimate only")
         can_sock = None  # stop paying the CAN-drain cost
 
     cs = sm["carState"]
@@ -137,6 +144,7 @@ def _loop(params, monitor, measured, hv_parser, can_sock, sm, pm, rk, trip, car_
       pitch_valid=pitch_valid,
       gas_pressed=cs.gasPressed,
       long_active=sm["carControl"].longActive,
+      motor_wheel_kw=torque.kw(now) if torque is not None else None,
     )
     o = monitor.update(inp)
 

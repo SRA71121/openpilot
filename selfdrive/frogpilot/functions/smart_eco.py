@@ -235,6 +235,31 @@ class PowerModel:
 # Measured power (HV pack V x I), with automatic sign detection
 # ---------------------------------------------------------------------------
 
+class MotorTorquePower:
+  """Smart Eco fork: drive-motor power from GM 0xD3 bytes 0-1 (signed, big-endian), found in Stephen's 2022 Bolt
+  logs: tracks wheel force at r = 0.92 across 9 drives. raw - TORQUE_ZERO is torque; x speed gives wheel kW.
+  Falls back (None) if the message stops or reads out of range."""
+  TORQUE_ZERO = 11270
+  KW_PER_UNIT_MPS = 0.00585
+  STALE_S = 0.5
+  MAX_KW = 160.0
+
+  def __init__(self):
+    self.t: Optional[float] = None
+    self.wheel_kw: Optional[float] = None
+
+  def update(self, t: float, raw: float, v_ego: float) -> None:
+    kw = self.KW_PER_UNIT_MPS * (raw - self.TORQUE_ZERO) * max(v_ego, 0.0)
+    if abs(kw) > self.MAX_KW:
+      return  # implausible: ignore this frame
+    self.t, self.wheel_kw = t, kw
+
+  def kw(self, t: float) -> Optional[float]:
+    if self.t is None or t - self.t > self.STALE_S:
+      return None
+    return self.wheel_kw
+
+
 class MeasuredPower:
   """Tracks HV pack power when the car broadcasts it. Sign convention of the
   current signal is not documented for every platform, so it's learned by
@@ -291,6 +316,7 @@ class EcoInputs:
   pitch_valid: bool = False
   gas_pressed: bool = False
   long_active: bool = False
+  motor_wheel_kw: Optional[float] = None  # from the car's motor torque signal, when the car sends it
 
 
 @dataclass
@@ -303,6 +329,7 @@ class EcoOutputs:
   estimated_kw: float = 0.0
   drive_kw: float = 0.0          # propulsion only (estimate minus baseline accessory load)
   measured_kw: Optional[float] = None
+  torque_based: bool = False     # True when drive_kw comes from the car's motor torque, not the physics estimate
   power_kw: float = 0.0
   road_load_kw: float = 0.0
   over_target: bool = False
@@ -356,6 +383,12 @@ class SmartEcoMonitor:
     o.grade_pct = math.tan(pitch) * 100.0
     o.estimated_kw = self.model.battery_power_kw(inp.v_ego, inp.a_ego, pitch)
     o.drive_kw = o.estimated_kw - self.model.aux_kw
+    # Smart Eco fork: prefer the car's own motor torque (x speed) when it's on the bus. It follows the pedal
+    # directly instead of being guessed from noisy acceleration. Converted to the battery side like the estimate.
+    o.torque_based = inp.motor_wheel_kw is not None
+    if o.torque_based:
+      w = inp.motor_wheel_kw
+      o.drive_kw = w / self.model.eta_d if w >= 0 else w * self.model.eta_r
     o.road_load_kw = self.model.road_load_w(inp.v_ego, pitch) / 1000.0
     o.measured_kw = None
     if self.measured is not None and self.measured.available(inp.t):

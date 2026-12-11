@@ -365,7 +365,7 @@ void OnroadAlerts::paintEvent(QPaintEvent *event) {
   }
   p.setBrush(QBrush(alertBg));
   p.drawRoundedRect(r, radius, radius);
-  if (alert.type.startsWith("followingTooClose/")) {
+  if (alert.type.startsWith("followingTooClose")) {   // both steps: brown + yellow, then red + yellow
     p.setPen(QPen(QColor(0xFF, 0xD0, 0x00), 10));  // yellow border so the dark brown still stands out at night
     p.setBrush(Qt::NoBrush);
     p.drawRoundedRect(r.adjusted(5, 5, -5, -5), radius, radius);

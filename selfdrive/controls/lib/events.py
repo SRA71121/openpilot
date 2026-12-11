@@ -1097,8 +1097,8 @@ EVENTS: Dict[int, Dict[str, Union[Alert, AlertCallbackType]]] = {
 
   EventName.followingTooCloseRed: {
     ET.PERMANENT: Alert(
-      "BACK OFF",
-      "Way too close. Chill out.",
+      "BACK OFF!",
+      "Way too close! Chill out!",
       AlertStatus.critical, AlertSize.mid,
       Priority.MID, VisualAlert.none, AudibleAlert.backOffUrgent, 5.),
   },

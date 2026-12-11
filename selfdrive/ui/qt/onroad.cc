@@ -1961,52 +1961,90 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
 }
 
 void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
-  // Smart Eco fork: regen coach along the bottom edge while slowing down. Green from the left = regen (motor
-  // braking, fills at strong regen); red continues right after the green = the friction brakes are working. Keep it green.
+  // Smart Eco fork: regen coach along the bottom edge while slowing down. Green from the left = regen (fills at
+  // strong regen), with a battery at the far left whose outline pulses blue and chevrons flowing back into it,
+  // both faster with stronger regen. Red continues where the green ends = the friction brakes are working,
+  // marked with the brake warning symbol. Keep it green.
   const UIScene &s = uiState()->scene;
   p.save();
+  p.setRenderHint(QPainter::Antialiasing);
   const int barH = 50;
   const QRect full(rect().left(), rect().bottom() - barH + 1, rect().width(), barH);
   p.setPen(Qt::NoPen);
   p.setBrush(QColor(0x2A, 0x2F, 0x35));
   p.drawRect(full);
   const int half = full.width() / 2;
-  const int gw = int(half * std::clamp(s.eco_regen_frac, 0.0f, 1.0f));
+  const float regen = std::clamp(s.eco_regen_frac, 0.0f, 1.0f);
+  const int gw = int(half * regen);
   const int rw = s.eco_brake_p > 2.0f ? std::max(int(half * std::clamp(s.eco_brake_p / 60.0f, 0.0f, 1.0f)), 120) : 0;
-  p.setFont(InterFont(34, QFont::Bold));
+
+  static QElapsedTimer clock;
+  static double chevOff = 0.0, beat = 0.0;
+  const double dt = clock.isValid() ? std::min(clock.restart() / 1000.0, 0.1) : (clock.start(), 0.0);
+  const int chevGap = 40;
+  chevOff = std::fmod(chevOff + dt * (70.0 + 220.0 * regen), double(chevGap));
+  beat = std::fmod(beat + dt / (1.6 - 0.9 * regen), 1.0);
+  const double pulse = 0.5 - 0.5 * std::cos(beat * 2.0 * M_PI);
+
+  const QColor darkGreen(0x0B, 0x2A, 0x04);
   if (gw > 0) {
     const QRect g(full.left(), full.top(), gw, barH);
     p.setBrush(QColor(0x39, 0xFF, 0x14));
     p.drawRect(g);
-    // Soft blue pulse sweeping left to right = recharging. Faster with stronger regen (~2 s light, ~0.8 s full).
-    static QElapsedTimer pulseClock;
-    static double phase = 0.0;
-    const double dt = pulseClock.isValid() ? std::min(pulseClock.restart() / 1000.0, 0.1) : (pulseClock.start(), 0.0);
-    const double period = 2.0 - 1.2 * std::clamp(s.eco_regen_frac, 0.0f, 1.0f);
-    phase = std::fmod(phase + dt / period, 1.0);
-    const int pw = std::max(gw * 3 / 10, 60);
-    const int px = g.left() - pw + int((gw + pw) * phase);
-    QLinearGradient grad(px, 0, px + pw, 0);
-    grad.setColorAt(0.0, QColor(40, 140, 255, 0));
-    grad.setColorAt(0.5, QColor(40, 140, 255, 215));
-    grad.setColorAt(1.0, QColor(40, 140, 255, 0));
-    p.save();
-    p.setClipRect(g);
-    p.setBrush(grad);
-    p.drawRect(QRect(px, g.top(), pw, barH));
-    p.restore();
-    if (gw > 160) {
-      p.setPen(QColor(0x0B, 0x2A, 0x04));
-      p.drawText(g.adjusted(24, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, "Regen");
+
+    // chevrons flowing left, back toward the battery
+    const int startX = full.left() + 84;
+    if (gw > startX - full.left()) {
+      p.save();
+      p.setClipRect(QRect(startX, g.top(), gw - (startX - full.left()), barH));
+      p.setPen(QPen(QColor(0x0B, 0x2A, 0x04, 130), 5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      p.setBrush(Qt::NoBrush);
+      const int cy = g.center().y();
+      for (double cx = startX - chevOff + chevGap; cx < g.right() + chevGap; cx += chevGap) {
+        QPolygonF chev;
+        chev << QPointF(cx + 9, cy - 12) << QPointF(cx - 3, cy) << QPointF(cx + 9, cy + 12);
+        p.drawPolyline(chev);
+      }
+      p.restore();
+    }
+
+    // battery at the far left: fixed size, outline pulses dark green -> blue
+    if (gw > 74) {
+      const QColor blue(30, 120, 255);
+      const QColor outline(darkGreen.red() + int((blue.red() - darkGreen.red()) * pulse),
+                           darkGreen.green() + int((blue.green() - darkGreen.green()) * pulse),
+                           darkGreen.blue() + int((blue.blue() - darkGreen.blue()) * pulse));
+      const int bw = 48, bh = 28;
+      const QRectF body(full.left() + 16, g.center().y() - bh / 2.0, bw, bh);
+      p.setPen(QPen(outline, 4.0 + 2.0 * pulse));
+      p.setBrush(Qt::NoBrush);
+      p.drawRoundedRect(body, 3, 3);
       p.setPen(Qt::NoPen);
+      p.setBrush(outline);
+      p.drawRect(QRectF(body.right() + 2, body.center().y() - 6, 5, 12));
+      QPolygonF bolt;
+      const double bx = body.left(), by = body.top();
+      bolt << QPointF(bx + bw * 0.56, by + 3) << QPointF(bx + bw * 0.30, by + bh * 0.56) << QPointF(bx + bw * 0.50, by + bh * 0.56)
+           << QPointF(bx + bw * 0.42, by + bh - 3) << QPointF(bx + bw * 0.72, by + bh * 0.42) << QPointF(bx + bw * 0.52, by + bh * 0.42);
+      p.setBrush(darkGreen);
+      p.drawPolygon(bolt);
     }
   }
   if (rw > 0) {
     const QRect r(full.left() + gw, full.top(), std::min(rw, full.width() - gw), barH);  // red picks up where the green ends
+    p.setPen(Qt::NoPen);
     p.setBrush(QColor(0xFF, 0x2D, 0x2D));
     p.drawRect(r);
-    p.setPen(Qt::white);
-    p.drawText(r.adjusted(0, 0, -24, 0), Qt::AlignVCenter | Qt::AlignRight, "Brakes");
+    // brake warning symbol: circle with "!" and arcs either side, at the end of the red
+    const QPointF c(r.right() - 44, r.center().y());
+    p.setPen(QPen(Qt::white, 4));
+    p.setBrush(Qt::NoBrush);
+    p.drawEllipse(c, 13, 13);
+    p.drawArc(QRectF(c.x() - 21, c.y() - 21, 42, 42), int(130 * 16), int(100 * 16));
+    p.drawArc(QRectF(c.x() - 21, c.y() - 21, 42, 42), int(-50 * 16), int(100 * 16));
+    p.setPen(QPen(Qt::white, 4, Qt::SolidLine, Qt::RoundCap));
+    p.drawLine(QPointF(c.x(), c.y() - 7), QPointF(c.x(), c.y() + 2));
+    p.drawPoint(QPointF(c.x(), c.y() + 7));
   }
   p.restore();
 }

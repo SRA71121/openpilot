@@ -1978,6 +1978,23 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
     const QRect g(full.left(), full.top(), gw, barH);
     p.setBrush(QColor(0x39, 0xFF, 0x14));
     p.drawRect(g);
+    // Soft blue pulse sweeping left to right = recharging. Faster with stronger regen (~2 s light, ~0.8 s full).
+    static QElapsedTimer pulseClock;
+    static double phase = 0.0;
+    const double dt = pulseClock.isValid() ? std::min(pulseClock.restart() / 1000.0, 0.1) : (pulseClock.start(), 0.0);
+    const double period = 2.0 - 1.2 * std::clamp(s.eco_regen_frac, 0.0f, 1.0f);
+    phase = std::fmod(phase + dt / period, 1.0);
+    const int pw = std::max(gw * 3 / 10, 60);
+    const int px = g.left() - pw + int((gw + pw) * phase);
+    QLinearGradient grad(px, 0, px + pw, 0);
+    grad.setColorAt(0.0, QColor(40, 140, 255, 0));
+    grad.setColorAt(0.5, QColor(40, 140, 255, 215));
+    grad.setColorAt(1.0, QColor(40, 140, 255, 0));
+    p.save();
+    p.setClipRect(g);
+    p.setBrush(grad);
+    p.drawRect(QRect(px, g.top(), pw, barH));
+    p.restore();
     if (gw > 160) {
       p.setPen(QColor(0x0B, 0x2A, 0x04));
       p.drawText(g.adjusted(24, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, "Regen");

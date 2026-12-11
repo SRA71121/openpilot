@@ -358,11 +358,19 @@ void OnroadAlerts::paintEvent(QPaintEvent *event) {
     alertBg = QColor(0x2E, 0x8B, 0x3C, 0xf1);  // "Light turned green" in green, not blue
   } else if (alert.type.startsWith("windshieldObstructed")) {
     alertBg = QColor(0xFF, 0xD0, 0x00, 0xf1);  // bright yellow; text gets a black outline below
+  } else if (alert.type.startsWith("followingTooClose/")) {
+    alertBg = QColor(0x4A, 0x41, 0x2A, 0xf1);  // step 1 only: Pantone 448 C, deliberately unpleasant so the habit fades (red step unchanged)
   } else if (alert.type.startsWith("reverseGear")) {
     alertBg = scene.night_mode ? QColor(ELECTRIC_BLUE.red(), ELECTRIC_BLUE.green(), ELECTRIC_BLUE.blue(), 0xf1) : QColor(0x4F, 0x86, 0x17, 0xf1);  // deeper lime so white text stays readable
   }
   p.setBrush(QBrush(alertBg));
   p.drawRoundedRect(r, radius, radius);
+  if (alert.type.startsWith("followingTooClose/")) {
+    p.setPen(QPen(QColor(0xFF, 0xD0, 0x00), 10));  // yellow border so the dark brown still stands out at night
+    p.setBrush(Qt::NoBrush);
+    p.drawRoundedRect(r.adjusted(5, 5, -5, -5), radius, radius);
+    p.setPen(Qt::NoPen);
+  }
 
   QLinearGradient g(0, r.y(), 0, r.bottom());
   g.setColorAt(0, QColor::fromRgbF(0, 0, 0, 0.05));

@@ -1962,8 +1962,8 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
 
 void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
   // Smart Eco fork: regen coach along the bottom edge while slowing down. Green from the left = regen (fills at
-  // strong regen), with a battery at the far left whose outline pulses blue and plus signs flowing back into it,
-  // both faster with stronger regen. Red continues where the green ends = the friction brakes are working,
+  // strong regen), with a battery at the far left whose outline pulses blue, faster with
+  // stronger regen. Red continues where the green ends = the friction brakes are working,
   // marked with the brake warning symbol. Keep it green.
   const UIScene &s = uiState()->scene;
   p.save();
@@ -1979,10 +1979,8 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
   const int rw = s.eco_brake_p > 2.0f ? std::max(int(half * std::clamp(s.eco_brake_p / 60.0f, 0.0f, 1.0f)), 120) : 0;
 
   static QElapsedTimer clock;
-  static double chevOff = 0.0, beat = 0.0;
+  static double beat = 0.0;
   const double dt = clock.isValid() ? std::min(clock.restart() / 1000.0, 0.1) : (clock.start(), 0.0);
-  const int chevGap = 40;
-  chevOff = std::fmod(chevOff + dt * (70.0 + 220.0 * regen), double(chevGap));
   beat = std::fmod(beat + dt / (1.6 - 0.9 * regen), 1.0);
   const double pulse = 0.5 - 0.5 * std::cos(beat * 2.0 * M_PI);
 
@@ -1992,19 +1990,6 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
     p.setBrush(QColor(0x39, 0xFF, 0x14));
     p.drawRect(g);
 
-    // plus signs flowing left, back toward the battery
-    const int startX = full.left() + 84;
-    if (gw > startX - full.left()) {
-      p.save();
-      p.setClipRect(QRect(startX, g.top(), gw - (startX - full.left()), barH));
-      p.setPen(QPen(QColor(0x0B, 0x2A, 0x04, 130), 5, Qt::SolidLine, Qt::RoundCap));
-      const int cy = g.center().y();
-      for (double cx = startX - chevOff + chevGap; cx < g.right() + chevGap; cx += chevGap) {
-        p.drawLine(QPointF(cx - 10, cy), QPointF(cx + 10, cy));
-        p.drawLine(QPointF(cx, cy - 10), QPointF(cx, cy + 10));
-      }
-      p.restore();
-    }
 
     // battery at the far left: fixed size, outline pulses dark green -> blue
     if (gw > 74) {

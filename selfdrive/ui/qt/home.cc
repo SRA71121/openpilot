@@ -35,14 +35,19 @@ HomeWindow::HomeWindow(QWidget* parent) : QWidget(parent) {
   QObject::connect(park_timer, &QTimer::timeout, [this]() {
     static bool was_parked = true;
     static bool was_started = false;
+    static bool asked = false;
     static int started_ticks = 0;
     const UIScene &scene = uiState()->scene;
     const bool parked = scene.started && scene.parked;
     const bool at_start = params.getInt("Rest12VPromptWhen") == 0;
     started_ticks = scene.started ? (was_started ? started_ticks + 1 : 0) : 0;
-    if (at_start && scene.started && scene.parked && started_ticks == 6) {
-      promptRestTest(true);   // ~3 s after the car is started, still in Park
-    } else if (!at_start && parked && !was_parked) {
+    if (!scene.started) asked = false;
+    // The gear isn't known for the first several seconds after the car starts (the comma is still identifying the
+    // car), so don't check just once: "start" mode asks the first time it sees Park within the first minute, and if
+    // you've already pulled away by then it asks at your next shift into Park instead.
+    const bool in_start_window = started_ticks >= 6 && started_ticks <= 120;
+    if (!asked && parked && ((at_start && in_start_window) || !was_parked)) {
+      asked = true;
       promptRestTest(true);
     }
     was_parked = parked || !scene.started;

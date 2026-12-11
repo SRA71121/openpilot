@@ -45,7 +45,7 @@ HomeWindow::HomeWindow(QWidget* parent) : QWidget(parent) {
     // The gear isn't known for the first several seconds after the car starts (the comma is still identifying the
     // car), so don't check just once: "start" mode asks the first time it sees Park within the first minute, and if
     // you've already pulled away by then it asks at your next shift into Park instead.
-    const bool in_start_window = started_ticks >= 6 && started_ticks <= 120;
+    const bool in_start_window = started_ticks >= 30 && started_ticks <= 120;   // 15 s to 60 s after start
     if (!asked && parked && ((at_start && in_start_window) || !was_parked)) {
       asked = true;
       promptRestTest(true);

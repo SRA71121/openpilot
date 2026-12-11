@@ -394,7 +394,9 @@ class SmartEcoMonitor:
     if self.measured is not None and self.measured.available(inp.t):
       self.measured.learn(o.estimated_kw)
       o.measured_kw = self.measured.kw()
-    o.power_kw = o.measured_kw if o.measured_kw is not None else o.estimated_kw
+    # Battery side: the car's own reading if it sends one, else driving power + baseline accessories
+    # (equals the physics estimate when there's no torque signal). Never includes the heater.
+    o.power_kw = o.measured_kw if o.measured_kw is not None else o.drive_kw + self.model.aux_kw
 
     # Comparison + recommendation (no actuation). Uses driving power only, never heater/accessory load.
     o.over_target = o.drive_kw > o.target_kw + self.cfg.over_target_margin_kw

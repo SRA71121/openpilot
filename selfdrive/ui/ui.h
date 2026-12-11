@@ -267,6 +267,8 @@ typedef struct UIScene {
   float eco_drive_kw = -999.0f;
   bool eco_stopped = true;
   bool eco_detail = false;
+  bool eco_show_score = true, eco_show_motor = true, eco_show_eff = true, eco_show_batt = false;
+  float eco_power_kw = -999.0f, eco_batt_avg = 0.0f, eco_batt_shown = 0.0f;
   bool rain_mode = false;
   bool rain_auto = false;
   bool brake_clean = false;

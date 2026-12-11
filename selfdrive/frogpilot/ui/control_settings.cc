@@ -85,7 +85,10 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
 
     {"SmartEcoCruise", "Smart Eco Cruise", "Energy logging, trip scores and leaderboards, plus optional power-saving speed control when openpilot controls your speed.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
     {"SmartEcoScoreUI", "Show Eco Bar", "Show a slim see-through bar along the bottom of the driving screen with your live 0-10 efficiency score.", ""},
-    {"SmartEcoScoreDetail", "Detailed Eco Bar", "Also show motor output (kW) and efficiency (mi/kWh) in the eco bar. Off: just the score. All numbers are averaged over about 10 seconds so they don't jump around.", ""},
+    {"SmartEcoShowScore", "Eco Bar: Eco Score", "Show the live 0-10 eco score in the eco bar.", ""},
+    {"SmartEcoShowMotor", "Eco Bar: Motor Output", "Show motor output (kW) in the eco bar, read from the car's own motor torque. Regen shows as a negative number.", ""},
+    {"SmartEcoShowEfficiency", "Eco Bar: Efficiency", "Show efficiency (mi/kWh) in the eco bar while the motor is pulling.", ""},
+    {"SmartEcoShowBattery", "Eco Bar: Battery Draw", "Show estimated battery draw (kW): motor output plus motor losses and about 1 kW of everyday accessories. It does NOT include the cabin heater or seat heaters, so with the heat on it reads lower than the Bolt's display.", ""},
     {"SmartEcoRegenCurves", "Regen-First Curve Slowing", "When openpilot slows for a curve, keep the slowdown gentle enough to stay on regen instead of the friction brakes. If the car is far over the curve's speed, normal braking comes back so it still slows in time. Doesn't change slowing for cars ahead or stops.", ""},
     {"RainMode", "Rain Mode", "Same as the raindrop button on the driving screen. Turns off every time the comma starts. "
                   "\n\n"

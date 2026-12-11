@@ -266,6 +266,7 @@ static void update_state(UIState *s) {
     scene.eco_trip_score = eco.getEcoTripScore();
     scene.eco_pace_range = eco.getPaceRangeMi();
     scene.eco_drive_kw = eco.getDriveKw();
+    scene.eco_power_kw = eco.getPowerKw();
   }
   if (sm.updated("carState")) {
     const float v_ego = sm["carState"].getCarState().getVEgo();
@@ -284,6 +285,7 @@ static void update_state(UIState *s) {
       scene.eco_score_avg = scene.eco_score_avg < 0 ? scene.eco_score : scene.eco_score_avg + (scene.eco_score - scene.eco_score_avg) * k;
     }
     scene.eco_kw_avg += (kw - scene.eco_kw_avg) * k;
+    scene.eco_batt_avg += ((scene.eco_power_kw > -900.0f ? scene.eco_power_kw : 0.0f) - scene.eco_batt_avg) * k;
     scene.eco_mph_avg += (mph - scene.eco_mph_avg) * k;
     if (sm.frame - scene.eco_shown_frame >= UI_FREQ) {
       scene.eco_shown_frame = sm.frame;
@@ -293,6 +295,7 @@ static void update_state(UIState *s) {
       scene.lane_offset_btns = Params().getBool("LaneOffsetButtons");
       scene.eco_score_shown = scene.eco_score_avg;
       scene.eco_kw_shown = scene.eco_kw_avg;
+      scene.eco_batt_shown = scene.eco_batt_avg;
       // mi/kWh only makes sense while the motor is pulling; coasting/regen shows "--"
       scene.eco_eff_shown = (scene.eco_kw_avg > 1.0f && scene.eco_mph_avg > 3.0f) ? std::min(scene.eco_mph_avg / scene.eco_kw_avg, 9.9f) : -1.0f;
     }
@@ -398,6 +401,10 @@ void ui_update_frogpilot_params(UIState *s) {
   scene.road_name_ui = custom_onroad_ui && params.getBool("RoadNameUI");
   scene.smart_eco_score_ui = params.getBool("SmartEcoCruise") && params.getBool("SmartEcoScoreUI");
   scene.eco_detail = params.getBool("SmartEcoScoreDetail");
+  scene.eco_show_score = params.getBool("SmartEcoShowScore");
+  scene.eco_show_motor = params.getBool("SmartEcoShowMotor");
+  scene.eco_show_eff = params.getBool("SmartEcoShowEfficiency");
+  scene.eco_show_batt = params.getBool("SmartEcoShowBattery");
 
   bool custom_theme = params.getBool("CustomTheme");
   scene.custom_colors = custom_theme ? params.getInt("CustomColors") : 0;

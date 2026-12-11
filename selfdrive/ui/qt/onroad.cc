@@ -1877,14 +1877,20 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
   const UIScene &s = uiState()->scene;
   p.save();
 
-  const bool detail = s.eco_detail;
+  // Smart Eco fork: each number in the eco bar has its own on/off setting; the bar sizes to what's on.
+  const bool showScore = s.eco_show_score, showMotor = s.eco_show_motor, showEff = s.eco_show_eff, showBatt = s.eco_show_batt;
+  const int nWide = (showMotor ? 1 : 0) + (showEff ? 1 : 0) + (showBatt ? 1 : 0);
+  if (!showScore && nWide == 0) {
+    p.restore();
+    return;
+  }
+  const int scoreW = nWide == 0 ? 420 : 340, wideW = 620;
   const int h = 104;
-  const int w = detail ? 1580 : 420;
+  const int w = (showScore ? scoreW : 0) + nWide * wideW;
   const bool statusBar = alwaysOnLateral || conditionalExperimental || roadNameUI;
   int x = UI_BORDER_SIZE + btn_size + 40 + (onroadAdjustableProfiles ? 250 : 0) + (statusBar ? 25 : 0);
   if (rightHandDM) x = width() - x - w;
   const int y = height() - h - (statusBar ? 60 : 25);
-  const QRect bar(x, y, w, h);
 
   // no background at all: just the numbers floating over the road (Stephen's request); the dark outline below keeps them readable
 
@@ -1920,19 +1926,32 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
   };
 
   const QString scoreText = QString::number(score, 'f', 1);
-  if (!detail) {
-    drawPair(bar, "ECO", scoreText, scoreColor);
-  } else {
-    const int c1 = 340, c2 = 620;
-    drawPair(QRect(x, y, c1, h), "ECO", scoreText, scoreColor);
-    const QString kw = QString("%1 kW").arg(s.eco_kw_shown, 0, 'f', 1);
-    drawPair(QRect(x + c1, y, c2, h), "Motor output", kw, Qt::white);
+  int cx0 = x;
+  auto divider = [&]() {
+    if (cx0 > x) {
+      p.setPen(QPen(QColor(255, 255, 255, 110), 3));
+      p.drawLine(cx0, y + 20, cx0, y + h - 20);
+    }
+  };
+  if (showScore) {
+    drawPair(QRect(cx0, y, scoreW, h), "ECO", scoreText, scoreColor);
+    cx0 += scoreW;
+  }
+  if (showMotor) {
+    divider();
+    drawPair(QRect(cx0, y, wideW, h), "Motor output", QString("%1 kW").arg(s.eco_kw_shown, 0, 'f', 1), Qt::white);
+    cx0 += wideW;
+  }
+  if (showBatt) {
+    divider();
+    drawPair(QRect(cx0, y, wideW, h), "Battery draw", QString("%1 kW").arg(s.eco_batt_shown, 0, 'f', 1), Qt::white);
+    cx0 += wideW;
+  }
+  if (showEff) {
+    divider();
     const QString eff = s.eco_eff_shown > 0 ? QString("%1 mi/kWh").arg(s.eco_eff_shown, 0, 'f', 1) : QString("-- mi/kWh");
-    drawPair(QRect(x + c1 + c2, y, w - c1 - c2, h), "Efficiency", eff, Qt::white);
-    // thin dividers
-    p.setPen(QPen(QColor(255, 255, 255, 110), 3));
-    p.drawLine(x + c1, y + 20, x + c1, y + h - 20);
-    p.drawLine(x + c1 + c2, y + 20, x + c1 + c2, y + h - 20);
+    drawPair(QRect(cx0, y, wideW, h), "Efficiency", eff, Qt::white);
+    cx0 += wideW;
   }
 
   p.restore();

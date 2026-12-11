@@ -1962,7 +1962,7 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
 
 void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
   // Smart Eco fork: regen coach along the bottom edge while slowing down. Green from the left = regen (motor
-  // braking, fills at strong regen); red from the right = the friction brakes are working. Keep it green.
+  // braking, fills at strong regen); red continues right after the green = the friction brakes are working. Keep it green.
   const UIScene &s = uiState()->scene;
   p.save();
   const int barH = 50;
@@ -2002,7 +2002,7 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
     }
   }
   if (rw > 0) {
-    const QRect r(full.right() - rw + 1, full.top(), rw, barH);
+    const QRect r(full.left() + gw, full.top(), std::min(rw, full.width() - gw), barH);  // red picks up where the green ends
     p.setBrush(QColor(0xFF, 0x2D, 0x2D));
     p.drawRect(r);
     p.setPen(Qt::white);

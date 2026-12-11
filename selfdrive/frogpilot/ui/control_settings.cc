@@ -85,7 +85,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
 
     {"SmartEcoCruise", "Smart Eco Cruise", "Energy logging, trip scores and leaderboards, plus optional power-saving speed control when openpilot controls your speed.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
     {"SmartEcoScoreUI", "Show Eco Bar", "Show a slim see-through bar along the bottom of the driving screen with your live 0-10 efficiency score.", ""},
-    {"SmartEcoRegenCoach", "Regen Coach", "While you're slowing down, the bottom edge of the screen shows how you're stopping: green from the left = regen (the motor braking and charging the battery), red from the right = the friction brakes are working. Keep it green. Below about 5 mph the car always finishes the stop on the friction brakes, so a little red right at a stop is normal.", ""},
+    {"SmartEcoRegenCoach", "Regen Coach", "While you're slowing down, the bottom edge of the screen shows how you're stopping: green from the left = regen (the motor braking and charging the battery); red picks up where the green ends = the friction brakes are working. Keep it green. Below about 5 mph the car always finishes the stop on the friction brakes, so a little red right at a stop is normal.", ""},
     {"SmartEcoShowScore", "Eco Bar: Eco Score", "Show the live 0-10 eco score in the eco bar.", ""},
     {"SmartEcoShowMotor", "Eco Bar: Motor Output", "Show motor output (kW) in the eco bar, read from the car's own motor torque. Regen shows as a negative number.", ""},
     {"SmartEcoShowEfficiency", "Eco Bar: Efficiency", "Show efficiency (mi/kWh) in the eco bar while the motor is pulling.", ""},

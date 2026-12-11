@@ -10,6 +10,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
 
     {"AlwaysOnLateral", "Always on Lateral", "Maintain openpilot lateral control when the brake or gas pedals are used.\n\nDeactivation occurs only through the 'Cruise Control' button.", "../frogpilot/assets/toggle_icons/icon_always_on_lateral.png"},
     {"AlwaysOnLateralMain", "Enable On Cruise Main", "Enable 'Always On Lateral' by simply turning on 'Cruise Control'.", ""},
+    {"SmartEcoLaunchSteerMph", "Wait After a Stop Until", "After a full stop, Always On Lateral doesn't steer again until you pass this speed. Right after a stop the car ahead can pull the steering off your lane, like when it turns. You steer until then. 0 = off.", ""},
     {"HideAOLStatusBar", "Hide the Status Bar", "Don't use the status bar for 'Always On Lateral'.", ""},
 
     {"ConditionalExperimental", "Conditional Experimental Mode", "Automatically switches to 'Experimental Mode' under predefined conditions.", "../frogpilot/assets/toggle_icons/icon_conditional.png"},
@@ -369,6 +370,8 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         }
       });
       toggle = qolToggle;
+    } else if (param == "SmartEcoLaunchSteerMph") {
+      toggle = new FrogPilotParamValueControl(param, title, desc, icon, 0, 30, std::map<int, QString>(), this, false, " mph");
     } else if (param == "PauseLateralOnSignal") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 0, 99, std::map<int, QString>(), this, false, " mph");
     } else if (param == "ReverseCruise") {

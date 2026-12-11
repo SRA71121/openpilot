@@ -254,6 +254,8 @@ class Controls:
 
     # Set "Always On Lateral" conditions
     self.always_on_lateral = self.params.get_bool("AlwaysOnLateral")
+    self.launch_hold = False
+    self.launch_hold_speed = self.params.get_int("SmartEcoLaunchSteerMph") * CV.MPH_TO_MS
     self.always_on_lateral_main = self.params.get_bool("AlwaysOnLateralMain")
     if self.always_on_lateral:
       self.CP.alternativeExperience |= ALTERNATIVE_EXPERIENCE.ALWAYS_ON_LATERAL
@@ -975,6 +977,15 @@ class Controls:
 
     signal_check = not ((CS.leftBlinker or CS.rightBlinker) and CS.vEgo < self.pause_lateral_on_signal and not CS.standstill)
 
+    # Smart Eco fork: launch hold. After a full stop, Always On Lateral (driver on the pedals, cruise off) doesn't
+    # steer again until the car passes the set speed. Right after a stop the model has the least lane to go on and
+    # can latch onto the car ahead turning (Dec 10, 8:56 PM). Doesn't apply when openpilot is fully engaged.
+    if CS.standstill or CS.vEgo < 0.3:
+      self.launch_hold = self.launch_hold_speed > 0
+    elif CS.vEgo > self.launch_hold_speed:
+      self.launch_hold = False
+    launch_check = not (self.launch_hold and not self.active)
+
     # Always on lateral
     self.FPCC.alwaysOnLateral |= CS.cruiseState.enabled or self.always_on_lateral_main
     self.FPCC.alwaysOnLateral &= self.always_on_lateral
@@ -987,7 +998,7 @@ class Controls:
 
     # Check which actuators can be enabled
     standstill = CS.vEgo <= max(self.CP.minSteerSpeed, MIN_LATERAL_CONTROL_SPEED) or CS.standstill
-    CC.latActive = (self.active or self.FPCC.alwaysOnLateral) and signal_check and not CS.steerFaultTemporary and not CS.steerFaultPermanent and \
+    CC.latActive = (self.active or self.FPCC.alwaysOnLateral) and signal_check and launch_check and not CS.steerFaultTemporary and not CS.steerFaultPermanent and \
                    (not standstill or self.joystick_mode) and not self.openpilot_crashed
     CC.longActive = self.enabled and not self.events.contains(ET.OVERRIDE_LONGITUDINAL) and self.CP.openpilotLongitudinalControl and not self.openpilot_crashed
 
@@ -1402,6 +1413,7 @@ class Controls:
     self.frogpilot_variables.sng_hack = self.params.get_bool("SNGHack")
 
     quality_of_life = self.params.get_bool("QOLControls")
+    self.launch_hold_speed = self.params.get_int("SmartEcoLaunchSteerMph") * CV.MPH_TO_MS
     self.pause_lateral_on_signal = self.params.get_int("PauseLateralOnSignal") * (CV.KPH_TO_MS if self.is_metric else CV.MPH_TO_MS) if quality_of_life else 0
     self.frogpilot_variables.reverse_cruise_increase = quality_of_life and self.params.get_bool("ReverseCruise")
     self.frogpilot_variables.set_speed_offset = self.params.get_int("SetSpeedOffset") * (1 if self.is_metric else CV.MPH_TO_KPH) if quality_of_life else 0

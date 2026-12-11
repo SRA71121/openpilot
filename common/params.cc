@@ -428,6 +428,7 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"PathEdgeWidth", PERSISTENT},
     {"PathWidth", PERSISTENT},
     {"PauseLateralOnSignal", PERSISTENT},
+    {"SmartEcoLaunchSteerMph", PERSISTENT},
     {"PedalsOnUI", PERSISTENT},
     {"PersonalitiesViaScreen", PERSISTENT},
     {"PersonalitiesViaWheel", PERSISTENT},

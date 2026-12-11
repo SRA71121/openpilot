@@ -10,6 +10,9 @@ BU_: XXX K17_EBCM
 BO_ 211 SmartEcoMotorTorque: 3 XXX
  SG_ MotorTorqueRaw : 7|16@0- (1,0) [-32768|32767] "" XXX
 
+BO_ 532 BRAKE_RELATED: 6 XXX
+ SG_ UserBrakePressure : 0|9@0+ (1,0) [0|511] "" XXX
+
 BO_ 711 BECMBatteryVoltageCurrent: 6 K17_EBCM
  SG_ HVBatteryVoltage : 31|12@0+ (0.125,0) [0|511.875] "V"  XXX
  SG_ HVBatteryCurrent : 12|13@0- (0.15,0) [-614.4|614.25] "A"  XXX

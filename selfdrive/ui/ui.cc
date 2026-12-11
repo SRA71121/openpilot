@@ -267,6 +267,11 @@ static void update_state(UIState *s) {
     scene.eco_pace_range = eco.getPaceRangeMi();
     scene.eco_drive_kw = eco.getDriveKw();
     scene.eco_power_kw = eco.getPowerKw();
+    scene.eco_regen_frac = eco.getRegenFrac();
+    scene.eco_brake_p = eco.getBrakePressure();
+    if (scene.eco_regen_frac > 0.08f || scene.eco_brake_p > 2.0f) {
+      scene.eco_coach_frame = sm.frame;  // keep the regen coach up ~2 s after braking ends
+    }
   }
   if (sm.updated("carState")) {
     const float v_ego = sm["carState"].getCarState().getVEgo();
@@ -401,6 +406,7 @@ void ui_update_frogpilot_params(UIState *s) {
   scene.road_name_ui = custom_onroad_ui && params.getBool("RoadNameUI");
   scene.smart_eco_score_ui = params.getBool("SmartEcoCruise") && params.getBool("SmartEcoScoreUI");
   scene.eco_detail = params.getBool("SmartEcoScoreDetail");
+  scene.eco_regen_coach = params.getBool("SmartEcoCruise") && params.getBool("SmartEcoRegenCoach");
   scene.eco_show_score = params.getBool("SmartEcoShowScore");
   scene.eco_show_motor = params.getBool("SmartEcoShowMotor");
   scene.eco_show_eff = params.getBool("SmartEcoShowEfficiency");

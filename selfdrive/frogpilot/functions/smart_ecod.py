@@ -34,6 +34,10 @@ HV_MSG = "BECMBatteryVoltageCurrent"
 HV_ADDR = 711                # 0x2C7
 TQ_MSG = "SmartEcoMotorTorque"
 TQ_ADDR = 211                # 0xD3: drive-motor torque (Smart Eco fork, from Stephen's logs)
+BRAKE_MSG = "BRAKE_RELATED"
+BRAKE_ADDR = 532             # 0x214: driver's hydraulic brake pressure (0 while braking on regen alone)
+REGEN_FULL_N = 2000.0        # regen force that fills the coach's green bar (pedal regen caps near 1500 N)
+STALE_S = 0.5
 ECO_DBC = "smart_eco_gm"     # read-only extra DBC with just these two messages
 PT_BUS = 0
 CHECKPOINT_S = 30.0
@@ -48,7 +52,7 @@ def make_hv_parser(CP):
     return None
   try:
     from opendbc.can.parser import CANParser
-    return CANParser(ECO_DBC, [(HV_MSG, 0), (TQ_MSG, 0)], PT_BUS)
+    return CANParser(ECO_DBC, [(HV_MSG, 0), (TQ_MSG, 0), (BRAKE_MSG, 0)], PT_BUS)
   except Exception:
     cloudlog.exception("smart_ecod: HV parser unavailable, using estimate only")
     return None
@@ -75,6 +79,7 @@ def main():
   pm = messaging.PubMaster(["smartEcoState"])
 
   start_t = time.monotonic()
+  brake = {"p": 0.0, "t": -1.0}
   last_reload = start_t
   hv_seen = False
   rk = Ratekeeper(RATE_HZ, print_delay_threshold=None)
@@ -93,7 +98,7 @@ def main():
   signal.signal(signal.SIGTERM, _stop)
 
   try:
-    _loop(params, monitor, measured, torque, hv_parser, can_sock, sm, pm, rk, trip, car_mass,
+    _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm, rk, trip, car_mass,
           profiles_raw, model_raw, bands, score, start_t, last_reload, hv_seen, last_checkpoint, last_t)
   finally:
     try:
@@ -102,7 +107,7 @@ def main():
       cloudlog.exception("smart_ecod: trip finalize failed")
 
 
-def _loop(params, monitor, measured, torque, hv_parser, can_sock, sm, pm, rk, trip, car_mass,
+def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm, rk, trip, car_mass,
           profiles_raw, model_raw, bands, score, start_t, last_reload, hv_seen, last_checkpoint, last_t):
   while True:
     sm.update(0)
@@ -125,6 +130,8 @@ def _loop(params, monitor, measured, torque, hv_parser, can_sock, sm, pm, rk, tr
           hv_seen = True
           vals = hv_parser.vl[HV_MSG]
           measured.update(now, float(vals["HVBatteryVoltage"]), float(vals["HVBatteryCurrent"]))
+        if BRAKE_ADDR in updated:
+          brake["p"], brake["t"] = float(hv_parser.vl[BRAKE_MSG]["UserBrakePressure"]), now
         if TQ_ADDR in updated:
           hv_seen = True
           torque.update(now, float(hv_parser.vl[TQ_MSG]["MotorTorqueRaw"]), float(sm["carState"].vEgo))
@@ -182,6 +189,11 @@ def _loop(params, monitor, measured, torque, hv_parser, can_sock, sm, pm, rk, tr
       s.hvVoltage = measured.voltage
       s.hvCurrent = measured.current
     s.powerKw = o.power_kw
+    # Regen coach inputs
+    wheel_kw = torque.kw(now) if torque is not None else None
+    if wheel_kw is not None and wheel_kw < 0:
+      s.regenFrac = min(-wheel_kw * 1000.0 / max(inp.v_ego, 1.0) / REGEN_FULL_N, 1.0)
+    s.brakePressure = brake["p"] if now - brake["t"] < STALE_S else 0.0
     s.roadLoadKw = o.road_load_kw
     s.gradePct = o.grade_pct
     s.overTarget = o.over_target

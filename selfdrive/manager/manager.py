@@ -232,6 +232,7 @@ def manager_init() -> None:
     ("SmartEcoSagBand", "3"),
     ("SmartEcoScoreUI", "1"),
     ("SmartEcoScoreDetail", "0"),
+    ("SmartEcoRegenCoach", "1"),
     ("SmartEcoShowScore", "1"),
     ("SmartEcoShowMotor", "1"),
     ("SmartEcoShowEfficiency", "1"),

@@ -221,6 +221,7 @@ private:
   void drawSLCConfirmation(QPainter &p);
   void drawStatusBar(QPainter &p);
   void drawEcoScore(QPainter &p);
+  void drawRegenCoach(QPainter &p);
   void drawTurnSignals(QPainter &p);
 
   // FrogPilot variables

@@ -72,6 +72,8 @@ struct SmartEcoState @0x80ae746ee2596b11 {
   paceMiPerKwh @26 :Float32;       # last few minutes, driving energy only; 0 if unknown
   paceRangeMi @27 :Float32;        # full-pack range at that pace; 0 if unknown
   driveKw @28 :Float32;            # propulsion power (no heater)
+  regenFrac @29 :Float32;          # regen braking force, 0-1 of REGEN_FULL_N (from motor torque); 0 if unknown
+  brakePressure @30 :Float32;      # driver's hydraulic brake pressure (raw, 0 = friction brakes not working)
 }
 
 struct CustomReserved5 @0xa5cd762cd951a455 {

@@ -1640,6 +1640,9 @@ void AnnotatedCameraWidget::updateFrogPilotWidgets(QPainter &p) {
     if (scene.smart_eco_score_ui && scene.eco_alive && scene.eco_score >= 0) {
       drawEcoScore(p);
     }
+    if (scene.eco_regen_coach && scene.eco_alive && scene.eco_coach_frame > 0 && uiState()->sm->frame - scene.eco_coach_frame < 2 * UI_FREQ) {
+      drawRegenCoach(p);
+    }
 
     if (customSignals && (turnSignalLeft || turnSignalRight)) {
       if (!animationTimer->isActive()) {
@@ -1954,6 +1957,40 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
     cx0 += wideW;
   }
 
+  p.restore();
+}
+
+void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
+  // Smart Eco fork: regen coach along the bottom edge while slowing down. Green from the left = regen (motor
+  // braking, fills at strong regen); red from the right = the friction brakes are working. Keep it green.
+  const UIScene &s = uiState()->scene;
+  p.save();
+  const int barH = 50;
+  const QRect full(rect().left(), rect().bottom() - barH + 1, rect().width(), barH);
+  p.setPen(Qt::NoPen);
+  p.setBrush(QColor(0x2A, 0x2F, 0x35));
+  p.drawRect(full);
+  const int half = full.width() / 2;
+  const int gw = int(half * std::clamp(s.eco_regen_frac, 0.0f, 1.0f));
+  const int rw = s.eco_brake_p > 2.0f ? std::max(int(half * std::clamp(s.eco_brake_p / 60.0f, 0.0f, 1.0f)), 120) : 0;
+  p.setFont(InterFont(34, QFont::Bold));
+  if (gw > 0) {
+    const QRect g(full.left(), full.top(), gw, barH);
+    p.setBrush(QColor(0x39, 0xFF, 0x14));
+    p.drawRect(g);
+    if (gw > 160) {
+      p.setPen(QColor(0x0B, 0x2A, 0x04));
+      p.drawText(g.adjusted(24, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, "Regen");
+      p.setPen(Qt::NoPen);
+    }
+  }
+  if (rw > 0) {
+    const QRect r(full.right() - rw + 1, full.top(), rw, barH);
+    p.setBrush(QColor(0xFF, 0x2D, 0x2D));
+    p.drawRect(r);
+    p.setPen(Qt::white);
+    p.drawText(r.adjusted(0, 0, -24, 0), Qt::AlignVCenter | Qt::AlignRight, "Brakes");
+  }
   p.restore();
 }
 

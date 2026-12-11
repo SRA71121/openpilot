@@ -1962,7 +1962,7 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
 
 void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
   // Smart Eco fork: regen coach along the bottom edge while slowing down. Green from the left = regen (fills at
-  // strong regen), with a battery at the far left whose outline pulses blue and chevrons flowing back into it,
+  // strong regen), with a battery at the far left whose outline pulses blue and plus signs flowing back into it,
   // both faster with stronger regen. Red continues where the green ends = the friction brakes are working,
   // marked with the brake warning symbol. Keep it green.
   const UIScene &s = uiState()->scene;
@@ -1992,18 +1992,16 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
     p.setBrush(QColor(0x39, 0xFF, 0x14));
     p.drawRect(g);
 
-    // chevrons flowing left, back toward the battery
+    // plus signs flowing left, back toward the battery
     const int startX = full.left() + 84;
     if (gw > startX - full.left()) {
       p.save();
       p.setClipRect(QRect(startX, g.top(), gw - (startX - full.left()), barH));
-      p.setPen(QPen(QColor(0x0B, 0x2A, 0x04, 130), 5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-      p.setBrush(Qt::NoBrush);
+      p.setPen(QPen(QColor(0x0B, 0x2A, 0x04, 130), 5, Qt::SolidLine, Qt::RoundCap));
       const int cy = g.center().y();
       for (double cx = startX - chevOff + chevGap; cx < g.right() + chevGap; cx += chevGap) {
-        QPolygonF chev;
-        chev << QPointF(cx + 9, cy - 12) << QPointF(cx - 3, cy) << QPointF(cx + 9, cy + 12);
-        p.drawPolyline(chev);
+        p.drawLine(QPointF(cx - 10, cy), QPointF(cx + 10, cy));
+        p.drawLine(QPointF(cx, cy - 10), QPointF(cx, cy + 10));
       }
       p.restore();
     }
@@ -2022,11 +2020,13 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
       p.setPen(Qt::NoPen);
       p.setBrush(outline);
       p.drawRect(QRectF(body.right() + 2, body.center().y() - 6, 5, 12));
+      // yellow bolt with a thin dark edge, sized to sit inside the battery
       QPolygonF bolt;
       const double bx = body.left(), by = body.top();
-      bolt << QPointF(bx + bw * 0.56, by + 3) << QPointF(bx + bw * 0.30, by + bh * 0.56) << QPointF(bx + bw * 0.50, by + bh * 0.56)
-           << QPointF(bx + bw * 0.42, by + bh - 3) << QPointF(bx + bw * 0.72, by + bh * 0.42) << QPointF(bx + bw * 0.52, by + bh * 0.42);
-      p.setBrush(darkGreen);
+      bolt << QPointF(bx + bw * 0.56, by + bh * 0.16) << QPointF(bx + bw * 0.36, by + bh * 0.54) << QPointF(bx + bw * 0.50, by + bh * 0.54)
+           << QPointF(bx + bw * 0.44, by + bh * 0.84) << QPointF(bx + bw * 0.66, by + bh * 0.44) << QPointF(bx + bw * 0.52, by + bh * 0.44);
+      p.setPen(QPen(darkGreen, 2.0));
+      p.setBrush(QColor(0xFF, 0xD0, 0x00));
       p.drawPolygon(bolt);
     }
   }

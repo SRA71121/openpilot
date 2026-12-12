@@ -8,6 +8,7 @@
 #include <QRegularExpression>
 #include <QVBoxLayout>
 
+#include "selfdrive/frogpilot/ui/battery_guides.h"
 #include "selfdrive/ui/qt/widgets/input.h"
 
 static const QString CHOICE_STYLE = R"(
@@ -89,11 +90,11 @@ void MaintRow::addChoices(const QString &param, const QStringList &labels, const
   refreshEnabled();
 }
 
-QPushButton *MaintRow::addButton(const QString &text, bool green) {
+QPushButton *MaintRow::addButton(const QString &text, bool green, bool alwaysShown) {
   QPushButton *b = new QPushButton(text, this);
   b->setStyleSheet(green ? GREEN_STYLE : CHOICE_STYLE);
   right->addWidget(b);
-  extras.push_back(b);
+  if (!alwaysShown) extras.push_back(b);
   refreshEnabled();
   return b;
 }
@@ -227,6 +228,9 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
 
   // Phone notifications (phone_notifyd): one push per new service reminder, through the free ntfy app
   notifyRow = new MaintRow(tr("Phone notifications"), "PhoneNotify", this, tr("Off"));
+  QObject::connect(notifyRow->addButton(tr("How to Set Up"), false, true), &QPushButton::clicked, [this]() {
+    ConfirmationDialog::rich(battery_guides::phoneSetupGuide(), this);
+  });
   QObject::connect(notifyRow->addButton(tr("Set Up"), false), &QPushButton::clicked, [this]() {
     QString current = QString::fromStdString(params.get("PhoneNotifyChannel"));
     if (current.isEmpty()) {

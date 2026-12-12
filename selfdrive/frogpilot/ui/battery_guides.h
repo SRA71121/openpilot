@@ -99,6 +99,26 @@ inline QString loadTestGuide(bool phone = false) {
          disclaimer(phone);
 }
 
+// Setup steps for Phone notifications (Settings, Service). Shown on the comma only.
+inline QString phoneSetupGuide() {
+  return heading("Phone Notifications: How to Set Up") + "<br>" +
+         "<b>1. Get the free ntfy app on your phone.</b><br>"
+         "&bull; Android: open the Google Play Store and search <b>ntfy</b>.<br>"
+         "&bull; iPhone: open the App Store and search <b>ntfy</b>.<br>"
+         "No account or sign-up needed.<br><br>"
+         "<b>2. On the comma:</b> Settings, Service, Phone notifications. Turn the switch on, then tap <b>Set Up</b>. "
+         "The comma suggests a private channel name. Write it down exactly, or keep the screen open.<br><br>"
+         "<b>3. In the ntfy app:</b> tap <b>+</b> (Subscribe), type the same channel name <b>exactly</b>, and tap <b>Subscribe</b>.<br><br>"
+         "<b>4. Allow notifications</b> for ntfy when your phone asks.<br><br>"
+         "<b>5. On the comma:</b> tap <b>Test</b>. Within a minute, \"Test from your comma\" should show up on your phone.<br><br>" +
+         mark("<b>Keep the channel name private.</b> Anyone who knows it can read your car's reminders. Don't use something simple like your name.") +
+         "<br><br>" + heading("Not getting the test message?") +
+         "&bull; The comma needs internet: Wi-Fi, or a SIM with data.<br>"
+         "&bull; Check that the channel name matches exactly. Capital letters count.<br>"
+         "&bull; Check that notifications for ntfy are turned on in your phone's settings.<br><br>"
+         "Some iPhone users report notifications can be slower or less reliable than on Android, so the test matters there.";
+}
+
 enum Guide { CHARGING, LOAD_TEST };
 
 inline QString guideHtml(Guide g, bool phone = false) {

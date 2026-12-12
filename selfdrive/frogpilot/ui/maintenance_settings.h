@@ -20,7 +20,7 @@ class MaintRow : public QFrame {
 public:
   MaintRow(const QString &title, const QString &onParam, QWidget *parent = nullptr, const QString &offText = "");
   void addChoices(const QString &param, const QStringList &labels, const QString &customParam = "", const QString &customPrompt = "");
-  QPushButton *addButton(const QString &text, bool green);
+  QPushButton *addButton(const QString &text, bool green, bool alwaysShown = false);   // alwaysShown: even with the switch off
   void setStatus(const QString &text, bool due);
   void refreshEnabled();
   Toggle *toggle = nullptr;

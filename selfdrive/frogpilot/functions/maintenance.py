@@ -337,8 +337,10 @@ def reminders(s, cfg, now, km):
     then_f, now_f = swing
     detail = (f"Set to {est[0]:g} psi at {then_f:.0f}\u00B0F; at {now_f:.0f}\u00B0F they're about {est[3]:.0f} psi cold. " if est else
               f"{then_f:.0f}\u00B0F then, {now_f:.0f}\u00B0F now. Tire pressure changes about 1 psi for every 10\u00B0F. ")
-    add("pressure", "Big temperature change since your last pressure check",
-        detail + f"Recheck your tires cold. Target {cfg['psi']:g} psi.", "Checked", "done:pressure")
+    warmer = now_f > then_f
+    add("pressure", "Tire pressure may be high" if warmer else "Tire pressure may be low",
+        f"It's {abs(now_f - then_f):.0f}\u00B0F {'warmer' if warmer else 'colder'} than at your last pressure check. " + detail +
+        f"Recheck your tires cold. Target {cfg['psi']:g} psi.", "Checked", "done:pressure")
   if _days_left(s, "monthly", MONTHLY_DAYS, now) <= 0:
     add("monthly", "Monthly vehicle check",
         "Check fluid levels: coolant, brake fluid, washer fluid. See your owner's manual for proper levels and service intervals.",
@@ -389,7 +391,8 @@ def status(s, cfg, now, km):
   if est:
     st["pressure"] += f" \u00B7 about {est[3]:.0f} psi now"
   if temp_swing_f(s, cfg):
-    st["pressure"] = "Recheck: big temperature change" + (f" \u00B7 about {est[3]:.0f} psi now" if est else "")
+    warmer = temp_swing_f(s, cfg)[1] > temp_swing_f(s, cfg)[0]
+    st["pressure"] = ("May be high" if warmer else "May be low") + (f": about {est[3]:.0f} psi now" if est else ": recheck cold")
   tmax = cfg.get("tire_max") or 0
   if est and tmax > 0 and est[3] >= tmax - NEAR_MAX_PSI:
     st["pressure"] = f"Near max: about {est[3]:.0f} of {tmax:g} psi"

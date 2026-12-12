@@ -164,7 +164,7 @@ class TestMaintenance(unittest.TestCase):
     c["outside_c"] = 14.0                                  # +21.6 F: recheck
     self.assertIn("pressure", ids())
     card = [r for r in m.reminders(self.s, c, self.t0 + 3 * 86400, 1000.0) if r["id"] == "pressure"][0]
-    self.assertIn("temperature change", card["title"])
+    self.assertEqual(card["title"], "Tire pressure may be high")
     m.apply_action(self.s, "done:pressure", self.t0 + 3 * 86400, 1000.0, 14.0)   # rechecked: clears
     self.assertNotIn("pressure", [r["id"] for r in m.reminders(self.s, c, self.t0 + 3 * 86400, 1000.0)])
 
@@ -174,6 +174,14 @@ class TestMaintenance(unittest.TestCase):
     c["outside_c"] = 30.0
     self.assertNotIn("pressure", [r["id"] for r in m.reminders(self.s, c, self.t0 + 86400, 1000.0)])
 
+
+  def test_swing_colder_says_low(self):
+    c = cfg()
+    m.apply_action(self.s, "done:pressure:38", self.t0, 1000.0, 10.0)     # 50 F
+    c["outside_c"] = -2.0                                                 # 28 F: -22 F, about 36.4 psi
+    card = self._pressure_card(c, self.t0 + 86400)
+    self.assertEqual(card["title"], "Tire pressure may be low")
+    self.assertIn("22\u00B0F colder", card["text"])
 
   def test_gas_law_estimate(self):
     self.assertAlmostEqual(m.est_cold_psi(38, 4.44, 26.67), 42.2, places=1)   # 40 F -> 80 F
@@ -205,6 +213,7 @@ class TestMaintenance(unittest.TestCase):
     m.apply_action(self.s, "done:pressure:38", self.t0, 1000.0, 4.44)
     c["outside_c"] = 16.0                                                 # +21 F
     card = self._pressure_card(c, self.t0 + 86400)
+    self.assertEqual(card["title"], "Tire pressure may be high")
     self.assertIn("Set to 38 psi at 40", card["text"])
     self.assertIn("about 40 psi cold", card["text"])
 

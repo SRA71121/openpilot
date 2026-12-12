@@ -218,8 +218,10 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
                                      QString::fromStdString(params.get("MaintPressureTarget")));
     bool ok; double n = v.toDouble(&ok);
     const double tmax = QString::fromStdString(params.get("MaintTireMaxPsi")).toDouble();
-    if (ok && tmax > 0 && n > tmax) {
-      ConfirmationDialog::alert(tr("That's above your tires' max (%1 psi). Never inflate above the sidewall max.").arg(tmax), this);
+    const double sticker = QString::fromStdString(params.get("MaintPlacardPsi")).toDouble();
+    const double safeTop = std::max(qRound(tmax * 0.9 * 2) / 2.0, sticker);
+    if (ok && tmax > 0 && n > safeTop) {
+      ConfirmationDialog::alert(tr("That's above your safe range (up to %1 psi; your tires' max is %2 psi).").arg(safeTop).arg(tmax), this);
       return;
     }
     if (ok && n >= 20 && n <= 60) params.put("MaintPressureTarget", QString::number(qRound(n * 2) / 2.0).toStdString());
@@ -267,20 +269,16 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
                                      QString::fromStdString(params.get("MaintPressureTarget")));
     bool ok; double psi = v.toDouble(&ok);
     if (!ok || psi < 15 || psi > 80) return;
-    if (psi > tmax) {
-      ConfirmationDialog::alert(tr("That's above your tires' max (%1 psi). Never inflate above the sidewall max.").arg(tmax), this);
+    const double placard = QString::fromStdString(params.get("MaintPlacardPsi")).toDouble();
+    const double top = std::max(qRound(tmax * 0.9 * 2) / 2.0, placard);   // safe range top: 10% under the max, never below the sticker
+    if (psi > top) {   // refused: no "are you sure"
+      ConfirmationDialog::alert(tr("That's above your safe range (up to %1 psi; your tires' max is %2 psi). "
+                                   "Let air out to within the safe range, checked cold.").arg(top).arg(tmax), this);
       return;
     }
-    const double placard = QString::fromStdString(params.get("MaintPlacardPsi")).toDouble();
     if (placard > 0 && psi < placard &&
         !ConfirmationDialog::confirm(tr("That's below your door sticker pressure (%1 psi). Your tires may not carry a full load "
                                         "safely.").arg(placard), tr("Yes, I Checked"), this)) {
-      return;
-    }
-    const double top = std::max(qRound(tmax * 0.9 * 2) / 2.0, placard);   // safe range top: 10% under the max, never below the sticker
-    if (psi > top &&
-        !ConfirmationDialog::confirm(tr("That's above your safe range (up to %1 psi; your tires' max is %2 psi). Tires set "
-                                        "this high have little room for warm days. Are you sure?").arg(top).arg(tmax), tr("Yes, I Checked"), this)) {
       return;
     }
     sendAction(QString("done:pressure:%1").arg(qRound(psi * 2) / 2.0));

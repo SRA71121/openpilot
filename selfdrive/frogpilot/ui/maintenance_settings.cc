@@ -151,16 +151,16 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
     if (reminders) remindersGroupRows.push_back(r);
     return r;
   };
-  groupRow("monthly", tr("Monthly vehicle check"), false);   // also holds the 12V Battery section, so it's always shown
+  groupRow("monthly", tr("Monthly vehicle check"), false);   // fluids, kit, tires, visibility and the 12V battery: always shown
   groupRow("notify", tr("Phone notifications"), false);
-  groupRow("visibility", tr("Visibility"), true);
-  groupRow("tires", tr("Tires and rotation"), true);
 
-  auto heading = [&](const QString &group, const QString &text) {
+  auto heading = [&](const QString &group, const QString &text, bool sub = false) {
     QLabel *h = new QLabel(text, this);
-    h->setStyleSheet("font-size: 62px; font-weight: 600; color: white; padding-top: 10px;");
+    h->setStyleSheet(sub ? "font-size: 54px; font-weight: 600; color: white; padding-top: 30px;"
+                         : "font-size: 62px; font-weight: 600; color: white; padding-top: 10px;");
     addItem(h);
     groups[group].push_back(h);
+    if (sub) itemRows.push_back(h);   // reminder sub-sections hide with "All maintenance reminders" off
   };
   auto addRow = [&](const QString &key, MaintRow *r, const QString &group) {
     addItem(r);
@@ -170,14 +170,27 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
     return r;
   };
 
-  heading("tires", tr("Tires and rotation"));
-  MaintRow *tire = addRow("tire_rotation", new MaintRow(tr("Tire rotation"), "MaintTireRotOn", this), "tires");
+  heading("monthly", tr("Monthly vehicle check"));
+  heading("monthly", tr("Fluids and emergency kit"), true);
+  MaintRow *monthly = addRow("monthly", new MaintRow(tr("Fluid levels"), "MaintMonthlyOn", this), "monthly");
+  QObject::connect(monthly->addButton(tr("Checked"), true), &QPushButton::clicked, [this]() {
+    confirmDone(tr("Coolant, brake fluid and washer fluid levels checked?\nSee your owner's manual for proper levels."), tr("Checked"), "done:monthly");
+  });
+
+  MaintRow *kit = addRow("kit", new MaintRow(tr("Emergency kit"), "MaintKitOn", this), "monthly");
+  QObject::connect(kit->addButton(tr("Checked"), true), &QPushButton::clicked, [this]() {
+    confirmDone(tr("Kit checked?\nGauge, inflator, flashlight, tools, jump pack, sealant or spare, gloves, triangle, blanket.\n"
+                   "Lithium jump packs and inflators charged?"), tr("Checked"), "done:kit");
+  });
+
+  heading("monthly", tr("Tires and rotation"), true);
+  MaintRow *tire = addRow("tire_rotation", new MaintRow(tr("Tire rotation"), "MaintTireRotOn", this), "monthly");
   tire->addChoices("MaintTireRotInterval", {"2,500", "5,000", "7,500"}, "MaintTireRotCustom", tr("Rotate every how many miles?"));
   QObject::connect(tire->addButton(tr("Rotated"), true), &QPushButton::clicked, [this]() {
     confirmDone(tr("Log a tire rotation today?\nInspect the brakes while the wheels are off."), tr("Rotated"), "done:tire_rotation");
   });
 
-  MaintRow *lastRot = addRow("tire_history", new MaintRow(tr("Rotated before setting this up?"), "", this), "tires");
+  MaintRow *lastRot = addRow("tire_history", new MaintRow(tr("Rotated before setting this up?"), "", this), "monthly");
   lastRot->setStatus(tr("Enter the odometer at your last rotation (set the odometer first)"), false);
   QObject::connect(lastRot->addButton(tr("Enter"), false), &QPushButton::clicked, [this]() {
     QString v = InputDialog::getText(tr("Odometer at last rotation"), this, tr("At or below the current odometer"), false, 1);
@@ -185,7 +198,7 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
     if (ok && mi >= 0) sendAction(QString("lastrot:%1").arg(mi, 0, 'f', 0));
   });
 
-  MaintRow *after = addRow("after_rotation", new MaintRow(tr("After a rotation"), "MaintAfterRotOn", this), "tires");
+  MaintRow *after = addRow("after_rotation", new MaintRow(tr("After a rotation"), "MaintAfterRotOn", this), "monthly");
   torqueBtn = after->addButton("", false);
   psiBtn = after->addButton("", false);
   auto editNum = [this](const char *key, const QString &prompt, int lo, int hi) {
@@ -200,7 +213,7 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
     confirmDone(tr("Lug nuts torqued and pressures set?"), tr("Checked"), "done:after_rotation");
   });
 
-  MaintRow *pressure = addRow("pressure", new MaintRow(tr("Tire pressure check"), "MaintPressureOn", this), "tires");
+  MaintRow *pressure = addRow("pressure", new MaintRow(tr("Tire pressure check"), "MaintPressureOn", this), "monthly");
   QObject::connect(pressure->addButton(tr("Checked"), true), &QPushButton::clicked, [this]() {
     confirmDone(tr("Tire pressures checked today?"), tr("Checked"), "done:pressure");
   });
@@ -209,37 +222,25 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   cleanRow = new MaintRow(tr("Brake clean mode"), "BrakeCleanMode", this, tr("Off"));
   cleanRow->setStatus(tr("On: cruise slows with the brake pads only. Ends after 30 min of cruise."), false);
   addItem(cleanRow);  // shown even with reminders off - it's a mode, not a reminder
-  groups["tires"].push_back(cleanRow);
+  groups["monthly"].push_back(cleanRow);
 
-  heading("visibility", tr("Visibility"));
-  MaintRow *windshield = addRow("windshield", new MaintRow(tr("Clean windshield"), "MaintWindshieldOn", this), "visibility");
+  heading("monthly", tr("Visibility"), true);
+  MaintRow *windshield = addRow("windshield", new MaintRow(tr("Clean windshield"), "MaintWindshieldOn", this), "monthly");
   windshield->addChoices("MaintWindshieldMonths", {tr("1 mo"), tr("3 mo")});
   QObject::connect(windshield->addButton(tr("Cleaned"), true), &QPushButton::clicked, [this]() {
     confirmDone(tr("Windshield cleaned inside and out today?"), tr("Cleaned"), "done:windshield");
   });
 
-  MaintRow *wipers = addRow("wipers", new MaintRow(tr("Wipers"), "MaintWipersOn", this), "visibility");
+  MaintRow *wipers = addRow("wipers", new MaintRow(tr("Wipers"), "MaintWipersOn", this), "monthly");
   wipers->addChoices("MaintWipersMonths", {tr("6 mo"), tr("12 mo")});
   QObject::connect(wipers->addButton(tr("Replaced"), true), &QPushButton::clicked, [this]() {
     confirmDone(tr("Wiper blades checked or replaced today?"), tr("Done"), "done:wipers");
   });
 
-  MaintRow *cabin = addRow("cabin", new MaintRow(tr("Cabin air filter"), "MaintCabinOn", this), "visibility");
+  MaintRow *cabin = addRow("cabin", new MaintRow(tr("Cabin air filter"), "MaintCabinOn", this), "monthly");
   cabin->addChoices("MaintCabinInterval", {"12,000", "22,500"}, "MaintCabinCustom", tr("Replace every how many miles?"));
   QObject::connect(cabin->addButton(tr("Replaced"), true), &QPushButton::clicked, [this]() {
     confirmDone(tr("Cabin air filter replaced today?"), tr("Replaced"), "done:cabin");
-  });
-
-  heading("monthly", tr("Monthly vehicle check"));
-  MaintRow *monthly = addRow("monthly", new MaintRow(tr("Monthly vehicle check"), "MaintMonthlyOn", this), "monthly");
-  QObject::connect(monthly->addButton(tr("Checked"), true), &QPushButton::clicked, [this]() {
-    confirmDone(tr("Coolant, brake fluid and washer fluid levels checked?\nSee your owner's manual for proper levels."), tr("Checked"), "done:monthly");
-  });
-
-  MaintRow *kit = addRow("kit", new MaintRow(tr("Emergency kit"), "MaintKitOn", this), "monthly");
-  QObject::connect(kit->addButton(tr("Checked"), true), &QPushButton::clicked, [this]() {
-    confirmDone(tr("Kit checked?\nGauge, inflator, flashlight, tools, jump pack, sealant or spare, gloves, triangle, blanket.\n"
-                   "Lithium jump packs and inflators charged?"), tr("Checked"), "done:kit");
   });
 
   // ---------- 12V Battery (moved here from Controls: all the battery work in one place) ----------
@@ -425,7 +426,7 @@ void FrogPilotMaintenancePanel::updateVisibility() {
   for (QWidget *w : topItems) w->setVisible(top);
   for (auto &[group, row] : groupRows) {
     const bool reminders = std::find(remindersGroupRows.begin(), remindersGroupRows.end(), row) != remindersGroupRows.end();
-    row->setVisible(top && (on || !reminders || group == "tires"));   // tires also holds brake clean mode
+    row->setVisible(top && (on || !reminders));
   }
   for (auto &[group, widgets] : groups) {
     for (QWidget *w : widgets) {
@@ -464,23 +465,19 @@ void FrogPilotMaintenancePanel::refresh() {
   psiBtn->setText(psi + " psi");
 
   // one-line summaries on the top level
-  auto st_ = [&](const char *k) { return st.value(k).toString(); };
-  auto anyDue = [&](std::initializer_list<const char*> keys) {
-    for (const char *k : keys) if (due.contains(k)) return true;
-    return false;
-  };
-  if (groupRows.count("tires")) {
-    groupRows["tires"]->setStatus(tr("Rotation: %1 \u00B7 pressure check: %2").arg(st_("tire_rotation"), st_("pressure").toLower()),
-                                  anyDue({"tire_rotation", "after_rotation", "pressure"}));
-    groupRows["visibility"]->setStatus(tr("Windshield: %1 \u00B7 wipers: %2 \u00B7 cabin filter: %3")
-                                         .arg(st_("windshield").toLower(), st_("wipers").toLower(), st_("cabin").toLower()),
-                                       anyDue({"windshield", "wipers", "cabin"}));
+  if (groupRows.count("monthly")) {
+    const std::vector<std::pair<const char*, QString>> names {
+      {"tire_rotation", tr("tire rotation")}, {"after_rotation", tr("lug nut check")}, {"pressure", tr("tire pressure")},
+      {"monthly", tr("fluids")}, {"kit", tr("emergency kit")}, {"windshield", tr("windshield")}, {"wipers", tr("wipers")},
+      {"cabin", tr("cabin filter")}};
+    QStringList dueNow;
+    if (params.getBool("MaintEnabled")) {
+      for (const auto &[k, name] : names) if (due.contains(k)) dueNow << name;
+    }
     const QString rest = QString::fromStdString(params.get("Rest12VStatus"));
     const QString battery = params.getBool("Battery12VMonitor") ? (rest.isEmpty() ? tr("no tests yet") : rest) : tr("monitor off");
-    groupRows["monthly"]->setStatus(params.getBool("MaintEnabled")
-                                      ? tr("Fluids: %1 \u00B7 emergency kit: %2 \u00B7 12V: %3").arg(st_("monthly").toLower(), st_("kit").toLower(), battery)
-                                      : tr("12V: %1").arg(battery),
-                                    params.getBool("MaintEnabled") && anyDue({"monthly", "kit"}));
+    groupRows["monthly"]->setStatus((dueNow.isEmpty() ? tr("All caught up") : tr("Due: %1").arg(dueNow.join(", "))) +
+                                    " \u00B7 " + tr("12V: %1").arg(battery), !dueNow.isEmpty());
     const QString ns = QString::fromStdString(paramsMemory.get("PhoneNotifyStatus"));
     groupRows["notify"]->setStatus(params.getBool("PhoneNotify") ? (ns.isEmpty() ? tr("On") : ns) : tr("Off"), false);
   }

@@ -1999,8 +1999,8 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
     p.drawRect(g);
 
 
-    // battery at the far left: fixed size, outline pulses dark green -> blue
-    if (gw > 74) {
+    // battery at the far left: fixed size, outline pulses dark green -> blue (not while the "Battery Full" tag is up)
+    if (gw > 74 && s.eco_regen_limited == 0) {
       const QColor blue(30, 120, 255);
       const QColor outline(darkGreen.red() + int((blue.red() - darkGreen.red()) * pulse),
                            darkGreen.green() + int((blue.green() - darkGreen.green()) * pulse),
@@ -2038,6 +2038,20 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
     p.setPen(QPen(Qt::white, 4, Qt::SolidLine, Qt::RoundCap));
     p.drawLine(QPointF(c.x(), c.y() - 7), QPointF(c.x(), c.y() + 2));
     p.drawPoint(QPointF(c.x(), c.y() + 7));
+  }
+
+  // Regen held low while the driver asks for more: "Battery Full" (or "Battery Cold"), flashing blue / green at the left of the bar
+  if (s.eco_regen_limited > 0) {
+    static QElapsedTimer flash;
+    if (!flash.isValid()) flash.start();
+    const bool blueNow = (flash.elapsed() / 400) % 2 == 0;
+    const QRect tag(full.left(), full.top(), 360, barH);
+    p.setPen(Qt::NoPen);
+    p.setBrush(blueNow ? QColor(30, 120, 255) : QColor(0x39, 0xFF, 0x14));
+    p.drawRect(tag);
+    p.setFont(InterFont(36, QFont::Bold));
+    p.setPen(blueNow ? Qt::white : QColor(0x0B, 0x2A, 0x04));
+    p.drawText(tag, Qt::AlignCenter, s.eco_regen_limited == 2 ? tr("Battery Cold") : tr("Battery Full"));
   }
   p.restore();
 }

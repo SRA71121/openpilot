@@ -260,6 +260,48 @@ class MotorTorquePower:
     return self.wheel_kw
 
 
+class RegenLimit:
+  """Smart Eco fork: the battery is refusing regen. Found in Stephen's Dec 12 2026 log right after a full charge: with the
+  paddle pulled at 60 mph regen sat flat at ~25 kW all the way down (normal: 32 kW within 0.5 s, ~45 kW peak at 40-60 mph),
+  and the friction brakes had to do the rest. So: above 35 mph, the driver asking for regen (paddle, or the friction brakes
+  working) while regen stays under 32 kW for 1.5 s. Shown while they keep asking, plus a short hold.
+  Full vs cold: below 32 F outside in the first 15 minutes of a drive it's most likely the cold."""
+  MIN_SPEED = 35 * 0.44704
+  LOW_KW = 32.0
+  BRAKE_P = 10.0
+  HOLD_IN_S = 1.5
+  HOLD_OUT_S = 2.0
+  COLD_C = 0.0
+  COLD_START_S = 15 * 60.0
+  NONE, FULL, COLD = 0, 1, 2
+
+  def __init__(self):
+    self._since: Optional[float] = None
+    self._active_until = 0.0
+    self._limited = False
+
+  def update(self, t: float, v_ego: float, wheel_kw: Optional[float], paddle: bool, brake_p: float) -> bool:
+    asking = paddle or brake_p > self.BRAKE_P
+    low = wheel_kw is not None and -wheel_kw < self.LOW_KW
+    if asking and low and (v_ego > self.MIN_SPEED or self._limited):
+      self._since = self._since if self._since is not None else t
+      if t - self._since >= self.HOLD_IN_S:
+        self._limited = True
+        self._active_until = t + self.HOLD_OUT_S
+    else:
+      self._since = None
+    if self._limited and t > self._active_until:
+      self._limited = False
+    return self._limited
+
+  def kind(self, limited: bool, outside_c: Optional[float], drive_s: float) -> int:
+    if not limited:
+      return self.NONE
+    if outside_c is not None and outside_c < self.COLD_C and drive_s < self.COLD_START_S:
+      return self.COLD
+    return self.FULL
+
+
 class MeasuredPower:
   """Tracks HV pack power when the car broadcasts it. Sign convention of the
   current signal is not documented for every platform, so it's learned by

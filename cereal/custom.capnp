@@ -74,6 +74,7 @@ struct SmartEcoState @0x80ae746ee2596b11 {
   driveKw @28 :Float32;            # propulsion power (no heater)
   regenFrac @29 :Float32;          # regen braking force, 0-1 of REGEN_FULL_N (from motor torque); 0 if unknown
   brakePressure @30 :Float32;      # driver's hydraulic brake pressure (raw, 0 = friction brakes not working)
+  regenLimited @31 :UInt8;         # regen held low while the driver asks for more: 0 no, 1 battery full, 2 battery cold
 }
 
 struct CustomReserved5 @0xa5cd762cd951a455 {

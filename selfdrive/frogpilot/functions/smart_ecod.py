@@ -22,7 +22,7 @@ from cereal import car, log
 from openpilot.common.params import Params
 from openpilot.common.realtime import Ratekeeper
 from openpilot.common.swaglog import cloudlog
-from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoInputs, EcoScore, MeasuredPower, MotorTorquePower, SmartEcoMonitor, \
+from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoInputs, EcoScore, MeasuredPower, MotorTorquePower, RegenLimit, SmartEcoMonitor, \
   parse_config, \
   read_season_bands
 from openpilot.selfdrive.frogpilot.functions import smart_eco_trips as trips
@@ -36,6 +36,8 @@ TQ_MSG = "SmartEcoMotorTorque"
 TQ_ADDR = 211                # 0xD3: drive-motor torque (Smart Eco fork, from Stephen's logs)
 BRAKE_MSG = "BRAKE_RELATED"
 BRAKE_ADDR = 532             # 0x214: driver's hydraulic brake pressure (0 while braking on regen alone)
+PADDLE_MSG = "SmartEcoRegenPaddle"
+PADDLE_ADDR = 189            # 0xBD: regen paddle, 2 = pulled
 REGEN_FULL_N = 2000.0        # regen force that fills the coach's green bar (pedal regen caps near 1500 N)
 STALE_S = 0.5
 ECO_DBC = "smart_eco_gm"     # read-only extra DBC with just these two messages
@@ -52,7 +54,7 @@ def make_hv_parser(CP):
     return None
   try:
     from opendbc.can.parser import CANParser
-    return CANParser(ECO_DBC, [(HV_MSG, 0), (TQ_MSG, 0), (BRAKE_MSG, 0)], PT_BUS)
+    return CANParser(ECO_DBC, [(HV_MSG, 0), (TQ_MSG, 0), (BRAKE_MSG, 0), (PADDLE_MSG, 0)], PT_BUS)
   except Exception:
     cloudlog.exception("smart_ecod: HV parser unavailable, using estimate only")
     return None
@@ -79,7 +81,7 @@ def main():
   pm = messaging.PubMaster(["smartEcoState"])
 
   start_t = time.monotonic()
-  brake = {"p": 0.0, "t": -1.0}
+  brake = {"p": 0.0, "t": -1.0, "paddle": False, "paddle_t": -1.0, "outside_c": None, "regen_limit": RegenLimit()}
   last_reload = start_t
   hv_seen = False
   rk = Ratekeeper(RATE_HZ, print_delay_threshold=None)
@@ -120,6 +122,11 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
       if p_raw != profiles_raw or m_raw != model_raw or b_now != bands:
         profiles_raw, model_raw, bands = p_raw, m_raw, b_now
         monitor.reconfigure(parse_config(profiles_raw, model_raw, bands), car_mass)
+      try:   # the car's outside temperature (maintenanced), for "Battery Cold" vs "Battery Full"
+        oc = Params("/dev/shm/params").get("OutsideTempC", encoding="utf8")
+        brake["outside_c"] = float(oc) if oc else None
+      except ValueError:
+        brake["outside_c"] = None
 
     # Optional measured power
     if can_sock is not None:
@@ -132,6 +139,8 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
           measured.update(now, float(vals["HVBatteryVoltage"]), float(vals["HVBatteryCurrent"]))
         if BRAKE_ADDR in updated:
           brake["p"], brake["t"] = float(hv_parser.vl[BRAKE_MSG]["UserBrakePressure"]), now
+        if PADDLE_ADDR in updated:
+          brake["paddle"], brake["paddle_t"] = int(hv_parser.vl[PADDLE_MSG]["RegenPaddle"]) == 2, now
         if TQ_ADDR in updated:
           hv_seen = True
           torque.update(now, float(hv_parser.vl[TQ_MSG]["MotorTorqueRaw"]), float(sm["carState"].vEgo))
@@ -194,6 +203,9 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
     if wheel_kw is not None and wheel_kw < 0:
       s.regenFrac = min(-wheel_kw * 1000.0 / max(inp.v_ego, 1.0) / REGEN_FULL_N, 1.0)
     s.brakePressure = brake["p"] if now - brake["t"] < STALE_S else 0.0
+    paddle = brake["paddle"] and now - brake["paddle_t"] < STALE_S
+    limited = brake["regen_limit"].update(now, inp.v_ego, wheel_kw, paddle, s.brakePressure)
+    s.regenLimited = brake["regen_limit"].kind(limited, brake["outside_c"], now - start_t)
     s.roadLoadKw = o.road_load_kw
     s.gradePct = o.grade_pct
     s.overTarget = o.over_target

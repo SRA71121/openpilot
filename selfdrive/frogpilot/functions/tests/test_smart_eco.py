@@ -9,7 +9,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from smart_eco import (MPH_TO_MS, DEFAULT_PROFILES, EcoInputs, MeasuredPower, PowerModel,  # noqa: E402
+from smart_eco import (MPH_TO_MS, DEFAULT_PROFILES, EcoInputs, MeasuredPower, PowerModel, RegenLimit,  # noqa: E402
                        ProfileSelector, SmartEcoMonitor, parse_config)
 
 BOLT_MASS = 1669.0
@@ -247,6 +247,51 @@ class TestScore(unittest.TestCase):
     self.assertIsNotNone(s.trip_score)
     self.assertIsNotNone(s.pace_range_mi)
 
+
+
+class TestRegenLimit(unittest.TestCase):
+  """From Stephen's logs: Dec 12 full battery, paddle at 60 mph held ~25 kW; Dec 10 normal, 32 kW in 0.5 s, ~45 kW peak."""
+  def run_press(self, kw_after_ramp, mph=60.0, paddle=True, brake_p=0.0, secs=4.0):
+    d, shown, t = RegenLimit(), [], 0.0
+    while t < secs:
+      kw = -min(kw_after_ramp, 90.0 * t)        # ramps up within half a second
+      shown.append(d.update(t, mph * MPH_TO_MS, kw, paddle, brake_p))
+      t += 0.05
+    return shown
+
+  def test_full_battery_paddle(self):
+    shown = self.run_press(25.0)
+    self.assertFalse(any(shown[:25]))           # not before 1.5 s
+    self.assertTrue(shown[-1])
+
+  def test_normal_regen_never(self):
+    self.assertFalse(any(self.run_press(45.0)))
+
+  def test_friction_brakes_doing_the_work(self):
+    self.assertTrue(self.run_press(20.0, paddle=False, brake_p=40.0)[-1])
+
+  def test_light_brake_on_regen_alone_never(self):
+    self.assertFalse(any(self.run_press(20.0, paddle=False, brake_p=0.0)))
+
+  def test_low_speed_never_starts(self):
+    self.assertFalse(any(self.run_press(20.0, mph=25.0)))
+
+  def test_clears_after_release(self):
+    d = RegenLimit()
+    t = 0.0
+    while t < 3.0:
+      d.update(t, 27.0, -25.0, True, 0.0)
+      t += 0.05
+    self.assertTrue(d.update(t, 27.0, -25.0, True, 0.0))
+    self.assertTrue(d.update(t + 1.0, 25.0, 0.0, False, 0.0))   # short hold
+    self.assertFalse(d.update(t + 2.5, 25.0, 0.0, False, 0.0))
+
+  def test_full_or_cold(self):
+    d = RegenLimit()
+    self.assertEqual(d.kind(True, 4.0, 60.0), RegenLimit.FULL)    # 39 F
+    self.assertEqual(d.kind(True, -5.0, 300.0), RegenLimit.COLD)  # 23 F, 5 min in
+    self.assertEqual(d.kind(True, -5.0, 1800.0), RegenLimit.FULL) # warmed up by now
+    self.assertEqual(d.kind(False, -5.0, 60.0), RegenLimit.NONE)
 
 if __name__ == "__main__":
   unittest.main()

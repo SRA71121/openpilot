@@ -269,6 +269,7 @@ typedef struct UIScene {
   bool eco_detail = false;
   bool eco_regen_coach = true;
   float eco_regen_frac = 0.0f, eco_brake_p = 0.0f;
+  int eco_regen_limited = 0;   // 1 battery full, 2 battery cold (regen held low while the driver asks for more)
   uint64_t eco_coach_frame = 0;
   bool eco_show_score = true, eco_show_motor = true, eco_show_eff = true, eco_show_batt = false;
   float eco_power_kw = -999.0f, eco_batt_avg = 0.0f, eco_batt_shown = 0.0f;

@@ -280,30 +280,36 @@ static void update_state(UIState *s) {
   }
   scene.eco_alive = sm.alive("smartEcoState");
 
-  // Smart Eco fork: smooth the eco bar numbers (~10 s average) and only refresh what's shown once a second,
-  // so they drift instead of flickering with every pedal movement.
+  // Smart Eco fork: smooth the eco bar numbers so they follow the pedal within a few seconds without jumping on every
+  // wobble: motor output and battery draw ~2 s, efficiency and eco score ~4 s. What's shown refreshes twice a second.
   {
-    constexpr float TAU = 10.0f, DT = 1.0f / UI_FREQ;
-    const float k = DT / TAU;
+    constexpr float DT = 1.0f / UI_FREQ, K_FAST = DT / 2.0f, K_SLOW = DT / 4.0f;
     const float mph = sm["carState"].getCarState().getVEgo() * 2.23694f;
     const float kw = scene.eco_drive_kw > -900.0f ? scene.eco_drive_kw : 0.0f;
     if (scene.eco_score >= 0) {
-      scene.eco_score_avg = scene.eco_score_avg < 0 ? scene.eco_score : scene.eco_score_avg + (scene.eco_score - scene.eco_score_avg) * k;
+      scene.eco_score_avg = scene.eco_score_avg < 0 ? scene.eco_score : scene.eco_score_avg + (scene.eco_score - scene.eco_score_avg) * K_SLOW;
     }
-    scene.eco_kw_avg += (kw - scene.eco_kw_avg) * k;
-    scene.eco_batt_avg += ((scene.eco_power_kw > -900.0f ? scene.eco_power_kw : 0.0f) - scene.eco_batt_avg) * k;
-    scene.eco_mph_avg += (mph - scene.eco_mph_avg) * k;
-    if (sm.frame - scene.eco_shown_frame >= UI_FREQ) {
+    scene.eco_kw_avg += (kw - scene.eco_kw_avg) * K_FAST;
+    scene.eco_batt_avg += ((scene.eco_power_kw > -900.0f ? scene.eco_power_kw : 0.0f) - scene.eco_batt_avg) * K_FAST;
+    scene.eco_mph_avg += (mph - scene.eco_mph_avg) * K_FAST;
+    scene.eco_kw_avg_eff += (kw - scene.eco_kw_avg_eff) * K_SLOW;
+    scene.eco_mph_avg_eff += (mph - scene.eco_mph_avg_eff) * K_SLOW;
+    if (sm.frame - scene.eco_shown_frame >= UI_FREQ / 2) {
       scene.eco_shown_frame = sm.frame;
+      scene.eco_score_shown = scene.eco_score_avg;
+      scene.eco_kw_shown = scene.eco_kw_avg;
+      scene.eco_batt_shown = scene.eco_batt_avg;
+      scene.eco_regen_kw_shown = std::max(-scene.eco_kw_avg, 0.0f);
+      // mi/kWh only makes sense while the motor is pulling; coasting/regen shows "--"
+      scene.eco_eff_shown = (scene.eco_kw_avg_eff > 1.0f && scene.eco_mph_avg_eff > 3.0f)
+                              ? std::min(scene.eco_mph_avg_eff / scene.eco_kw_avg_eff, 9.9f) : -1.0f;
+    }
+    if (sm.frame - scene.eco_params_frame >= UI_FREQ) {   // settings that can change while driving: once a second is plenty
+      scene.eco_params_frame = sm.frame;
       scene.rain_mode = Params().getBool("RainMode");  // follows the button; resets when the comma starts
       scene.rain_auto = Params("/dev/shm/params").getBool("RainModeAuto");  // turned on by the wipers
       scene.brake_clean = Params().getBool("BrakeCleanMode");
       scene.lane_offset_btns = Params().getBool("LaneOffsetButtons");
-      scene.eco_score_shown = scene.eco_score_avg;
-      scene.eco_kw_shown = scene.eco_kw_avg;
-      scene.eco_batt_shown = scene.eco_batt_avg;
-      // mi/kWh only makes sense while the motor is pulling; coasting/regen shows "--"
-      scene.eco_eff_shown = (scene.eco_kw_avg > 1.0f && scene.eco_mph_avg > 3.0f) ? std::min(scene.eco_mph_avg / scene.eco_kw_avg, 9.9f) : -1.0f;
     }
   }
   if (sm.updated("frogpilotPlan")) {

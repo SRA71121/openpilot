@@ -2040,6 +2040,21 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
     p.drawPoint(QPointF(c.x(), c.y() + 7));
   }
 
+  // Regen number: fixed just right of the center line (center = full regen, the end of the regen range). Hidden the moment
+  // the friction brakes come in, so a regen number never shows while the brakes are doing the work.
+  {
+    const int cx = full.left() + half;
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0x5A, 0x63, 0x6D));
+    p.drawRect(QRect(cx - 2, full.top(), 4, barH));
+    if (rw == 0 && s.eco_regen_kw_shown >= 1.0f) {
+      p.setFont(InterFont(32, QFont::Bold));
+      p.setPen(QColor(0x39, 0xFF, 0x14));
+      p.drawText(QRect(cx + 18, full.top(), 260, barH), Qt::AlignLeft | Qt::AlignVCenter,
+                 QString("%1 kW").arg(qRound(s.eco_regen_kw_shown)));
+    }
+  }
+
   // Regen held low while the driver asks for more: the battery icon with "Full" or "Cold" inside it, in place of the pulsing
   // battery. Alternates every 0.3 s: dark fill with bright green (Full) or blue (Cold) lettering, then no fill with dark green
   // (Full) or blue (Cold) lettering.

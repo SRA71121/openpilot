@@ -164,7 +164,7 @@ class TestMaintenance(unittest.TestCase):
     c["outside_c"] = 14.0                                  # +21.6 F: recheck
     self.assertIn("pressure", ids())
     card = [r for r in m.reminders(self.s, c, self.t0 + 3 * 86400, 1000.0) if r["id"] == "pressure"][0]
-    self.assertEqual(card["title"], "Tire pressure may be high")
+    self.assertEqual(card["title"], "Tire pressure may be high since your last check")
     m.apply_action(self.s, "done:pressure", self.t0 + 3 * 86400, 1000.0, 14.0)   # rechecked: clears
     self.assertNotIn("pressure", [r["id"] for r in m.reminders(self.s, c, self.t0 + 3 * 86400, 1000.0)])
 
@@ -180,7 +180,7 @@ class TestMaintenance(unittest.TestCase):
     m.apply_action(self.s, "done:pressure:38", self.t0, 1000.0, 10.0)     # 50 F
     c["outside_c"] = -2.0                                                 # 28 F: -22 F, about 36.4 psi
     card = self._pressure_card(c, self.t0 + 86400)
-    self.assertEqual(card["title"], "Tire pressure may be low")
+    self.assertEqual(card["title"], "Tire pressure may be low since your last check")
     self.assertIn("22\u00B0F colder", card["text"])
 
   def test_gas_law_estimate(self):
@@ -197,25 +197,25 @@ class TestMaintenance(unittest.TestCase):
     self.assertIsNone(self._pressure_card(c, self.t0 + 86400))
     c["outside_c"] = 21.0                                                 # 70 F: about 40.9, within 1 of 41
     card = self._pressure_card(c, self.t0 + 86400)
-    self.assertIn("near their max", card["title"])
+    self.assertIn("near the max", card["title"])
     self.assertIn("Never let air out of hot tires", card["text"])
-    self.assertIn("Near max", m.status(self.s, c, self.t0 + 86400, 1000.0)["pressure"])
+    self.assertIn("near max", m.status(self.s, c, self.t0 + 86400, 1000.0)["pressure"])
 
   def test_low_after_cold_snap(self):
     c = cfg()
     m.apply_action(self.s, "done:pressure:38", self.t0, 1000.0, 10.0)     # 50 F
     c["outside_c"] = -8.0                                                 # 18 F: about 34.8 psi
     card = self._pressure_card(c, self.t0 + 86400)
-    self.assertIn("likely low", card["title"])
+    self.assertIn("likely low since your last check", card["title"])
 
   def test_swing_message_has_numbers(self):
     c = cfg()
     m.apply_action(self.s, "done:pressure:38", self.t0, 1000.0, 4.44)
     c["outside_c"] = 16.0                                                 # +21 F
     card = self._pressure_card(c, self.t0 + 86400)
-    self.assertEqual(card["title"], "Tire pressure may be high")
-    self.assertIn("Set to 38 psi at 40", card["text"])
-    self.assertIn("about 40 psi cold", card["text"])
+    self.assertEqual(card["title"], "Tire pressure may be high since your last check")
+    self.assertIn("you entered at your last check: 38 psi at 40", card["text"])
+    self.assertIn("about 40 psi cold. This is an estimate", card["text"])
 
 
 if __name__ == "__main__":

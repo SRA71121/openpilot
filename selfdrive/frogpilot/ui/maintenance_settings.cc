@@ -151,11 +151,10 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
     if (reminders) remindersGroupRows.push_back(r);
     return r;
   };
-  groupRow("tires", tr("Tires"), true);
-  groupRow("visibility", tr("Visibility"), true);
-  groupRow("monthly", tr("Monthly vehicle check"), true);
-  groupRow("battery", tr("12V Battery"), false);
+  groupRow("monthly", tr("Monthly vehicle check"), false);   // also holds the 12V Battery section, so it's always shown
   groupRow("notify", tr("Phone notifications"), false);
+  groupRow("visibility", tr("Visibility"), true);
+  groupRow("tires", tr("Tires and rotation"), true);
 
   auto heading = [&](const QString &group, const QString &text) {
     QLabel *h = new QLabel(text, this);
@@ -171,7 +170,7 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
     return r;
   };
 
-  heading("tires", tr("Tires"));
+  heading("tires", tr("Tires and rotation"));
   MaintRow *tire = addRow("tire_rotation", new MaintRow(tr("Tire rotation"), "MaintTireRotOn", this), "tires");
   tire->addChoices("MaintTireRotInterval", {"2,500", "5,000", "7,500"}, "MaintTireRotCustom", tr("Rotate every how many miles?"));
   QObject::connect(tire->addButton(tr("Rotated"), true), &QPushButton::clicked, [this]() {
@@ -244,12 +243,15 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   });
 
   // ---------- 12V Battery (moved here from Controls: all the battery work in one place) ----------
-  heading("battery", tr("12V Battery"));
+  QLabel *battHeading = new QLabel(tr("12V Battery"), this);
+  battHeading->setStyleSheet("font-size: 54px; font-weight: 600; color: white; padding-top: 30px;");
+  addItem(battHeading);
+  groups["monthly"].push_back(battHeading);
 
   ParamControl *monitorToggle = new ParamControl("Battery12VMonitor", tr("12V Battery Monitor"), tr("Watches the 12V battery while parked: low, cold and repeated-low warnings, the 6-Hour 12V Test, and a history of each battery. Off: no warnings, and the comma always shuts off on your normal timer."), "", this);
   QObject::connect(monitorToggle, &ToggleControl::toggleFlipped, this, &FrogPilotMaintenancePanel::updateVisibility);
   addItem(monitorToggle);
-  groups["battery"].push_back(monitorToggle);
+  groups["monthly"].push_back(monitorToggle);
 
   std::vector<QString> whenOptions{tr("Start the Car"), tr("Park")};
   FrogPilotButtonParamControl *whenControl = new FrogPilotButtonParamControl("Rest12VPromptWhen", tr("12V Test Reminder"), tr("When a 6-Hour 12V Test is due, a reminder pops up while the car is on and in Park. Start the car: right after you start it, before you drive off (the test then runs after your next shutoff). Park: the moment you shift into Park at the end of a drive."), "", whenOptions, 300);
@@ -357,7 +359,7 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   QObject::connect(load->addButton(tr("Fail"), false), &QPushButton::clicked, [this]() {
     confirmDone(tr("Log a failed 12V load test today?"), tr("Log it"), "loadtest:fail");
   });
-  for (QWidget *w : batteryItems) groups["battery"].push_back(w);
+  for (QWidget *w : batteryItems) groups["monthly"].push_back(w);
 
   heading("notify", tr("Phone notifications"));
   // Phone notifications (phone_notifyd): one push per new service reminder, through the free ntfy app
@@ -473,10 +475,12 @@ void FrogPilotMaintenancePanel::refresh() {
     groupRows["visibility"]->setStatus(tr("Windshield: %1 \u00B7 wipers: %2 \u00B7 cabin filter: %3")
                                          .arg(st_("windshield").toLower(), st_("wipers").toLower(), st_("cabin").toLower()),
                                        anyDue({"windshield", "wipers", "cabin"}));
-    groupRows["monthly"]->setStatus(tr("Fluids: %1 \u00B7 emergency kit: %2").arg(st_("monthly").toLower(), st_("kit").toLower()),
-                                    anyDue({"monthly", "kit"}));
     const QString rest = QString::fromStdString(params.get("Rest12VStatus"));
-    groupRows["battery"]->setStatus(params.getBool("Battery12VMonitor") ? (rest.isEmpty() ? tr("No tests yet") : rest) : tr("Monitor off"), false);
+    const QString battery = params.getBool("Battery12VMonitor") ? (rest.isEmpty() ? tr("no tests yet") : rest) : tr("monitor off");
+    groupRows["monthly"]->setStatus(params.getBool("MaintEnabled")
+                                      ? tr("Fluids: %1 \u00B7 emergency kit: %2 \u00B7 12V: %3").arg(st_("monthly").toLower(), st_("kit").toLower(), battery)
+                                      : tr("12V: %1").arg(battery),
+                                    params.getBool("MaintEnabled") && anyDue({"monthly", "kit"}));
     const QString ns = QString::fromStdString(paramsMemory.get("PhoneNotifyStatus"));
     groupRows["notify"]->setStatus(params.getBool("PhoneNotify") ? (ns.isEmpty() ? tr("On") : ns) : tr("Off"), false);
   }

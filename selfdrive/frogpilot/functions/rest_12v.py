@@ -395,9 +395,9 @@ VERDICT_TEXT = {
 
 CHARGE_FIRST = ("Check the terminals: no corrosion between the battery posts and the clamps, and the clamps tight. Then charge "
                 "it fully with a battery charger; plugging in the car DOES NOT fully charge the 12V. Follow the 12V Charging Guide "
-                "(Settings, Service, 12V Battery). Then run the test again. If it's still low after a full charge, the battery itself is the problem. ")
+                "(Settings, Service, Monthly vehicle check). Then run the test again. If it's still low after a full charge, the battery itself is the problem. ")
 
-LOAD_TEST_PREP = "If it's still low, follow the Battery Load Test Guide (Settings, Service, 12V Battery)."
+LOAD_TEST_PREP = "If it's still low, follow the Battery Load Test Guide (Settings, Service, Monthly vehicle check)."
 
 RECHARGE_WINDOW_S = 2 * 86400   # how long the "recharge after the test" note stays up
 
@@ -412,7 +412,7 @@ VERDICT_MEANING = {
                  "warmer or heating pad made for car batteries can help keep a lead-acid battery strong.",
   LOAD_TEST: ("Have the battery load tested before replacing it. First check the terminals: no corrosion between the battery "
               "posts and the clamps, and the clamps tight. Then charge it fully with a battery charger; plugging in the car DOES NOT "
-              "fully charge the 12V. Follow the 12V Charging Guide (Settings, Service, 12V Battery), then run the test again. " + LOAD_TEST_PREP),
+              "fully charge the 12V. Follow the 12V Charging Guide (Settings, Service, Monthly vehicle check), then run the test again. " + LOAD_TEST_PREP),
 }
 
 

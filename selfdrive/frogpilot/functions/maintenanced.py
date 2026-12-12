@@ -28,6 +28,15 @@ def read_cfg(params):
 
 def main():
   params = Params()
+  can_sock = messaging.sub_sock("can", conflate=False)
+  outside_c, outside_t = None, 0.0   # smoothed outside temperature (C) and when it was last read from the car
+  try:
+    last = json.loads(params.get("OutsideTempLast", encoding="utf8") or "null")
+    if last:
+      outside_c, outside_t = float(last["c"]), float(last["t"])
+  except (ValueError, TypeError, KeyError):
+    pass
+  last_temp_save = 0.0
   params_storage = Params("/persist/comma/params")
   params_memory = Params("/dev/shm/params")
   sm = messaging.SubMaster(["deviceState"])
@@ -50,14 +59,29 @@ def main():
       dirty = True
     started_prev = started
 
+    # Outside air temperature from the car (only while it's on); smoothed so a heat-soaked first reading doesn't count much
+    for msg in messaging.drain_sock(can_sock):
+      for c in msg.can:
+        if c.src == 0 and c.address == mt.OUTSIDE_TEMP_ADDR:
+          t = mt.outside_temp_c(bytes(c.dat))
+          if t is not None:
+            fresh = outside_c is None or now - outside_t > 600
+            outside_c = t if fresh else outside_c + 0.02 * (t - outside_c)
+            outside_t = now
+    if started and outside_c is not None and now - last_temp_save > 60:
+      last_temp_save = now
+      params.put("OutsideTempLast", json.dumps({"c": round(outside_c, 1), "t": int(outside_t)}))
+      params_memory.put("OutsideTempC", f"{outside_c:.1f}")
+
     if tick % 10 == 0:
       km = float(params.get("FrogPilotKilometers", encoding="utf8") or km)
       cfg = read_cfg(params)
+    cfg["outside_c"] = outside_c if (outside_c is not None and now - outside_t < mt.OUTSIDE_TEMP_MAX_AGE) else None
 
     action = params_memory.get("MaintAction", encoding="utf8")
     if action:
       params_memory.remove("MaintAction")
-      if mt.apply_action(state, action, now, km):
+      if mt.apply_action(state, action, now, km, cfg.get("outside_c")):
         dirty = True
         if action == "done:windshield":
           params.put("WindshieldCleanedDay", time.strftime("%Y-%m-%d"))

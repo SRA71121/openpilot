@@ -24,6 +24,9 @@ WINDSHIELD_MONTHS = [1, 3]
 MONTHLY_DAYS = 30
 KIT_DAYS = 91
 RECHECK_MI = 50.0
+OUTSIDE_TEMP_ADDR = 0x3FC   # outside air temperature on bus 0: byte 3, raw / 2 - 40 = deg C (matches the dash within ~1 C)
+OUTSIDE_TEMP_MAX_AGE = 12 * 3600   # an older reading is too stale to compare against
+SWING_F = 20.0   # outside temperature change since the last pressure check that calls for a recheck (~2 psi)
 COUNTDOWN_MI = [500, 250, 100, 50, 25, 0]
 
 TIME_ITEMS = ("pressure", "monthly", "cabin", "brake_fluid", "wipers", "kit", "windshield")
@@ -89,6 +92,27 @@ def config_from(cfg):
   }
 
 
+def outside_temp_c(dat: bytes):
+  """0x3FC carries the same value in bytes 3, 4, 6 and 7; only trust it when they agree."""
+  if len(dat) < 8 or not (dat[3] == dat[4] == dat[6] == dat[7]) or dat[3] in (0x00, 0xFF):
+    return None
+  return dat[3] / 2.0 - 40.0
+
+
+def c_to_f(c):
+  return c * 9 / 5 + 32
+
+
+def temp_swing_f(s, cfg):
+  """(F at the last pressure check, F now) if the outside temperature has moved SWING_F or more since then."""
+  then_c = s["items"]["pressure"].get("temp_c")
+  now_c = cfg.get("outside_c")
+  if then_c is None or now_c is None:
+    return None
+  then_f, now_f = c_to_f(then_c), c_to_f(now_c)
+  return (then_f, now_f) if abs(now_f - then_f) >= SWING_F else None
+
+
 def pressure_days(month=None) -> int:
   """Tire pressure check: every 2 weeks November through March (cold drops pressure), every 3 weeks April through October.
   Same season split as the Power Ceiling."""
@@ -147,7 +171,7 @@ def _days_left(s, item, days, now):
   return days - (now - s["items"][item]["t"]) / DAY
 
 
-def apply_action(s, action, now, km):
+def apply_action(s, action, now, km, temp_c=None):
   """action strings come from the UI: done:<item>, ack:<item>, later:<item>, odo:<miles>,
   lastrot:<odometer miles>, loadtest:pass|fail. Returns True if state changed."""
   if not action or ":" not in action:
@@ -173,6 +197,8 @@ def apply_action(s, action, now, km):
       s["after_rot"]["stage"] = 2 if st == 1 else 0
     elif arg in s["items"]:
       s["items"][arg].update({"t": now, "km": km})
+      if arg == "pressure":
+        s["items"]["pressure"]["temp_c"] = round(temp_c, 1) if temp_c is not None else None   # for the temperature-swing recheck
     else:
       return False
     if arg in s["snoozed"]:
@@ -268,8 +294,14 @@ def reminders(s, cfg, now, km):
     add("after_rotation", "Re-check lug nut torque",
         f"{cfg['torque']:.0f} ft-lb. It's been 50 miles since the rotation.", "Checked", "done:after_rotation")
 
+  swing = temp_swing_f(s, cfg)
   if _days_left(s, "pressure", cfg["pressure_days"], now) <= 0:
     add("pressure", "Time to check tire pressures", f"Target {cfg['psi']:g} psi (cold).", "Checked", "done:pressure")
+  elif swing is not None:
+    then_f, now_f = swing
+    add("pressure", "Big temperature change since your last pressure check",
+        f"{then_f:.0f}\u00B0F then, {now_f:.0f}\u00B0F now. Tire pressure changes about 1 psi for every 10\u00B0F. "
+        f"Recheck your tires cold. Target {cfg['psi']:g} psi.", "Checked", "done:pressure")
   if _days_left(s, "monthly", MONTHLY_DAYS, now) <= 0:
     add("monthly", "Monthly vehicle check",
         "Check fluid levels: coolant, brake fluid, washer fluid. See your owner's manual for proper levels and service intervals.",
@@ -311,6 +343,10 @@ def status(s, cfg, now, km):
     d = _days_left(s, item, n, now)
     return "Due now" if d <= 0 else f"Due in {_fmt_days(d)}"
   st["pressure"] = days("pressure", cfg["pressure_days"])
+  if s["items"]["pressure"].get("temp_c") is not None:
+    st["pressure"] += f" \u00B7 checked at {c_to_f(s['items']['pressure']['temp_c']):.0f}\u00B0F"
+  if temp_swing_f(s, cfg):
+    st["pressure"] = "Recheck: big temperature change"
   st["monthly"] = days("monthly", MONTHLY_DAYS)
   cabin_left = cfg["cabin_mi"] - (km - s["items"]["cabin"]["km"]) * KM_TO_MI
   cabin_days = _days_left(s, "cabin", CABIN_MAX_DAYS, now)

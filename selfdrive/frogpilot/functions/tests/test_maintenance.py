@@ -149,5 +149,31 @@ class TestMaintenance(unittest.TestCase):
     self.assertEqual(m.pressure_days(10), 21)
 
 
+  def test_outside_temp_from_car(self):
+    self.assertAlmostEqual(m.outside_temp_c(bytes.fromhex("0c00005d5d205d5d")), 6.5)
+    self.assertIsNone(m.outside_temp_c(bytes.fromhex("0c00005d5c205d5d")))   # bytes disagree
+    self.assertIsNone(m.outside_temp_c(bytes.fromhex("0c00")))
+
+  def test_temperature_swing_asks_for_a_recheck(self):
+    c = cfg()
+    c["outside_c"] = 2.0                                   # 35.6 F when checked
+    m.apply_action(self.s, "done:pressure", self.t0, 1000.0, 2.0)
+    ids = lambda: [r["id"] for r in m.reminders(self.s, c, self.t0 + 3 * 86400, 1000.0)]
+    c["outside_c"] = 10.0                                  # +14 F: not enough
+    self.assertNotIn("pressure", ids())
+    c["outside_c"] = 14.0                                  # +21.6 F: recheck
+    self.assertIn("pressure", ids())
+    card = [r for r in m.reminders(self.s, c, self.t0 + 3 * 86400, 1000.0) if r["id"] == "pressure"][0]
+    self.assertIn("temperature change", card["title"])
+    m.apply_action(self.s, "done:pressure", self.t0 + 3 * 86400, 1000.0, 14.0)   # rechecked: clears
+    self.assertNotIn("pressure", [r["id"] for r in m.reminders(self.s, c, self.t0 + 3 * 86400, 1000.0)])
+
+  def test_no_temperature_no_swing_reminder(self):
+    c = cfg()
+    m.apply_action(self.s, "done:pressure", self.t0, 1000.0, None)
+    c["outside_c"] = 30.0
+    self.assertNotIn("pressure", [r["id"] for r in m.reminders(self.s, c, self.t0 + 86400, 1000.0)])
+
+
 if __name__ == "__main__":
   unittest.main()

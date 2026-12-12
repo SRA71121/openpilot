@@ -228,6 +228,8 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"MaintAction", CLEAR_ON_MANAGER_START},
     {"MaintReminders", CLEAR_ON_MANAGER_START},
     {"MaintStatus", CLEAR_ON_MANAGER_START},
+    {"OutsideTempLast", PERSISTENT},
+    {"OutsideTempC", CLEAR_ON_MANAGER_START},
     {"PhoneNotify", PERSISTENT},
     {"PhoneNotifyChannel", PERSISTENT},
     {"PhoneNotifyTest", CLEAR_ON_MANAGER_START},

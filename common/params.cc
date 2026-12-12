@@ -225,6 +225,7 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"MaintPressureTarget", PERSISTENT},
     {"MaintTireMaxPsi", PERSISTENT},
     {"MaintPlacardPsi", PERSISTENT},
+    {"MaintAbovePlacardAck", PERSISTENT},
     {"MaintTireBrand", PERSISTENT},
     {"MaintTireModel", PERSISTENT},
     {"MaintTireSize", PERSISTENT},

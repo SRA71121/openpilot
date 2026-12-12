@@ -63,6 +63,7 @@ private:
   std::vector<QWidget*> itemRows;      // hidden when the master switch is off
   QPushButton *torqueBtn, *psiBtn;
   double askTireMax();   // returns 0 if cancelled
+  bool acceptAbovePlacard(double psi);   // false if the driver declined
   bool editTires();      // false if the required max pressure wasn't entered
   MaintRow *cleanRow = nullptr;
   MaintRow *notifyRow = nullptr;

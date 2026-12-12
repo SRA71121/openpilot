@@ -224,7 +224,9 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
       ConfirmationDialog::alert(tr("That's above your safe range (up to %1 psi; your tires' max is %2 psi).").arg(safeTop).arg(tmax), this);
       return;
     }
-    if (ok && n >= 20 && n <= 60) params.put("MaintPressureTarget", QString::number(qRound(n * 2) / 2.0).toStdString());
+    if (ok && n >= 20 && n <= 60 && acceptAbovePlacard(qRound(n * 2) / 2.0)) {
+      params.put("MaintPressureTarget", QString::number(qRound(n * 2) / 2.0).toStdString());
+    }
     refresh();
   });
   QObject::connect(after->addButton(tr("Checked"), true), &QPushButton::clicked, [this]() {
@@ -244,6 +246,8 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
       tr("parked 3+ hours, or driven less than a mile. Right after driving, tires read 3-6 psi higher, so numbers at the gas "
          "station after a drive aren't the real cold pressure.") + "<br><br>" +
       "<b>" + tr("Safe range: from your door sticker pressure up to 10% under your tires' max (50 psi max: up to 45).") + "</b> " +
+      tr("The door sticker pressure is the vehicle manufacturer's recommendation. Running above it is your choice and at "
+         "your own risk; the creators and developers of this software accept no liability. ") +
       tr("The door sticker pressure is set so the tires carry the car's full rated load, so never run below it. "
          "Loaded up? Keep the total weight of people and cargo under the limit on your door sticker. Towing: check your "
          "owner's manual first.") + "<br><br>" +
@@ -281,6 +285,7 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
                                         "safely.").arg(placard), tr("Yes, I Checked"), this)) {
       return;
     }
+    if (!acceptAbovePlacard(qRound(psi * 2) / 2.0)) return;
     sendAction(QString("done:pressure:%1").arg(qRound(psi * 2) / 2.0));
   });
   QLabel *psiWarning = new QLabel("<span style=\"background-color:#FFD000; color:#000000;\">&nbsp;\u26A0\uFE0F " +
@@ -462,6 +467,26 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   timer = new QTimer(this);
   QObject::connect(timer, &QTimer::timeout, this, &FrogPilotMaintenancePanel::refresh);
   updateVisibility();
+}
+
+bool FrogPilotMaintenancePanel::acceptAbovePlacard(double psi) {
+  // Above the manufacturer's recommended (door sticker) pressure: the driver accepts the risk. Asked again only for a
+  // higher pressure than the one already accepted; the acceptance is saved with the date.
+  const double placard = QString::fromStdString(params.get("MaintPlacardPsi")).toDouble();
+  if (placard <= 0 || psi <= placard) return true;
+  const QJsonObject ack = QJsonDocument::fromJson(QByteArray::fromStdString(params.get("MaintAbovePlacardAck"))).object();
+  if (ack.value("psi").toDouble() >= psi && ack.value("placard").toDouble() == placard) return true;
+  const QString text = tr("%1 psi is the pressure on your door sticker, recommended by the vehicle manufacturer. You entered %2 psi.\n\n"
+                          "Running above the recommended pressure is your choice and at your own risk. By tapping I Accept, you "
+                          "acknowledge that you do so at your own risk, and that the creators and developers of this software "
+                          "accept no liability.").arg(placard).arg(psi);
+  if (!ConfirmationDialog::confirm(text, tr("I Accept"), this)) return false;
+  QJsonObject rec;
+  rec["psi"] = psi;
+  rec["placard"] = placard;
+  rec["t"] = (double)QDateTime::currentSecsSinceEpoch();
+  params.put("MaintAbovePlacardAck", QJsonDocument(rec).toJson(QJsonDocument::Compact).toStdString());
+  return true;
 }
 
 bool FrogPilotMaintenancePanel::editTires() {

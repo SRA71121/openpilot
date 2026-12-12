@@ -2040,19 +2040,25 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
     p.drawPoint(QPointF(c.x(), c.y() + 7));
   }
 
-  // Regen held low while the driver asks for more: the battery icon with "Full" (dark green) or "Cold" (blue) inside it,
-  // steady, in place of the pulsing battery
+  // Regen held low while the driver asks for more: the battery icon with "Full" or "Cold" inside it, in place of the pulsing
+  // battery. Alternates every 0.3 s: dark fill with bright green (Full) or blue (Cold) lettering, then no fill with dark green
+  // (Full) or blue (Cold) lettering.
   if (s.eco_regen_limited > 0) {
+    static QElapsedTimer blink;
+    if (!blink.isValid()) blink.start();
+    const bool filled = (blink.elapsed() / 300) % 2 == 0;
     const bool cold = s.eco_regen_limited == 2;
     const int bw = 112, bh = 34;
     const QRectF body(full.left() + 16, full.center().y() - bh / 2.0, bw, bh);
-    const bool onGreen = gw >= body.right() + 12;   // dark green reads on the green bar; on the gray bar use bright green
-    const QColor c = cold ? QColor(30, 120, 255) : (onGreen ? QColor(0x0B, 0x2A, 0x04) : QColor(0x39, 0xFF, 0x14));
+    const bool onGreen = gw >= body.right() + 12;   // dark green only reads on the green bar
+    const QColor dark(0x0B, 0x2A, 0x04);
+    const QColor bright = cold ? QColor(30, 120, 255) : QColor(0x39, 0xFF, 0x14);
+    const QColor c = (filled || cold || !onGreen) ? bright : dark;
     p.setPen(QPen(c, 4.0));
-    p.setBrush(Qt::NoBrush);
+    p.setBrush(filled ? QBrush(dark) : QBrush(Qt::NoBrush));
     p.drawRoundedRect(body, 4, 4);
     p.setPen(Qt::NoPen);
-    p.setBrush(c);
+    p.setBrush(filled ? dark : c);
     p.drawRect(QRectF(body.right() + 2, body.center().y() - 7, 6, 14));
     p.setFont(InterFont(26, QFont::Bold));
     p.setPen(c);

@@ -289,6 +289,11 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   addItem(monitorToggle);
   groups["monthly"].push_back(monitorToggle);
 
+  // The car's outside temperature (read while it's on): compare with the dash; the 12V test uses it for warm or cold
+  outsideTempLabel = new LabelControl(tr("Outside temperature (from the car)"), "");
+  addItem(outsideTempLabel);
+  batteryItems.push_back(outsideTempLabel);
+
   std::vector<QString> whenOptions{tr("Start the Car"), tr("Park")};
   FrogPilotButtonParamControl *whenControl = new FrogPilotButtonParamControl("Rest12VPromptWhen", tr("12V Test Reminder"), tr("When a 6-Hour 12V Test is due, a reminder pops up while the car is on and in Park. Start the car: right after you start it, before you drive off (the test then runs after your next shutoff). Park: the moment you shift into Park at the end of a drive."), "", whenOptions, 300);
   addItem(whenControl);
@@ -455,6 +460,18 @@ void FrogPilotMaintenancePanel::updateVisibility() {
 void FrogPilotMaintenancePanel::refresh() {
   refreshRestTest();
   refreshLastCharge();
+  if (outsideTempLabel) {
+    const QJsonObject last = QJsonDocument::fromJson(QByteArray::fromStdString(params.get("OutsideTempLast"))).object();
+    if (last.contains("c") && last.contains("t")) {
+      const double f = last.value("c").toDouble() * 9.0 / 5.0 + 32.0;
+      const qint64 ago = std::max<qint64>(0, QDateTime::currentSecsSinceEpoch() - (qint64)last.value("t").toDouble());
+      const QString when = ago < 120 ? tr("just now") : ago < 7200 ? tr("%1 min ago").arg(ago / 60)
+                         : ago < 2 * 86400 ? tr("%1 h ago").arg(ago / 3600) : tr("%1 days ago").arg(ago / 86400);
+      outsideTempLabel->setText(QString("%1\u00B0F \u00B7 %2").arg(qRound(f)).arg(when));
+    } else {
+      outsideTempLabel->setText(tr("Not read yet: drive once"));
+    }
+  }
   // Brake Clean Mode switches itself off after 30 minutes: keep the switch in step
   if (cleanRow && cleanRow->toggle && cleanRow->toggle->on != params.getBool("BrakeCleanMode")) {
     cleanRow->toggle->togglePosition();

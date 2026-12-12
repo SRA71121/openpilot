@@ -241,7 +241,7 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
       "<b>" + tr("Only add or adjust air with the car fully stopped and the tires cold:") + "</b> " +
       tr("parked 3+ hours, or driven less than a mile. Right after driving, tires read 3-6 psi higher, so numbers at the gas "
          "station after a drive aren't the real cold pressure.") + "<br><br>" +
-      "<b>" + tr("Safe range: from your door sticker pressure up to 2 psi under your tires' max.") + "</b> " +
+      "<b>" + tr("Safe range: from your door sticker pressure up to 10% under your tires' max (50 psi max: up to 45).") + "</b> " +
       tr("The door sticker pressure is set so the tires carry the car's full rated load, so never run below it. "
          "Loaded up? Keep the total weight of people and cargo under the limit on your door sticker. Towing: check your "
          "owner's manual first.") + "<br><br>" +
@@ -277,9 +277,10 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
                                         "safely.").arg(placard), tr("Yes, I Checked"), this)) {
       return;
     }
-    if (psi >= tmax - 2 &&
-        !ConfirmationDialog::confirm(tr("That's close to your tires' max (%1 psi). Tires set this high have no room for warm days. "
-                                        "Are you sure?").arg(tmax), tr("Yes, I Checked"), this)) {
+    const double top = std::max(qRound(tmax * 0.9 * 2) / 2.0, placard);   // safe range top: 10% under the max, never below the sticker
+    if (psi > top &&
+        !ConfirmationDialog::confirm(tr("That's above your safe range (up to %1 psi; your tires' max is %2 psi). Tires set "
+                                        "this high have little room for warm days. Are you sure?").arg(top).arg(tmax), tr("Yes, I Checked"), this)) {
       return;
     }
     sendAction(QString("done:pressure:%1").arg(qRound(psi * 2) / 2.0));
@@ -613,7 +614,7 @@ void FrogPilotMaintenancePanel::refresh() {
       if (placard > 0) parts << tr("door sticker %1 psi").arg(placard);
       if (!st.value("tire_install").toString().isEmpty()) parts << st.value("tire_install").toString();
       QString text = tmax > 0 ? parts.join(" \u00B7 ") : tr("Tap Edit: the \"Max. Press.\" on your tire's sidewall is needed for pressure checks");
-      if (tmax > 0 && placard > 0) text += "\n" + tr("Safe range: %1\u2013%2 psi (door sticker to 2 under your tires' max)").arg(placard).arg(tmax - 2);
+      if (tmax > 0 && placard > 0) text += "\n" + tr("Safe range: %1\u2013%2 psi (door sticker to 10% under your tires' max)").arg(placard).arg(std::max(qRound(tmax * 0.9 * 2) / 2.0, placard));
       row->setStatus(text, tmax <= 0);
       continue;
     }

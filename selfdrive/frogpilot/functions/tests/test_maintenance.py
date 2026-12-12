@@ -193,8 +193,8 @@ class TestMaintenance(unittest.TestCase):
   def test_near_max_warning(self):
     c = cfg(MaintTireMaxPsi="41")
     m.apply_action(self.s, "done:pressure:38", self.t0, 1000.0, 4.44)      # 38 psi at 40 F
-    c["outside_c"] = 10.0                                                 # 50 F: about 39.1 psi
-    self.assertIsNone(self._pressure_card(c, self.t0 + 86400))
+    c["outside_c"] = 10.0                                                 # 50 F: about 39.1 psi, over the 38 safe top
+    self.assertIn("above your safe range", self._pressure_card(c, self.t0 + 86400)["title"])   # 41 max: top = sticker 38
     c["outside_c"] = 21.0                                                 # 70 F: about 40.9, within 1 of 41
     card = self._pressure_card(c, self.t0 + 86400)
     self.assertIn("near the max", card["title"])
@@ -225,6 +225,23 @@ class TestMaintenance(unittest.TestCase):
     self.assertEqual(m.tire_miles_left(self.s, c, 5000.0), c["tire_mi"])  # rotation count starts over
     self.assertIn("installed", m.status(self.s, c, self.t0 + 2 * 86400, 5000.0 + 160.9)["tire_install"])
     self.assertIn("100 mi ago", m.status(self.s, c, self.t0 + 2 * 86400, 5000.0 + 160.9)["tire_install"])
+
+
+  def test_safe_range_top(self):
+    self.assertEqual(m.safe_top(50), 45)
+    self.assertEqual(m.safe_top(51), 46)
+    self.assertEqual(m.safe_top(44), 39.5)
+    self.assertEqual(m.safe_top(41, 38), 38)     # never below the door sticker
+
+  def test_above_safe_range_warning(self):
+    c = cfg(MaintTireMaxPsi="50")
+    m.apply_action(self.s, "done:pressure:43.5", self.t0, 1000.0, 4.44)    # 43.5 at 40 F
+    c["outside_c"] = 10.0                                                   # 50 F: about 44.6, under 45
+    self.assertIsNone(self._pressure_card(c, self.t0 + 86400))
+    c["outside_c"] = 13.0                                                   # 55 F: about 45.4
+    card = self._pressure_card(c, self.t0 + 86400)
+    self.assertIn("above your safe range", card["title"])
+    self.assertIn("45 psi", card["text"])
 
 
 if __name__ == "__main__":

@@ -26,8 +26,10 @@ KIT_DAYS = 91
 RECHECK_MI = 50.0
 OUTSIDE_TEMP_ADDR = 0x3FC   # outside air temperature on bus 0: byte 3, raw / 2 - 40 = deg C (matches the dash within ~1 C)
 OUTSIDE_TEMP_MAX_AGE = 12 * 3600   # an older reading is too stale to compare against
+OUTSIDE_TEMP_SETTLE_S = 5 * 60     # ignore it this long after the car starts: parked in the sun it reads ~70 F until air moves
 SWING_F = 20.0   # outside temperature change since the last pressure check that calls for a recheck (~2 psi)
 NEAR_MAX_PSI = 1.0   # estimated cold pressure this close to the sidewall max: critical warning
+SAFE_TOP_FRAC = 0.90 # top of the safe range: 10% under the sidewall max (50 -> 45)
 LOW_PSI = 3.0        # estimated cold pressure this far under what was set: recheck and top off
 ATM_PSI = 14.7
 COUNTDOWN_MI = [500, 250, 100, 50, 25, 0]
@@ -93,6 +95,7 @@ def config_from(cfg):
     "torque": num("MaintLugTorque", 100),
     "psi": num("MaintPressureTarget", 38),
     "tire_max": num("MaintTireMaxPsi", 0),   # "Max. Press." from the tire sidewall; 0 = not entered yet
+    "placard": num("MaintPlacardPsi", 38),   # door sticker pressure
   }
 
 
@@ -135,6 +138,11 @@ def _from_entered(est):
   set_psi, then_f, now_f, p = est
   return (f"Estimated from the pressure you entered at your last check: {set_psi:g} psi at {then_f:.0f}\u00B0F. "
           f"At {now_f:.0f}\u00B0F that's about {p:.0f} psi cold. This is an estimate, not a measurement. ")
+
+
+def safe_top(tire_max, placard=0.0):
+  """Top of the safe range, to the half psi: 10% under the sidewall max, but never below the door sticker pressure."""
+  return max(round(tire_max * SAFE_TOP_FRAC * 2) / 2, placard)
 
 
 def pressure_days(month=None) -> int:
@@ -338,6 +346,11 @@ def reminders(s, cfg, now, km):
     add("pressure", "Tire pressure may be near the max since your last check",
         _from_entered(est) + f"Your tires' max is {tmax:g} psi. Check them cold with a gauge and let air out to your normal "
         "pressure. Never let air out of hot tires.", "Checked", "done:pressure")
+  elif est and tmax > 0 and est[3] > safe_top(tmax, cfg["placard"]):
+    add("pressure", "Tire pressure may be above your safe range since your last check",
+        _from_entered(est) + f"Your safe range tops out at {safe_top(tmax, cfg['placard']):g} psi (your tires' max is {tmax:g} psi). "
+        "Check them cold with a gauge and let air out to your normal pressure. Never let air out of hot tires.",
+        "Checked", "done:pressure")
   elif _days_left(s, "pressure", cfg["pressure_days"], now) <= 0:
     add("pressure", "Time to check tire pressures", f"Target {cfg['psi']:g} psi (cold).", "Checked", "done:pressure")
   elif est and est[3] <= est[0] - LOW_PSI:
@@ -405,6 +418,8 @@ def status(s, cfg, now, km):
     st["pressure"] = (("May be high" if warmer else "May be low") + " since last check" +
                       (f": about {est[3]:.0f} psi (estimate)" if est else ": recheck cold"))
   tmax = cfg.get("tire_max") or 0
+  if est and tmax > 0 and est[3] > safe_top(tmax, cfg["placard"]):
+    st["pressure"] = f"May be above safe range since last check: about {est[3]:.0f} psi (estimate)"
   if est and tmax > 0 and est[3] >= tmax - NEAR_MAX_PSI:
     st["pressure"] = f"May be near max since last check: about {est[3]:.0f} of {tmax:g} psi (estimate)"
   st["monthly"] = days("monthly", MONTHLY_DAYS)

@@ -18,7 +18,7 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.frogpilot.functions import maintenance as mt
 
 CFG_KEYS = ["MaintEnabled", "MaintTireRotInterval", "MaintTireRotCustom", "MaintCabinCustom", "MaintPressureWeeks", "MaintCabinInterval", "MaintBrakeFluidYears",
-            "MaintWipersMonths", "MaintLugTorque", "MaintPressureTarget", "MaintTireMaxPsi", "MaintWindshieldMonths",
+            "MaintWipersMonths", "MaintLugTorque", "MaintPressureTarget", "MaintTireMaxPsi", "MaintPlacardPsi", "MaintWindshieldMonths",
             "WindshieldHazy"] + list(mt.ITEM_PARAM.values())
 
 
@@ -37,6 +37,7 @@ def main():
   except (ValueError, TypeError, KeyError):
     pass
   last_temp_save = 0.0
+  started_t = 0.0
   params_storage = Params("/persist/comma/params")
   params_memory = Params("/dev/shm/params")
   sm = messaging.SubMaster(["deviceState"])
@@ -57,12 +58,13 @@ def main():
     if started and not started_prev:
       mt.new_drive(state)
       dirty = True
+      started_t = now
     started_prev = started
 
     # Outside air temperature from the car (only while it's on); smoothed so a heat-soaked first reading doesn't count much
     for msg in messaging.drain_sock(can_sock):
       for c in msg.can:
-        if c.src == 0 and c.address == mt.OUTSIDE_TEMP_ADDR:
+        if c.src == 0 and c.address == mt.OUTSIDE_TEMP_ADDR and started and now - started_t > mt.OUTSIDE_TEMP_SETTLE_S:
           t = mt.outside_temp_c(bytes(c.dat))
           if t is not None:
             fresh = outside_c is None or now - outside_t > 600

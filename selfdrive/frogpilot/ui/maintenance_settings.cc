@@ -208,7 +208,18 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
     refresh();
   };
   QObject::connect(torqueBtn, &QPushButton::clicked, [=]() { editNum("MaintLugTorque", tr("Lug nut torque (ft-lb)"), 40, 200); });
-  QObject::connect(psiBtn, &QPushButton::clicked, [=]() { editNum("MaintPressureTarget", tr("Cold tire pressure (psi)"), 20, 60); });
+  QObject::connect(psiBtn, &QPushButton::clicked, [this]() {
+    // No pressure advice: the driver checks their own car and tires first
+    if (!ConfirmationDialog::confirm(tr("Have you checked the pressure on your driver's door-jamb sticker and the maximum printed "
+                                        "on your tire's sidewall?\n\nNever set it above the sidewall maximum."), tr("I've Checked"), this)) {
+      return;
+    }
+    QString v = InputDialog::getText(tr("Cold tire pressure (psi)"), this, tr("20 to 60, half psi allowed"), false, 1,
+                                     QString::fromStdString(params.get("MaintPressureTarget")));
+    bool ok; double n = v.toDouble(&ok);
+    if (ok && n >= 20 && n <= 60) params.put("MaintPressureTarget", QString::number(qRound(n * 2) / 2.0).toStdString());
+    refresh();
+  });
   QObject::connect(after->addButton(tr("Checked"), true), &QPushButton::clicked, [this]() {
     confirmDone(tr("Lug nuts torqued and pressures set?"), tr("Checked"), "done:after_rotation");
   });
@@ -217,6 +228,15 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   QObject::connect(pressure->addButton(tr("Checked"), true), &QPushButton::clicked, [this]() {
     confirmDone(tr("Tire pressures checked today?"), tr("Checked"), "done:pressure");
   });
+  QLabel *psiWarning = new QLabel("<span style=\"background-color:#FFD000; color:#000000;\">&nbsp;\u26A0\uFE0F " +
+    tr("Set your tires to the pressure on your <b>driver's door-jamb sticker</b>, checked cold. <b>Never go above the "
+       "\"Max. Press.\" printed on the tire's sidewall.</b> Don't use numbers from online posts or videos; every tire and car "
+       "is different.") + "&nbsp;</span>", this);
+  psiWarning->setWordWrap(true);
+  psiWarning->setStyleSheet("font-size: 38px; padding: 0 0 10px 0;");
+  addItem(psiWarning);
+  itemRows.push_back(psiWarning);
+  groups["monthly"].push_back(psiWarning);
 
   // Brake Clean Mode: not a reminder - a 30-minute mode where openpilot does all its slowing on the friction brakes
   cleanRow = new MaintRow(tr("Brake clean mode"), "BrakeCleanMode", this, tr("Off"));

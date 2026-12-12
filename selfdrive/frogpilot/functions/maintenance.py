@@ -262,14 +262,14 @@ def reminders(s, cfg, now, km):
   ar = s["after_rot"]
   if ar["stage"] == 1:
     add("after_rotation", "Check lug nuts and tire pressures",
-        f"Torque lug nuts to {cfg['torque']:.0f} ft-lb and set tires to {cfg['psi']:.0f} psi.",
+        f"Torque lug nuts to {cfg['torque']:.0f} ft-lb and set tires to {cfg['psi']:g} psi.",
         "Checked", "done:after_rotation")
   elif ar["stage"] == 2 and ar["km"] is not None and (km - ar["km"]) * KM_TO_MI >= RECHECK_MI:
     add("after_rotation", "Re-check lug nut torque",
         f"{cfg['torque']:.0f} ft-lb. It's been 50 miles since the rotation.", "Checked", "done:after_rotation")
 
   if _days_left(s, "pressure", cfg["pressure_days"], now) <= 0:
-    add("pressure", "Time to check tire pressures", f"Target {cfg['psi']:.0f} psi (cold).", "Checked", "done:pressure")
+    add("pressure", "Time to check tire pressures", f"Target {cfg['psi']:g} psi (cold).", "Checked", "done:pressure")
   if _days_left(s, "monthly", MONTHLY_DAYS, now) <= 0:
     add("monthly", "Monthly vehicle check",
         "Check fluid levels: coolant, brake fluid, washer fluid. See your owner's manual for proper levels and service intervals.",

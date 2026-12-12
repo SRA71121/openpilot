@@ -57,6 +57,7 @@ private:
   std::vector<QWidget*> itemRows;      // hidden when the master switch is off
   QPushButton *torqueBtn, *psiBtn;
   MaintRow *cleanRow = nullptr;
+  MaintRow *notifyRow = nullptr;
 
   QTimer *timer;
   Params params;

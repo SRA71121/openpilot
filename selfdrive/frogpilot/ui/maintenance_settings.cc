@@ -4,6 +4,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QVBoxLayout>
 
 #include "selfdrive/ui/qt/widgets/input.h"
@@ -223,6 +225,28 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   cleanRow->setStatus(tr("On: cruise slows with the brake pads only. Ends after 30 min of cruise."), false);
   addItem(cleanRow);  // always shown, even with reminders off - it's a mode, not a reminder
 
+  // Phone notifications (phone_notifyd): one push per new service reminder, through the free ntfy app
+  notifyRow = new MaintRow(tr("Phone notifications"), "PhoneNotify", this, tr("Off"));
+  QObject::connect(notifyRow->addButton(tr("Set Up"), false), &QPushButton::clicked, [this]() {
+    QString current = QString::fromStdString(params.get("PhoneNotifyChannel"));
+    if (current.isEmpty()) {
+      const QString chars = "abcdefghjkmnpqrstuvwxyz23456789";
+      current = "bolt-";
+      for (int i = 0; i < 10; i++) current += chars[QRandomGenerator::global()->bounded(chars.size())];
+    }
+    QString v = InputDialog::getText(tr("Channel name"), this,
+                                     tr("Subscribe to this same name in the free ntfy app on your phone. Keep it hard to guess."),
+                                     false, 6, current);
+    v.remove(QRegularExpression("[^A-Za-z0-9_-]"));
+    if (!v.isEmpty()) params.put("PhoneNotifyChannel", v.left(64).toStdString());
+    refresh();
+  });
+  QObject::connect(notifyRow->addButton(tr("Test"), false), &QPushButton::clicked, [this]() {
+    paramsMemory.putBool("PhoneNotifyTest", true);
+    QTimer::singleShot(1500, this, &FrogPilotMaintenancePanel::refresh);
+  });
+  addItem(notifyRow);  // always shown: it covers the 12V reminders too
+
   QLabel *later = new QLabel(tr("Coming later: temperature-swing pressure note · snow/ice startup notice"), this);
   later->setWordWrap(true);
   later->setStyleSheet("font-size: 34px; color: #7A7A7A; padding: 10px 0;");
@@ -254,6 +278,11 @@ void FrogPilotMaintenancePanel::refresh() {
   if (cleanRow && cleanRow->toggle && cleanRow->toggle->on != params.getBool("BrakeCleanMode")) {
     cleanRow->toggle->togglePosition();
     cleanRow->refreshEnabled();
+  }
+  if (notifyRow) {
+    if (notifyRow->toggle && notifyRow->toggle->on != params.getBool("PhoneNotify")) notifyRow->toggle->togglePosition();
+    QString ns = QString::fromStdString(paramsMemory.get("PhoneNotifyStatus"));
+    notifyRow->setStatus(ns.isEmpty() ? tr("One notification per service reminder, sent through the free ntfy app") : ns, false);
   }
   const QJsonObject st = QJsonDocument::fromJson(QByteArray::fromStdString(paramsMemory.get("MaintStatus"))).object();
   QStringList due;

@@ -200,6 +200,7 @@ def manager_init() -> None:
     ("Battery12VMonitor", "1"),
     ("Rest12VPromptWhen", "0"),
     ("MaintEnabled", "1"),
+    ("PhoneNotify", "0"),
     ("MaintTireRotOn", "1"),
     ("MaintAfterRotOn", "1"),
     ("MaintPressureOn", "1"),

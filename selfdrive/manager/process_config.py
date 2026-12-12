@@ -119,6 +119,7 @@ procs = [
   PythonProcess("smart_ecod", "selfdrive.frogpilot.functions.smart_ecod", smart_eco),
   PythonProcess("battery12vd", "selfdrive.frogpilot.functions.battery12vd", battery_12v_monitor),
   PythonProcess("maintenanced", "selfdrive.frogpilot.functions.maintenanced", always_run),
+  PythonProcess("phone_notifyd", "selfdrive.frogpilot.functions.phone_notifyd", always_run),
   PythonProcess("raind", "selfdrive.frogpilot.functions.raind", rain_auto_enabled),
   PythonProcess("fogd", "selfdrive.frogpilot.functions.fogd", windshield_check),
 ]

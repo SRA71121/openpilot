@@ -69,7 +69,7 @@ def main():
         params.put("CarCodesReport", car_codes.format_report(car_codes.load_latest()))
       except Exception:
         cloudlog.exception("phone_notifyd: code report failed")
-    enabled = params.getBool("PhoneNotify")
+    enabled = params.get_bool("PhoneNotify")
     channel = pn.clean_channel(params.get("PhoneNotifyChannel", encoding="utf8") or "")
 
     try:

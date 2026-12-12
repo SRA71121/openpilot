@@ -218,6 +218,7 @@ def manager_init() -> None:
     ("MaintWindshieldMonths", "0"),
     ("MaintLugTorque", "100"),
     ("MaintPressureTarget", "38"),
+    ("MaintPlacardPsi", "38"),
     ("MaintTireRotCustom", "6000"),
     ("MaintCabinCustom", "15000"),
     ("CameraAutoExposure", "0"),

@@ -238,6 +238,13 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
       "<span style=\"background-color:#FFD000; color:#000000;\">&nbsp;\u26A0\uFE0F <b>" + tr("Tire pressure rises 3-6 psi while driving. That's normal.") +
       "</b> " + tr("Always check and set pressure <b>cold</b> (before driving, or after the car has sat 3+ hours). "
                    "<b>Never let air out of hot tires.</b>") + "&nbsp;</span><br><br>" +
+      "<b>" + tr("Only add or adjust air with the car fully stopped and the tires cold:") + "</b> " +
+      tr("parked 3+ hours, or driven less than a mile. Right after driving, tires read 3-6 psi higher, so numbers at the gas "
+         "station after a drive aren't the real cold pressure.") + "<br><br>" +
+      "<b>" + tr("Safe range: from your door sticker pressure up to 2 psi under your tires' max.") + "</b> " +
+      tr("The door sticker pressure is set so the tires carry the car's full rated load, so never run below it. "
+         "Loaded up? Keep the total weight of people and cargo under the limit on your door sticker. Towing: check your "
+         "owner's manual first.") + "<br><br>" +
       "<b>" + tr("Use a tire gauge, not the dash.") + "</b> " +
       tr("The car's tire pressure reading can be off by a few psi compared with a gauge. It often reads lower, and it changes "
          "with temperature.") + "<br><br>" +
@@ -264,22 +271,39 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
       ConfirmationDialog::alert(tr("That's above your tires' max (%1 psi). Never inflate above the sidewall max.").arg(tmax), this);
       return;
     }
+    const double placard = QString::fromStdString(params.get("MaintPlacardPsi")).toDouble();
+    if (placard > 0 && psi < placard &&
+        !ConfirmationDialog::confirm(tr("That's below your door sticker pressure (%1 psi). Your tires may not carry a full load "
+                                        "safely.").arg(placard), tr("Yes, I Checked"), this)) {
+      return;
+    }
+    if (psi >= tmax - 2 &&
+        !ConfirmationDialog::confirm(tr("That's close to your tires' max (%1 psi). Tires set this high have no room for warm days. "
+                                        "Are you sure?").arg(tmax), tr("Yes, I Checked"), this)) {
+      return;
+    }
     sendAction(QString("done:pressure:%1").arg(qRound(psi * 2) / 2.0));
   });
   QLabel *psiWarning = new QLabel("<span style=\"background-color:#FFD000; color:#000000;\">&nbsp;\u26A0\uFE0F " +
     tr("Set your tires to the pressure on your <b>driver's door-jamb sticker</b>, checked cold. <b>Never go above the "
        "\"Max. Press.\" printed on the tire's sidewall.</b> Don't use numbers from online posts or videos; every tire and car "
-       "is different. Tire pressure rises 3-6 psi while driving; that's normal. Check and set it cold, and never let air "
-       "out of hot tires. Tap More for using a gauge and the car's Tire Fill Alert.") + "&nbsp;</span>", this);
+       "is different. Only add or adjust air with the car fully stopped and the tires cold (parked 3+ hours, or driven less "
+       "than a mile); right after driving they read 3-6 psi higher. Never let air out of hot tires. "
+       "Tap More for using a gauge, loads, and the car's Tire Fill Alert.") + "&nbsp;</span>", this);
   psiWarning->setWordWrap(true);
   psiWarning->setStyleSheet("font-size: 38px; padding: 0 0 10px 0;");
   addItem(psiWarning);
   itemRows.push_back(psiWarning);
   groups["monthly"].push_back(psiWarning);
 
-  MaintRow *maxRow = addRow("tire_max", new MaintRow(tr("Tire max pressure (sidewall)"), "", this), "monthly");
-  tireMaxBtn = maxRow->addButton("", false);
-  QObject::connect(tireMaxBtn, &QPushButton::clicked, [this]() { askTireMax(); });
+  // My Tires: brand, model, size, sidewall max, door sticker pressure, and when they were installed
+  MaintRow *tiresRow = addRow("my_tires", new MaintRow(tr("My tires"), "", this), "monthly");
+  QObject::connect(tiresRow->addButton(tr("Edit"), false), &QPushButton::clicked, [this]() { editTires(); });
+  QObject::connect(tiresRow->addButton(tr("New Tires Installed"), false), &QPushButton::clicked, [this]() {
+    if (!ConfirmationDialog::confirm(tr("Log new tires installed today?\n\nThis restarts the rotation count and starts the "
+                                        "lug nut check (re-torque after 50 miles)."), tr("New Tires"), this)) return;
+    if (editTires()) sendAction("newtires:");
+  });
 
   // Brake Clean Mode: not a reminder - a 30-minute mode where openpilot does all its slowing on the friction brakes
   cleanRow = new MaintRow(tr("Brake clean mode"), "BrakeCleanMode", this, tr("Off"));
@@ -441,6 +465,30 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   updateVisibility();
 }
 
+bool FrogPilotMaintenancePanel::editTires() {
+  // Brand, model and size are optional; the sidewall max and the door sticker pressure are required
+  auto ask = [this](const char *key, const QString &title, const QString &hint, int minLen) -> QString {
+    return InputDialog::getText(title, this, hint, false, minLen, QString::fromStdString(params.get(key)));
+  };
+  // Cancel at any step stops here and keeps what was already saved
+  QString brand = ask("MaintTireBrand", tr("Tire brand"), tr("Optional, for example Michelin"), -1);
+  if (brand.isNull()) return false;
+  QString model = ask("MaintTireModel", tr("Tire model"), tr("Optional, for example CrossClimate2"), -1);
+  if (model.isNull()) return false;
+  QString size = ask("MaintTireSize", tr("Tire size"), tr("Optional, from the sidewall, for example 215/50R17"), -1);
+  if (size.isNull()) return false;
+  if (askTireMax() <= 0) return false;
+  params.put("MaintTireBrand", brand.trimmed().left(40).toStdString());
+  params.put("MaintTireModel", model.trimmed().left(40).toStdString());
+  params.put("MaintTireSize", size.trimmed().toUpper().left(20).toStdString());
+  QString v = ask("MaintPlacardPsi", tr("Door sticker pressure (psi)"), tr("From the sticker on the driver's door jamb"), 1);
+  bool ok; double n = v.toDouble(&ok);
+  const double tmax = QString::fromStdString(params.get("MaintTireMaxPsi")).toDouble();
+  if (ok && n >= 20 && n <= tmax) params.put("MaintPlacardPsi", QString::number(qRound(n * 2) / 2.0).toStdString());
+  refresh();
+  return true;
+}
+
 double FrogPilotMaintenancePanel::askTireMax() {
   QString v = InputDialog::getText(tr("Tire max pressure (psi)"), this,
                                    tr("The \"Max. Press.\" printed on your tire's sidewall"), false, 1,
@@ -531,8 +579,7 @@ void FrogPilotMaintenancePanel::refresh() {
   const QString torque = QString::fromStdString(params.get("MaintLugTorque"));
   const QString psi = QString::fromStdString(params.get("MaintPressureTarget"));
   torqueBtn->setText(torque + " ft-lb");
-  const QString tmax = QString::fromStdString(params.get("MaintTireMaxPsi"));
-  tireMaxBtn->setText(tmax.toDouble() > 0 ? tmax + " psi" : tr("Set"));
+
   psiBtn->setText(psi + " psi");
 
   // one-line summaries on the top level
@@ -555,10 +602,19 @@ void FrogPilotMaintenancePanel::refresh() {
 
   for (auto &[key, row] : rows) {
     if (key == "tire_history") continue;
-    if (key == "tire_max") {
-      row->setStatus(params.get("MaintTireMaxPsi").empty() ? tr("Needed for pressure checks: the \"Max. Press.\" on your tire's sidewall")
-                                                           : tr("From your tire's sidewall. Change it if you get new tires."),
-                     params.get("MaintTireMaxPsi").empty());
+    if (key == "my_tires") {
+      const double tmax = QString::fromStdString(params.get("MaintTireMaxPsi")).toDouble();
+      const double placard = QString::fromStdString(params.get("MaintPlacardPsi")).toDouble();
+      QStringList parts;
+      const QString name = (QString::fromStdString(params.get("MaintTireBrand")) + " " + QString::fromStdString(params.get("MaintTireModel"))).trimmed();
+      if (!name.isEmpty()) parts << name;
+      if (!params.get("MaintTireSize").empty()) parts << QString::fromStdString(params.get("MaintTireSize"));
+      if (tmax > 0) parts << tr("max %1 psi").arg(tmax);
+      if (placard > 0) parts << tr("door sticker %1 psi").arg(placard);
+      if (!st.value("tire_install").toString().isEmpty()) parts << st.value("tire_install").toString();
+      QString text = tmax > 0 ? parts.join(" \u00B7 ") : tr("Tap Edit: the \"Max. Press.\" on your tire's sidewall is needed for pressure checks");
+      if (tmax > 0 && placard > 0) text += "\n" + tr("Safe range: %1\u2013%2 psi (door sticker to 2 under your tires' max)").arg(placard).arg(tmax - 2);
+      row->setStatus(text, tmax <= 0);
       continue;
     }
     QString text = st.value(key).toString();

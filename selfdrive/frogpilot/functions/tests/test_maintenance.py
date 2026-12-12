@@ -218,5 +218,14 @@ class TestMaintenance(unittest.TestCase):
     self.assertIn("about 40 psi cold. This is an estimate", card["text"])
 
 
+  def test_new_tires_restart_rotation_and_lug_check(self):
+    c = cfg()
+    self.assertTrue(m.apply_action(self.s, "newtires:", self.t0 + 86400, 5000.0))
+    self.assertEqual(self.s["after_rot"]["stage"], 1)                     # lug nut check first
+    self.assertEqual(m.tire_miles_left(self.s, c, 5000.0), c["tire_mi"])  # rotation count starts over
+    self.assertIn("installed", m.status(self.s, c, self.t0 + 2 * 86400, 5000.0 + 160.9)["tire_install"])
+    self.assertIn("100 mi ago", m.status(self.s, c, self.t0 + 2 * 86400, 5000.0 + 160.9)["tire_install"])
+
+
 if __name__ == "__main__":
   unittest.main()

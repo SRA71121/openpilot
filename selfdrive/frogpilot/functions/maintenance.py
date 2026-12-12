@@ -233,6 +233,14 @@ def apply_action(s, action, now, km, temp_c=None):
     if arg in s["snoozed"]:
       s["snoozed"].remove(arg)
     return True
+  if kind == "newtires":
+    s["items"]["tire_rotation"].update({"t": now, "km": km, "acked": None, "pending_level": None})
+    s["tire_known"] = True
+    s["after_rot"] = {"stage": 1, "km": km}   # lug nut check, then the 50-mile re-torque
+    s["tires"] = {"t": now, "odo_mi": odometer(s, km), "km": km}
+    if "tire_rotation" in s["snoozed"]:
+      s["snoozed"].remove("tire_rotation")
+    return True
   if kind == "odo":
     try:
       s["odo"] = {"odo_mi": float(arg), "km": km}
@@ -406,6 +414,10 @@ def status(s, cfg, now, km):
   st["wipers"] = days("wipers", cfg["wiper_days"])
   st["kit"] = days("kit", KIT_DAYS)
   st["windshield"] = "Looks hazy" if cfg.get("hazy") else days("windshield", cfg["windshield_days"])
+  tires = s.get("tires")
+  if tires:
+    mi = (km - tires["km"]) * KM_TO_MI
+    st["tire_install"] = f"installed {time.strftime('%b %Y', time.localtime(tires['t']))}, {mi:,.0f} mi ago"
   if s["loadtests"]:
     lt = s["loadtests"][-1]
     st["loadtest"] = f"{time.strftime('%b %d, %Y', time.localtime(lt['t']))} · {'Pass' if lt['result'] == 'pass' else 'Fail'}"

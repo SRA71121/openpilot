@@ -3,12 +3,15 @@
 // Smart Eco fork: the 12V Charging Guide and the Battery Load Test Guide.
 // Shown in a scrollable pop-up from Settings (12V Battery Monitor) and from the night-before reminder.
 
+#include <QPushButton>
 #include <QString>
 #include <QTextDocument>
+#include <QTimer>
 #include <QWidget>
 
 #include "common/params.h"
 #include "selfdrive/ui/qt/widgets/input.h"
+#include "selfdrive/ui/ui.h"
 
 namespace battery_guides {
 
@@ -116,7 +119,15 @@ inline QString phoneSetupGuide() {
          "&bull; The comma needs internet: Wi-Fi, or a SIM with data.<br>"
          "&bull; Check that the channel name matches exactly. Capital letters count.<br>"
          "&bull; Check that notifications for ntfy are turned on in your phone's settings.<br><br>"
-         "Some iPhone users report notifications can be slower or less reliable than on Android, so the test matters there.";
+         "Some iPhone users report notifications can be slower or less reliable than on Android, so the test matters there.<br><br>" +
+         heading("No Wi-Fi where you park? Use your phone's hotspot.") +
+         "Your phone can share its connection with the comma as a Wi-Fi network. Notifications only go out over Wi-Fi.<br><br>"
+         "1. <b>On your phone,</b> turn on the hotspot in your phone's settings: <b>Personal Hotspot</b> on iPhone, "
+         "<b>Mobile Hotspot</b> or <b>Hotspot &amp; tethering</b> on Android.<br><br>"
+         "2. <b>On the comma:</b> Settings, Network. Pick your phone's hotspot name and enter its password.<br><br>"
+         "3. After the first time, the comma reconnects on its own whenever your hotspot is on.<br><br>"
+         "Notifications use very little data.<br>" +
+         mark("<b>Software updates are large downloads.</b> Check your data plan before updating over a hotspot. Some plans don't include hotspot use.");
 }
 
 enum Guide { CHARGING, LOAD_TEST };
@@ -138,17 +149,40 @@ inline void publishPhoneCopies() {
   mem.put("BatteryGuideLoadTestText", guideText(LOAD_TEST).toStdString());
 }
 
-// The guide, scrollable, with "Send to Phone" (through Phone notifications, Settings, Service)
-inline void show(Guide g, QWidget *parent) {
-  ConfirmationDialog dlg(guideHtml(g), QObject::tr("Send to Phone"), QObject::tr("Close"), true, parent);
+// Phone notifications only go out over Wi-Fi (a phone hotspot counts; a SIM in the comma doesn't)
+inline bool wifiConnected() {
+  const SubMaster &sm = *(uiState()->sm);
+  return sm.rcv_frame("deviceState") > 0 &&
+         sm["deviceState"].getDeviceState().getNetworkType() == cereal::DeviceState::NetworkType::WIFI;
+}
+
+// A scrollable page with "Send to Phone" (grayed out off Wi-Fi). kind: what phone_notifyd sends.
+inline void showSendable(const QString &html, const QString &kind, QWidget *parent) {
+  ConfirmationDialog dlg(html, QObject::tr("Send to Phone"), QObject::tr("Close"), true, parent);
+  QPushButton *send = dlg.findChild<QPushButton*>("confirm_btn");
+  QTimer wifiTimer;
+  auto refresh = [send]() {
+    if (!send) return;
+    const bool on = wifiConnected();
+    send->setEnabled(on);
+    send->setText(on ? QObject::tr("Send to Phone") : QObject::tr("Connect to Wi-Fi to send"));
+    send->setStyleSheet(on ? "" : "background-color: #3A3A3A; color: #8A8A8A;");
+  };
+  refresh();
+  QObject::connect(&wifiTimer, &QTimer::timeout, refresh);
+  wifiTimer.start(1000);
   if (!dlg.exec()) return;
   Params params;
   if (!params.getBool("PhoneNotify") || params.get("PhoneNotifyChannel").empty()) {
     ConfirmationDialog::alert(QObject::tr("Turn on Phone notifications first: Settings, Service, Phone notifications."), parent);
     return;
   }
-  Params("/dev/shm/params").put("PhoneNotifySendGuide", g == CHARGING ? "charging" : "load_test");
+  Params("/dev/shm/params").put("PhoneNotifySendGuide", kind.toStdString());
   ConfirmationDialog::alert(QObject::tr("Sent. It should show up in the ntfy app on your phone shortly."), parent);
+}
+
+inline void show(Guide g, QWidget *parent) {
+  showSendable(guideHtml(g), g == CHARGING ? "charging" : "load_test", parent);
 }
 
 }  // namespace battery_guides

@@ -15,6 +15,8 @@ import json
 import os
 import time
 
+from openpilot.selfdrive.frogpilot.functions.car_code_meanings import meaning
+
 DATA_DIR = "/data/car_codes"
 LATEST_FILE = "latest.json"
 HISTORY_FILE = "history.json"
@@ -119,6 +121,30 @@ def summarize(result: dict) -> str:
     return f"No trouble codes. {responded} module{'s' if responded != 1 else ''} answered."
   shown = ", ".join(codes[:6]) + (f" +{len(codes) - 6} more" if len(codes) > 6 else "")
   return f"{len(codes)} code{'s' if len(codes) != 1 else ''}: {shown}"
+
+
+STATUS_ORDER = {"active": 0, "stored": 1, "permanent": 2, "pending": 3, "history": 4}
+NOTE = ("Meanings are general descriptions, not a diagnosis. GM service information has the final word. "
+        "Codes are never cleared by the comma.")
+
+
+def format_report(result) -> str:
+  """The full scan as plain text, for the comma's screen and the phone."""
+  if not result:
+    return ""
+  stamp = time.strftime("%b %-d, %Y %-I:%M %p", time.localtime(result.get("time", 0)))
+  lines = [f"Trouble code scan: {stamp}", summarize(result), ""]
+  for m in sorted(result.get("modules", []), key=lambda m: m.get("name", "")):
+    codes = sorted(m.get("codes", []), key=lambda c: (STATUS_ORDER.get(c.get("status"), 9), c.get("code", "")))
+    lines.append(f"{m.get('name', 'Module')} (bus {m.get('bus', '?')}): " + (f"{len(codes)} code{'s' if len(codes) != 1 else ''}" if codes else "no codes"))
+    for c in codes:
+      code = c.get("code", "") + (f"-{c['ftb']}" if c.get("ftb") else "")
+      lines.append(f"  {code} ({c.get('status', '')}): {meaning(c.get('code', '')) or 'Not in the list yet'}")
+    lines.append("")
+  if result.get("error"):
+    lines += [f"Note: {result['error']}", ""]
+  lines.append(NOTE)
+  return "\n".join(lines).strip()
 
 
 def _merge(modules: dict, rx_addr: int, bus: int, codes: list[dict]):

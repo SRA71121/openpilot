@@ -245,7 +245,8 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
     if (!v.isEmpty()) params.put("PhoneNotifyChannel", v.left(64).toStdString());
     refresh();
   });
-  QObject::connect(notifyRow->addButton(tr("Test"), false), &QPushButton::clicked, [this]() {
+  notifyTestBtn = notifyRow->addButton(tr("Test"), false);
+  QObject::connect(notifyTestBtn, &QPushButton::clicked, [this]() {
     paramsMemory.putBool("PhoneNotifyTest", true);
     QTimer::singleShot(1500, this, &FrogPilotMaintenancePanel::refresh);
   });
@@ -287,6 +288,9 @@ void FrogPilotMaintenancePanel::refresh() {
     if (notifyRow->toggle && notifyRow->toggle->on != params.getBool("PhoneNotify")) notifyRow->toggle->togglePosition();
     QString ns = QString::fromStdString(paramsMemory.get("PhoneNotifyStatus"));
     notifyRow->setStatus(ns.isEmpty() ? tr("One notification per service reminder, sent through the free ntfy app") : ns, false);
+    const bool wifi = battery_guides::wifiConnected();   // notifications only go out over Wi-Fi
+    notifyTestBtn->setEnabled(wifi);
+    notifyTestBtn->setText(wifi ? tr("Test") : tr("Test (needs Wi-Fi)"));
   }
   const QJsonObject st = QJsonDocument::fromJson(QByteArray::fromStdString(paramsMemory.get("MaintStatus"))).object();
   QStringList due;

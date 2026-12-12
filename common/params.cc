@@ -273,6 +273,7 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"CameraSensor", PERSISTENT},
     {"CarCodesRequest", PERSISTENT},
     {"CarCodesSummary", PERSISTENT},
+    {"CarCodesReport", PERSISTENT},
     {"FollowWarning", PERSISTENT},
     {"FollowWarningGap", PERSISTENT},
     {"FollowWarningRedGap", PERSISTENT},

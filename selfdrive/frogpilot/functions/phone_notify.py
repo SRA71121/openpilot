@@ -6,7 +6,9 @@ notification is sent to the owner's phone through ntfy (https://ntfy.sh, a free 
 reminder itself still shows on the comma; the notification only says it's there.
 
 - Each reminder is sent once. It can be sent again only after it has cleared (gone for 10 minutes) and come back.
-- If the comma has no internet, the message is retried every minute, up to 30 tries. Then it's dropped and
+- Nothing is sent unless the comma is on Wi-Fi (a phone hotspot counts; a SIM in the comma doesn't). Messages wait,
+  without using up tries, until it is.
+- On Wi-Fi, a failed send is retried every minute, up to 30 tries. Then it's dropped and
   not tried again (the reminder is still on the comma's screen).
 - A message for a reminder that cleared before it could be sent is dropped.
 Pure logic here; phone_notifyd.py does the reading and sending.
@@ -24,8 +26,8 @@ MAX_TRIES = 30   # about 30 minutes of retries, then that message is dropped for
 ON_SCREEN = "Details are on the comma's screen."
 MAX_BYTES = 3900      # ntfy takes about 4,000 bytes per message; longer guides go out in parts
 
-CHARGING, LOAD_TEST = "charging", "load_test"
-GUIDE_NAMES = {CHARGING: "12V Charging Guide", LOAD_TEST: "Battery Load Test Guide"}
+CHARGING, LOAD_TEST, CODES = "charging", "load_test", "codes"
+GUIDE_NAMES = {CHARGING: "12V Charging Guide", LOAD_TEST: "Battery Load Test Guide", CODES: "Trouble codes"}
 
 # which guide rides along with each 12V reminder (the plain-text guides come from the UI)
 ALERT_GUIDE = {

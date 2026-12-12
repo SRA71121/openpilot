@@ -84,5 +84,18 @@ class TestStorageAndRequest(unittest.TestCase):
     self.assertNotIn("CarCodesRequest", p.d)  # cleared so a failure can't repeat every start
 
 
+  def test_full_report_lists_every_code(self):
+    result = {"time": 0, "modules": [
+      {"addr": "0x7EC", "bus": 0, "name": "Battery system (0x7E4)",
+       "codes": [{"code": f"U{i:04d}", "ftb": "", "status": "history"} for i in range(30)]},
+      {"addr": "0x54B", "bus": 0, "name": "Front camera (0x24B)", "codes": []}]}
+    report = cc.format_report(result)
+    for i in range(30):
+      self.assertIn(f"U{i:04d}", report)
+    self.assertIn("Not in the list yet", report)
+    self.assertIn("Front camera (0x24B) (bus 0): no codes", report)
+    self.assertEqual(cc.format_report(None), "")
+
+
 if __name__ == "__main__":
   unittest.main()

@@ -6,13 +6,19 @@ Reads the maintenance reminders (MaintReminders) and the 12V home-screen alerts,
 notification per new reminder to the channel set in Settings, Service, Phone notifications.
 """
 import json
+import os
 import time
 import urllib.request
 
+import cereal.messaging as messaging
+from cereal import log
 from openpilot.common.params import Params
 from openpilot.common.realtime import Ratekeeper
 from openpilot.common.swaglog import cloudlog
+from openpilot.selfdrive.frogpilot.functions import car_codes
 from openpilot.selfdrive.frogpilot.functions import phone_notify as pn
+
+WIFI = log.DeviceState.NetworkType.wifi
 
 SERVER = "https://ntfy.sh"
 TIMEOUT_S = 15
@@ -41,12 +47,28 @@ def main():
   params = Params()
   params_memory = Params("/dev/shm/params")
   notifier = pn.Notifier.load()
+  sm = messaging.SubMaster(["deviceState"])
+  codes_mtime = None
   rk = Ratekeeper(0.2, print_delay_threshold=None)   # every 5 s
   last_status = None
   last_sent = ""
 
   while True:
+    sm.update(0)
     now = time.time()
+    wifi = sm.seen["deviceState"] and sm["deviceState"].networkType == WIFI
+
+    # Full trouble code report for the comma's screen and Send to Phone (rebuilt when a new scan is saved)
+    try:
+      mtime = os.path.getmtime(os.path.join(car_codes.DATA_DIR, car_codes.LATEST_FILE))
+    except OSError:
+      mtime = None
+    if mtime != codes_mtime:
+      codes_mtime = mtime
+      try:
+        params.put("CarCodesReport", car_codes.format_report(car_codes.load_latest()))
+      except Exception:
+        cloudlog.exception("phone_notifyd: code report failed")
     enabled = params.getBool("PhoneNotify")
     channel = pn.clean_channel(params.get("PhoneNotifyChannel", encoding="utf8") or "")
 
@@ -56,7 +78,8 @@ def main():
       cards = []
     alerts_on = [name for name in pn.BATTERY_ALERTS if params.get(name)]
     guides = {pn.CHARGING: params_memory.get("BatteryGuideChargingText", encoding="utf8") or "",
-              pn.LOAD_TEST: params_memory.get("BatteryGuideLoadTestText", encoding="utf8") or ""}
+              pn.LOAD_TEST: params_memory.get("BatteryGuideLoadTestText", encoding="utf8") or "",
+              pn.CODES: params.get("CarCodesReport", encoding="utf8") or ""}
     changed = notifier.update(now, pn.active_reminders(cards, alerts_on, guides))
 
     kind = params_memory.get("PhoneNotifySendGuide", encoding="utf8")
@@ -70,7 +93,7 @@ def main():
       notifier.add_test(now)
       changed = True
 
-    msg = notifier.due_to_send(now) if (enabled and channel) else None
+    msg = notifier.due_to_send(now) if (enabled and channel and wifi) else None   # never tries off Wi-Fi
     if msg is not None:
       ok = send(channel, msg["title"], msg["body"])
       notifier.result(now, ok)
@@ -84,6 +107,8 @@ def main():
       status = "Off"
     elif not channel:
       status = "Tap Set Up to choose a channel"
+    elif not wifi:
+      status = f"Channel {channel} \u00B7 connect to Wi-Fi to send" + (f" ({len(notifier.queue)} waiting)" if notifier.queue else "")
     elif notifier.gave_up and not notifier.queue:
       status = f"Channel {channel} \u00B7 couldn't send after 30 tries: {notifier.gave_up}"
     elif notifier.queue:

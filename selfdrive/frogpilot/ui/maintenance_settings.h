@@ -58,6 +58,7 @@ private:
   QPushButton *torqueBtn, *psiBtn;
   MaintRow *cleanRow = nullptr;
   MaintRow *notifyRow = nullptr;
+  QPushButton *notifyTestBtn = nullptr;
 
   QTimer *timer;
   Params params;

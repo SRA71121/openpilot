@@ -3,6 +3,7 @@
 #include <QTextStream>
 
 #include "selfdrive/frogpilot/ui/vehicle_settings.h"
+#include "selfdrive/frogpilot/ui/battery_guides.h"
 
 QStringList getCarNames(const QString &carMake) {
   QMap<QString, QString> makeMap;
@@ -112,8 +113,16 @@ FrogPilotVehiclesPanel::FrogPilotVehiclesPanel(SettingsWindow *parent) : FrogPil
 
   lastCodesButton = new ButtonControl(tr("Last Trouble Code Scan"), tr("VIEW"), "");
   QObject::connect(lastCodesButton, &ButtonControl::clicked, [this]() {
-    QString summary = QString::fromStdString(params.get("CarCodesSummary"));
-    ConfirmationDialog::alert(summary.isEmpty() ? tr("No scan yet. Tap READ, then turn the car on.") : summary, this);
+    // Smart Eco fork: the full list, scrollable, with Send to Phone (the report is built by phone_notifyd)
+    QString report = QString::fromStdString(params.get("CarCodesReport"));
+    if (report.isEmpty()) {
+      QString summary = QString::fromStdString(params.get("CarCodesSummary"));
+      ConfirmationDialog::alert(summary.isEmpty() ? tr("No scan yet. Tap READ, then turn the car on.") : summary, this);
+      return;
+    }
+    QString html = report.toHtmlEscaped();
+    html.replace("\n  ", "\n&nbsp;&nbsp;&nbsp;&nbsp;").replace("\n", "<br>");
+    battery_guides::showSendable(html, "codes", this);
   });
   addItem(lastCodesButton);
 

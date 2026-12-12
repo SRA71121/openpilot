@@ -57,10 +57,12 @@ private:
   ButtonControl *newBatteryButton;
   ButtonControl *restTestButton;
   ButtonControl *warmTestButton;
+  ButtonControl *chargedButton;
   ButtonControl *chargeGuideButton;
   ButtonControl *loadGuideButton;
   bool restTestBusy();
   bool odometerSet();
+  void refreshLastCharge();
   void refreshRestTest(bool pending = false);
   std::set<QString> speedLimitControllerKeys = {"SLCControls", "SLCQOL", "SLCVisuals"};
   std::set<QString> speedLimitControllerControlsKeys = {"Offset1", "Offset2", "Offset3", "Offset4", "SLCFallback", "SLCOverride", "SLCPriority"};

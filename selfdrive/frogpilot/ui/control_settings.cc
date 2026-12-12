@@ -549,6 +549,8 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         refreshRestTest();
         restTestButton->setVisible(true);
         warmTestButton->setVisible(true);
+        chargedButton->setVisible(true);
+        refreshLastCharge();
         chargeGuideButton->setVisible(true);
         loadGuideButton->setVisible(true);
       });
@@ -651,6 +653,17 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         refreshRestTest(true);
       });
       addItem(warmTestButton);
+
+      // Smart Eco fork: log a full charge with a battery charger (date and time)
+      chargedButton = new ButtonControl(tr("12V Fully Charged"), tr("LOG"), "");
+      QObject::connect(chargedButton, &ButtonControl::clicked, [this]() {
+        if (ConfirmationDialog::confirm(tr("Log that the 12V was fully charged with a battery charger, as of now?"), tr("Log It"), this)) {
+          params.put("Rest12VLastCharge", std::to_string(QDateTime::currentSecsSinceEpoch()));
+          refreshLastCharge();
+        }
+      });
+      addItem(chargedButton);
+      refreshLastCharge();
 
       // Smart Eco fork: saved guides, scrollable
       chargeGuideButton = new ButtonControl(tr("12V Charging Guide"), tr("READ"),
@@ -909,6 +922,7 @@ void FrogPilotControlsPanel::hideSubToggles() {
   newBatteryButton->setVisible(false);
   restTestButton->setVisible(false);
   warmTestButton->setVisible(false);
+  chargedButton->setVisible(false);
   chargeGuideButton->setVisible(false);
   loadGuideButton->setVisible(false);
 
@@ -961,6 +975,15 @@ bool FrogPilotControlsPanel::odometerSet() {
 bool FrogPilotControlsPanel::restTestBusy() {
   QString status = QString::fromStdString(params.get("Rest12VStatus"));
   return params.get("Rest12VArm") != "" || status.contains("charge the car", Qt::CaseInsensitive);
+}
+
+void FrogPilotControlsPanel::refreshLastCharge() {
+  const QString raw = QString::fromStdString(params.get("Rest12VLastCharge"));
+  bool ok = false;
+  const qint64 t = raw.toLongLong(&ok);
+  const QString when = (ok && t > 0) ? QDateTime::fromSecsSinceEpoch(t).toString("MMM d, yyyy h:mm AP") : tr("not logged yet");
+  chargedButton->setDescription(tr("Last full charge: %1").arg(when) + "<br><br>" +
+    tr("Tap LOG after you fully charge the 12V with a battery charger, so you know when it was last charged."));
 }
 
 void FrogPilotControlsPanel::refreshRestTest(bool pending) {

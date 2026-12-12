@@ -58,6 +58,7 @@ def main():
       ok = send(channel, msg["title"], msg["body"])
       notifier.result(now, ok)
       if ok:
+        notifier.gave_up = ""
         last_sent = f"Last sent {time.strftime('%b %-d, %-I:%M %p')}: {msg['title']}"
         cloudlog.info(f"phone_notifyd: sent {msg['key']}")
       changed = True
@@ -66,6 +67,8 @@ def main():
       status = "Off"
     elif not channel:
       status = "Tap Set Up to choose a channel"
+    elif notifier.gave_up and not notifier.queue:
+      status = f"Channel {channel} \u00B7 couldn't send after 30 tries: {notifier.gave_up}"
     elif notifier.queue:
       status = f"Channel {channel} · waiting for internet ({len(notifier.queue)} to send)"
     else:

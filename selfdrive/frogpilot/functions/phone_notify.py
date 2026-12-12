@@ -6,7 +6,8 @@ notification is sent to the owner's phone through ntfy (https://ntfy.sh, a free 
 reminder itself still shows on the comma; the notification only says it's there.
 
 - Each reminder is sent once. It can be sent again only after it has cleared (gone for 10 minutes) and come back.
-- If the comma has no internet, the message waits and is retried every minute, and after a restart.
+- If the comma has no internet, the message is retried every minute, up to 30 tries. Then it's dropped and
+  not tried again (the reminder is still on the comma's screen).
 - A message for a reminder that cleared before it could be sent is dropped.
 Pure logic here; phone_notifyd.py does the reading and sending.
 """
@@ -18,7 +19,7 @@ from typing import Dict, List, Optional
 DATA_PATH = "/data/smart_eco/phone_notify.json"
 GONE_S = 10 * 60      # a reminder must be gone this long before it can notify again (alerts blink off at every restart)
 RETRY_S = 60
-MAX_TRIES_KEPT = 7 * 86400   # give up on a message that couldn't be sent for a week
+MAX_TRIES = 30   # about 30 minutes of retries, then that message is dropped for good
 
 ON_SCREEN = "Details are on the comma's screen."
 
@@ -62,6 +63,7 @@ class Notifier:
     self.queue: List[dict] = list(d.get("queue", []))
     self.gone_since: Dict[str, float] = {}   # not saved: after a restart everything gets a fresh 10 minutes
     self.next_try = 0.0
+    self.gave_up = ""   # title of the last message dropped after 30 tries (for the settings status)
 
   def update(self, now: float, active: Dict[str, dict]) -> bool:
     """Queue newly active reminders; forget ones that have been gone long enough. Returns True if anything changed."""
@@ -80,8 +82,7 @@ class Notifier:
         self.sent.remove(key)
         self.gone_since.pop(key, None)
         changed = True
-    keep = [q for q in self.queue
-            if (q["key"] in active or q["key"].startswith("test:")) and now - q.get("t", now) < MAX_TRIES_KEPT]
+    keep = [q for q in self.queue if q["key"] in active or q["key"].startswith("test:")]
     if len(keep) != len(self.queue):
       self.queue = keep
       changed = True
@@ -107,7 +108,16 @@ class Notifier:
         self.sent.append(q["key"])
       self.next_try = 0.0
     else:
-      self.next_try = now + RETRY_S
+      q = self.queue[0]
+      q["tries"] = q.get("tries", 0) + 1
+      if q["tries"] >= MAX_TRIES:
+        self.queue.pop(0)
+        if not q["key"].startswith("test:"):
+          self.sent.append(q["key"])   # counts as handled: no new tries while this reminder stays on
+        self.gave_up = q["title"]
+        self.next_try = 0.0
+      else:
+        self.next_try = now + RETRY_S
 
   def to_dict(self) -> dict:
     return {"sent": self.sent, "queue": self.queue}

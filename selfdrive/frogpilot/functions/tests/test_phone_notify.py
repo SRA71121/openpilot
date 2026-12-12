@@ -65,6 +65,20 @@ class TestPhoneNotify(unittest.TestCase):
       n.save(p)
       self.assertEqual(len(pn.Notifier.load(p).queue), 1)
 
+  def test_gives_up_after_30_tries(self):
+    n = pn.Notifier()
+    act = pn.active_reminders([TIRE], [])
+    n.update(0, act)
+    t = 0
+    for _ in range(pn.MAX_TRIES):
+      self.assertIsNotNone(n.due_to_send(t))
+      n.result(t, False)
+      t += pn.RETRY_S
+    self.assertIsNone(n.due_to_send(t))
+    n.update(t, act)                 # still on: not queued again
+    self.assertIsNone(n.due_to_send(t + 100))
+    self.assertEqual(n.gave_up, TIRE["title"])
+
   def test_clean_channel(self):
     self.assertEqual(pn.clean_channel("bolt k7/f2!"), "boltk7f2")
 

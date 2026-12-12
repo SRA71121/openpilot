@@ -225,13 +225,26 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   });
 
   MaintRow *pressure = addRow("pressure", new MaintRow(tr("Tire pressure check"), "MaintPressureOn", this), "monthly");
+  QObject::connect(pressure->addButton(tr("More"), false), &QPushButton::clicked, [this]() {
+    ConfirmationDialog::rich("<b style=\"font-size:52px; color:#FFFFFF;\">" + tr("Tire pressure") + "</b><br><br>" +
+      "<span style=\"background-color:#FFD000; color:#000000;\">&nbsp;\u26A0\uFE0F " +
+      tr("Set your tires to the pressure on your <b>driver's door-jamb sticker</b>, checked cold. <b>Never go above the "
+         "\"Max. Press.\" on the tire's sidewall.</b> Don't use numbers from online posts or videos.") + "&nbsp;</span><br><br>" +
+      "<b>" + tr("Use a tire gauge, not the dash.") + "</b> " +
+      tr("The car's tire pressure reading can be off by a few psi compared with a gauge. It often reads lower, and it changes "
+         "with temperature.") + "<br><br>" +
+      "<b>" + tr("No gauge? Use the car's Tire Fill Alert.") + "</b> " +
+      tr("In Park with the parking brake set and the car on (hazards off), add air. The turn signal flashes while you fill, and "
+         "the horn <b>chirps once</b> at the sticker pressure. <b>Several honks</b> means too much: let some air out until it "
+         "chirps once."), this);
+  });
   QObject::connect(pressure->addButton(tr("Checked"), true), &QPushButton::clicked, [this]() {
     confirmDone(tr("Tire pressures checked today?"), tr("Checked"), "done:pressure");
   });
   QLabel *psiWarning = new QLabel("<span style=\"background-color:#FFD000; color:#000000;\">&nbsp;\u26A0\uFE0F " +
     tr("Set your tires to the pressure on your <b>driver's door-jamb sticker</b>, checked cold. <b>Never go above the "
        "\"Max. Press.\" printed on the tire's sidewall.</b> Don't use numbers from online posts or videos; every tire and car "
-       "is different.") + "&nbsp;</span>", this);
+       "is different. Tap More for using a gauge and the car's Tire Fill Alert.") + "&nbsp;</span>", this);
   psiWarning->setWordWrap(true);
   psiWarning->setStyleSheet("font-size: 38px; padding: 0 0 10px 0;");
   addItem(psiWarning);

@@ -175,5 +175,39 @@ class TestMaintenance(unittest.TestCase):
     self.assertNotIn("pressure", [r["id"] for r in m.reminders(self.s, c, self.t0 + 86400, 1000.0)])
 
 
+  def test_gas_law_estimate(self):
+    self.assertAlmostEqual(m.est_cold_psi(38, 4.44, 26.67), 42.2, places=1)   # 40 F -> 80 F
+
+  def _pressure_card(self, c, when):
+    cards = [r for r in m.reminders(self.s, c, when, 1000.0) if r["id"] == "pressure"]
+    return cards[0] if cards else None
+
+  def test_near_max_warning(self):
+    c = cfg(MaintTireMaxPsi="41")
+    m.apply_action(self.s, "done:pressure:38", self.t0, 1000.0, 4.44)      # 38 psi at 40 F
+    c["outside_c"] = 10.0                                                 # 50 F: about 39.1 psi
+    self.assertIsNone(self._pressure_card(c, self.t0 + 86400))
+    c["outside_c"] = 21.0                                                 # 70 F: about 40.9, within 1 of 41
+    card = self._pressure_card(c, self.t0 + 86400)
+    self.assertIn("near their max", card["title"])
+    self.assertIn("Never let air out of hot tires", card["text"])
+    self.assertIn("Near max", m.status(self.s, c, self.t0 + 86400, 1000.0)["pressure"])
+
+  def test_low_after_cold_snap(self):
+    c = cfg()
+    m.apply_action(self.s, "done:pressure:38", self.t0, 1000.0, 10.0)     # 50 F
+    c["outside_c"] = -8.0                                                 # 18 F: about 34.8 psi
+    card = self._pressure_card(c, self.t0 + 86400)
+    self.assertIn("likely low", card["title"])
+
+  def test_swing_message_has_numbers(self):
+    c = cfg()
+    m.apply_action(self.s, "done:pressure:38", self.t0, 1000.0, 4.44)
+    c["outside_c"] = 16.0                                                 # +21 F
+    card = self._pressure_card(c, self.t0 + 86400)
+    self.assertIn("Set to 38 psi at 40", card["text"])
+    self.assertIn("about 40 psi cold", card["text"])
+
+
 if __name__ == "__main__":
   unittest.main()

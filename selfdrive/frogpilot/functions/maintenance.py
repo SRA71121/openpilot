@@ -27,6 +27,9 @@ RECHECK_MI = 50.0
 OUTSIDE_TEMP_ADDR = 0x3FC   # outside air temperature on bus 0: byte 3, raw / 2 - 40 = deg C (matches the dash within ~1 C)
 OUTSIDE_TEMP_MAX_AGE = 12 * 3600   # an older reading is too stale to compare against
 SWING_F = 20.0   # outside temperature change since the last pressure check that calls for a recheck (~2 psi)
+NEAR_MAX_PSI = 1.0   # estimated cold pressure this close to the sidewall max: critical warning
+LOW_PSI = 3.0        # estimated cold pressure this far under what was set: recheck and top off
+ATM_PSI = 14.7
 COUNTDOWN_MI = [500, 250, 100, 50, 25, 0]
 
 TIME_ITEMS = ("pressure", "monthly", "cabin", "brake_fluid", "wipers", "kit", "windshield")
@@ -89,6 +92,7 @@ def config_from(cfg):
     "wiper_days": _idx(cfg, "MaintWipersMonths", WIPER_MONTHS, 0) * 30,
     "torque": num("MaintLugTorque", 100),
     "psi": num("MaintPressureTarget", 38),
+    "tire_max": num("MaintTireMaxPsi", 0),   # "Max. Press." from the tire sidewall; 0 = not entered yet
   }
 
 
@@ -111,6 +115,20 @@ def temp_swing_f(s, cfg):
     return None
   then_f, now_f = c_to_f(then_c), c_to_f(now_c)
   return (then_f, now_f) if abs(now_f - then_f) >= SWING_F else None
+
+
+def est_cold_psi(set_psi, then_c, now_c):
+  """Gas law on absolute pressure and temperature: about 1 psi per 10 F at normal tire pressures."""
+  return (set_psi + ATM_PSI) * (now_c + 273.15) / (then_c + 273.15) - ATM_PSI
+
+
+def pressure_estimate(s, cfg):
+  """(set psi, F when set, F now, estimated cold psi now), or None without both temperatures and a logged pressure."""
+  it = s["items"]["pressure"]
+  set_psi, then_c, now_c = it.get("set_psi"), it.get("temp_c"), cfg.get("outside_c")
+  if set_psi is None or then_c is None or now_c is None:
+    return None
+  return set_psi, c_to_f(then_c), c_to_f(now_c), est_cold_psi(set_psi, then_c, now_c)
 
 
 def pressure_days(month=None) -> int:
@@ -177,6 +195,7 @@ def apply_action(s, action, now, km, temp_c=None):
   if not action or ":" not in action:
     return False
   kind, _, arg = action.partition(":")
+  arg, _, value = arg.partition(":")   # done:pressure:<psi set, cold>
   if kind == "later":
     if arg not in s["snoozed"]:
       s["snoozed"].append(arg)
@@ -199,6 +218,10 @@ def apply_action(s, action, now, km, temp_c=None):
       s["items"][arg].update({"t": now, "km": km})
       if arg == "pressure":
         s["items"]["pressure"]["temp_c"] = round(temp_c, 1) if temp_c is not None else None   # for the temperature-swing recheck
+        try:
+          s["items"]["pressure"]["set_psi"] = float(value) if value else None
+        except ValueError:
+          s["items"]["pressure"]["set_psi"] = None
     else:
       return False
     if arg in s["snoozed"]:
@@ -295,13 +318,27 @@ def reminders(s, cfg, now, km):
         f"{cfg['torque']:.0f} ft-lb. It's been 50 miles since the rotation.", "Checked", "done:after_rotation")
 
   swing = temp_swing_f(s, cfg)
-  if _days_left(s, "pressure", cfg["pressure_days"], now) <= 0:
+  est = pressure_estimate(s, cfg)
+  tmax = cfg.get("tire_max") or 0
+  if est and tmax > 0 and est[3] >= tmax - NEAR_MAX_PSI:
+    set_psi, then_f, now_f, p = est
+    add("pressure", "Your tires may be near their max pressure",
+        f"Set to {set_psi:g} psi at {then_f:.0f}\u00B0F; at {now_f:.0f}\u00B0F they're about {p:.0f} psi cold. Your tires' max is "
+        f"{tmax:g} psi. Check them cold and let air out to your normal pressure. Never let air out of hot tires.",
+        "Checked", "done:pressure")
+  elif _days_left(s, "pressure", cfg["pressure_days"], now) <= 0:
     add("pressure", "Time to check tire pressures", f"Target {cfg['psi']:g} psi (cold).", "Checked", "done:pressure")
+  elif est and est[3] <= est[0] - LOW_PSI:
+    set_psi, then_f, now_f, p = est
+    add("pressure", "Your tires are likely low",
+        f"Set to {set_psi:g} psi at {then_f:.0f}\u00B0F; at {now_f:.0f}\u00B0F they're about {p:.0f} psi cold. "
+        f"Recheck them cold and top them off. Target {cfg['psi']:g} psi.", "Checked", "done:pressure")
   elif swing is not None:
     then_f, now_f = swing
+    detail = (f"Set to {est[0]:g} psi at {then_f:.0f}\u00B0F; at {now_f:.0f}\u00B0F they're about {est[3]:.0f} psi cold. " if est else
+              f"{then_f:.0f}\u00B0F then, {now_f:.0f}\u00B0F now. Tire pressure changes about 1 psi for every 10\u00B0F. ")
     add("pressure", "Big temperature change since your last pressure check",
-        f"{then_f:.0f}\u00B0F then, {now_f:.0f}\u00B0F now. Tire pressure changes about 1 psi for every 10\u00B0F. "
-        f"Recheck your tires cold. Target {cfg['psi']:g} psi.", "Checked", "done:pressure")
+        detail + f"Recheck your tires cold. Target {cfg['psi']:g} psi.", "Checked", "done:pressure")
   if _days_left(s, "monthly", MONTHLY_DAYS, now) <= 0:
     add("monthly", "Monthly vehicle check",
         "Check fluid levels: coolant, brake fluid, washer fluid. See your owner's manual for proper levels and service intervals.",
@@ -343,10 +380,19 @@ def status(s, cfg, now, km):
     d = _days_left(s, item, n, now)
     return "Due now" if d <= 0 else f"Due in {_fmt_days(d)}"
   st["pressure"] = days("pressure", cfg["pressure_days"])
-  if s["items"]["pressure"].get("temp_c") is not None:
-    st["pressure"] += f" \u00B7 checked at {c_to_f(s['items']['pressure']['temp_c']):.0f}\u00B0F"
+  it = s["items"]["pressure"]
+  if it.get("set_psi") is not None and it.get("temp_c") is not None:
+    st["pressure"] += f" \u00B7 set {it['set_psi']:g} psi at {c_to_f(it['temp_c']):.0f}\u00B0F"
+  elif it.get("temp_c") is not None:
+    st["pressure"] += f" \u00B7 checked at {c_to_f(it['temp_c']):.0f}\u00B0F"
+  est = pressure_estimate(s, cfg)
+  if est:
+    st["pressure"] += f" \u00B7 about {est[3]:.0f} psi now"
   if temp_swing_f(s, cfg):
-    st["pressure"] = "Recheck: big temperature change"
+    st["pressure"] = "Recheck: big temperature change" + (f" \u00B7 about {est[3]:.0f} psi now" if est else "")
+  tmax = cfg.get("tire_max") or 0
+  if est and tmax > 0 and est[3] >= tmax - NEAR_MAX_PSI:
+    st["pressure"] = f"Near max: about {est[3]:.0f} of {tmax:g} psi"
   st["monthly"] = days("monthly", MONTHLY_DAYS)
   cabin_left = cfg["cabin_mi"] - (km - s["items"]["cabin"]["km"]) * KM_TO_MI
   cabin_days = _days_left(s, "cabin", CABIN_MAX_DAYS, now)

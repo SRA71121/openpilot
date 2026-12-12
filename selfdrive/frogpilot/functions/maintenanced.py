@@ -18,7 +18,7 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.frogpilot.functions import maintenance as mt
 
 CFG_KEYS = ["MaintEnabled", "MaintTireRotInterval", "MaintTireRotCustom", "MaintCabinCustom", "MaintPressureWeeks", "MaintCabinInterval", "MaintBrakeFluidYears",
-            "MaintWipersMonths", "MaintLugTorque", "MaintPressureTarget", "MaintWindshieldMonths",
+            "MaintWipersMonths", "MaintLugTorque", "MaintPressureTarget", "MaintTireMaxPsi", "MaintWindshieldMonths",
             "WindshieldHazy"] + list(mt.ITEM_PARAM.values())
 
 

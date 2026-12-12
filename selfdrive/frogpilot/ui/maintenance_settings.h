@@ -61,7 +61,8 @@ private:
 
   std::map<QString, MaintRow*> rows;   // status key -> row
   std::vector<QWidget*> itemRows;      // hidden when the master switch is off
-  QPushButton *torqueBtn, *psiBtn;
+  QPushButton *torqueBtn, *psiBtn, *tireMaxBtn = nullptr;
+  double askTireMax();   // returns 0 if cancelled
   MaintRow *cleanRow = nullptr;
   MaintRow *notifyRow = nullptr;
   QPushButton *notifyTestBtn = nullptr;

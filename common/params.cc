@@ -223,6 +223,7 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"WindshieldCleanedDay", PERSISTENT},
     {"MaintLugTorque", PERSISTENT},
     {"MaintPressureTarget", PERSISTENT},
+    {"MaintTireMaxPsi", PERSISTENT},
     {"MaintState", PERSISTENT},
     {"MaintTireRotCustom", PERSISTENT},
     {"MaintCabinCustom", PERSISTENT},

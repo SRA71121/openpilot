@@ -22,6 +22,22 @@ RETRY_S = 60
 MAX_TRIES = 30   # about 30 minutes of retries, then that message is dropped for good
 
 ON_SCREEN = "Details are on the comma's screen."
+MAX_BYTES = 3900      # ntfy takes about 4,000 bytes per message; longer guides go out in parts
+
+CHARGING, LOAD_TEST = "charging", "load_test"
+GUIDE_NAMES = {CHARGING: "12V Charging Guide", LOAD_TEST: "Battery Load Test Guide"}
+
+# which guide rides along with each 12V reminder (the plain-text guides come from the UI)
+ALERT_GUIDE = {
+  "Offroad_Rest12VChargeTonight": CHARGING,
+  "Offroad_Rest12VDue": CHARGING,
+  "Offroad_Rest12VRecharge": CHARGING,
+  "Offroad_Rest12VWatch": CHARGING,
+  "Offroad_Rest12VLoadTest": LOAD_TEST,
+  "Offroad_SmartEco12VLow": CHARGING,
+  "Offroad_SmartEco12VCold": CHARGING,
+  "Offroad_SmartEco12VRepeat": LOAD_TEST,
+}
 
 # 12V reminders and results (home-screen alerts) -> notification title
 BATTERY_ALERTS = {
@@ -43,8 +59,42 @@ def maint_key(card: dict) -> str:
   return f"maint:{card.get('id', '')}:{title}"
 
 
-def active_reminders(maint_cards: List[dict], alerts_on: List[str]) -> Dict[str, dict]:
+def is_manual(key: str) -> bool:
+  """Test messages and guides sent from Settings aren't tied to a reminder."""
+  return key.startswith("test:") or key.startswith("manual:")
+
+
+def battery_body(guide_text: str) -> str:
+  if guide_text:
+    return "Your car's 12V battery needs your attention. The guide is below.\n\n" + guide_text
+  return "Your car's 12V battery needs your attention. " + ON_SCREEN
+
+
+def split_body(body: str, limit: int = MAX_BYTES) -> List[str]:
+  """Split at paragraph breaks so each part fits in one message."""
+  if len(body.encode()) <= limit:
+    return [body]
+  parts, cur = [], ""
+  for para in body.split("\n\n"):
+    cand = (cur + "\n\n" + para) if cur else para
+    if len(cand.encode()) <= limit:
+      cur = cand
+      continue
+    if cur:
+      parts.append(cur)
+    while len(para.encode()) > limit:   # one paragraph too long by itself (shouldn't happen): hard cut
+      cut = para.encode()[:limit].decode(errors="ignore")
+      parts.append(cut)
+      para = para[len(cut):]
+    cur = para
+  if cur:
+    parts.append(cur)
+  return parts
+
+
+def active_reminders(maint_cards: List[dict], alerts_on: List[str], guides: Optional[Dict[str, str]] = None) -> Dict[str, dict]:
   """Everything that should notify right now: key -> {title, body}."""
+  guides = guides or {}
   out = {}
   for c in maint_cards:
     if not isinstance(c, dict) or not c.get("title"):
@@ -52,7 +102,7 @@ def active_reminders(maint_cards: List[dict], alerts_on: List[str]) -> Dict[str,
     out[maint_key(c)] = {"title": c["title"], "body": "Service reminder. " + ON_SCREEN}
   for name in alerts_on:
     if name in BATTERY_ALERTS:
-      out["alert:" + name] = {"title": BATTERY_ALERTS[name], "body": "Your car's 12V battery needs your attention. " + ON_SCREEN}
+      out["alert:" + name] = {"title": BATTERY_ALERTS[name], "body": battery_body(guides.get(ALERT_GUIDE.get(name, ""), ""))}
   return out
 
 
@@ -82,7 +132,12 @@ class Notifier:
         self.sent.remove(key)
         self.gone_since.pop(key, None)
         changed = True
-    keep = [q for q in self.queue if q["key"] in active or q["key"].startswith("test:")]
+    for q in self.queue:   # keep queued text current (e.g. the guide wasn't loaded yet right after a restart)
+      msg = active.get(q["key"])
+      if msg and (q["title"], q["body"]) != (msg["title"], msg["body"]):
+        q["title"], q["body"] = msg["title"], msg["body"]
+        changed = True
+    keep = [q for q in self.queue if q["key"] in active or is_manual(q["key"])]
     if len(keep) != len(self.queue):
       self.queue = keep
       changed = True
@@ -91,6 +146,12 @@ class Notifier:
   def add_test(self, now: float) -> None:
     self.queue.append({"key": f"test:{now:.0f}", "title": "Test from your comma",
                        "body": "Phone notifications are working. Service reminders will show up here.", "t": now})
+    self.next_try = 0.0
+
+  def add_guide(self, now: float, kind: str, text: str) -> None:
+    if kind not in GUIDE_NAMES or not text:
+      return
+    self.queue.append({"key": f"manual:{kind}:{now:.0f}", "title": GUIDE_NAMES[kind], "body": text, "t": now})
     self.next_try = 0.0
 
   def due_to_send(self, now: float) -> Optional[dict]:
@@ -104,7 +165,7 @@ class Notifier:
       return
     if ok:
       q = self.queue.pop(0)
-      if not q["key"].startswith("test:"):
+      if not is_manual(q["key"]):
         self.sent.append(q["key"])
       self.next_try = 0.0
     else:
@@ -112,7 +173,7 @@ class Notifier:
       q["tries"] = q.get("tries", 0) + 1
       if q["tries"] >= MAX_TRIES:
         self.queue.pop(0)
-        if not q["key"].startswith("test:"):
+        if not is_manual(q["key"]):
           self.sent.append(q["key"])   # counts as handled: no new tries while this reminder stays on
         self.gave_up = q["title"]
         self.next_try = 0.0

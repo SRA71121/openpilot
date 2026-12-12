@@ -19,6 +19,15 @@ TIMEOUT_S = 15
 
 
 def send(channel: str, title: str, body: str) -> bool:
+  parts = pn.split_body(body)
+  for i, part in enumerate(parts):
+    t = title if len(parts) == 1 else f"{title} ({i + 1} of {len(parts)})"
+    if not send_one(channel, t, part):
+      return False
+  return True
+
+
+def send_one(channel: str, title: str, body: str) -> bool:
   data = json.dumps({"topic": channel, "title": title, "message": body, "tags": ["car"]}).encode()
   req = urllib.request.Request(SERVER, data=data, method="POST", headers={"Content-Type": "application/json"})
   try:
@@ -46,7 +55,15 @@ def main():
     except ValueError:
       cards = []
     alerts_on = [name for name in pn.BATTERY_ALERTS if params.get(name)]
-    changed = notifier.update(now, pn.active_reminders(cards, alerts_on))
+    guides = {pn.CHARGING: params_memory.get("BatteryGuideChargingText", encoding="utf8") or "",
+              pn.LOAD_TEST: params_memory.get("BatteryGuideLoadTestText", encoding="utf8") or ""}
+    changed = notifier.update(now, pn.active_reminders(cards, alerts_on, guides))
+
+    kind = params_memory.get("PhoneNotifySendGuide", encoding="utf8")
+    if kind:
+      params_memory.remove("PhoneNotifySendGuide")
+      notifier.add_guide(now, kind, guides.get(kind, ""))
+      changed = True
 
     if params_memory.get_bool("PhoneNotifyTest"):
       params_memory.put_bool("PhoneNotifyTest", False)

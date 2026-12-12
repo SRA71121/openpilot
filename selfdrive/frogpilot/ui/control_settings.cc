@@ -655,12 +655,12 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
       // Smart Eco fork: saved guides, scrollable
       chargeGuideButton = new ButtonControl(tr("12V Charging Guide"), tr("READ"),
         tr("How to fully charge the 12V battery with a battery charger before a test, and again after."));
-      QObject::connect(chargeGuideButton, &ButtonControl::clicked, [this]() { battery_guides::show(battery_guides::chargingGuide(), this); });
+      QObject::connect(chargeGuideButton, &ButtonControl::clicked, [this]() { battery_guides::show(battery_guides::CHARGING, this); });
       addItem(chargeGuideButton);
 
       loadGuideButton = new ButtonControl(tr("Battery Load Test Guide"), tr("READ"),
         tr("How to remove the 12V battery safely, get it load tested out of the car, and put it back."));
-      QObject::connect(loadGuideButton, &ButtonControl::clicked, [this]() { battery_guides::show(battery_guides::loadTestGuide(), this); });
+      QObject::connect(loadGuideButton, &ButtonControl::clicked, [this]() { battery_guides::show(battery_guides::LOAD_TEST, this); });
       addItem(loadGuideButton);
 
     } else if (param == "VisionTurnControl") {

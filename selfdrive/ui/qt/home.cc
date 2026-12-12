@@ -31,6 +31,8 @@ HomeWindow::HomeWindow(QWidget* parent) : QWidget(parent) {
   sidebar = new Sidebar(this);
   main_layout->addWidget(sidebar);
 
+  battery_guides::publishPhoneCopies();   // Smart Eco fork: plain-text guides for phone notifications
+
   // Smart Eco fork: offer a due 12V test while the car is on and in Park, either right after it's
   // started (setting "When I start the car", the default) or the moment it's shifted into Park after driving
   QTimer *park_timer = new QTimer(this);
@@ -147,7 +149,7 @@ void HomeWindow::promptRestTest(bool in_park) {
                              tr("DON'T") + "</b> " + tr("plug in the car while the 12V charger is charging.") + "&nbsp;</span>",
                              tr("Read the Guide"), tr("OK"), false, this);
       if (dlg.exec()) {
-        battery_guides::show(battery_guides::chargingGuide(), this);
+        battery_guides::show(battery_guides::CHARGING, this);
       }
     }
     return;

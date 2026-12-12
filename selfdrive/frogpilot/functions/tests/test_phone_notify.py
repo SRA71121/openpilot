@@ -79,6 +79,29 @@ class TestPhoneNotify(unittest.TestCase):
     self.assertIsNone(n.due_to_send(t + 100))
     self.assertEqual(n.gave_up, TIRE["title"])
 
+  def test_guide_rides_along(self):
+    act = pn.active_reminders([], ["Offroad_Rest12VChargeTonight", "Offroad_Rest12VLoadTest", "Offroad_SmartEco12VDrain"],
+                              {pn.CHARGING: "CHARGE STEPS", pn.LOAD_TEST: "LOAD STEPS"})
+    self.assertIn("CHARGE STEPS", act["alert:Offroad_Rest12VChargeTonight"]["body"])
+    self.assertIn("LOAD STEPS", act["alert:Offroad_Rest12VLoadTest"]["body"])
+    self.assertIn("comma's screen", act["alert:Offroad_SmartEco12VDrain"]["body"])
+
+  def test_send_guide_from_settings(self):
+    n = pn.Notifier()
+    n.add_guide(0, pn.LOAD_TEST, "LOAD STEPS")
+    n.update(1, {})
+    m = n.due_to_send(1)
+    self.assertEqual((m["title"], m["body"]), ("Battery Load Test Guide", "LOAD STEPS"))
+    n.result(1, True)
+    self.assertEqual(n.sent, [])
+
+  def test_split_long_body(self):
+    body = "\n\n".join(["x" * 1000] * 6)
+    parts = pn.split_body(body)
+    self.assertGreater(len(parts), 1)
+    self.assertTrue(all(len(p.encode()) <= pn.MAX_BYTES for p in parts))
+    self.assertEqual("\n\n".join(parts), body)
+
   def test_clean_channel(self):
     self.assertEqual(pn.clean_channel("bolt k7/f2!"), "boltk7f2")
 

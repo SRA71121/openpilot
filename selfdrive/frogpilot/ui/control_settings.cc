@@ -572,6 +572,9 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         {"SmartEcoW", tr("Winter ceilings (November - March)"), winterNow}};
       for (const auto &[prefix, heading, active] : seasons) {
         LabelControl *header = new LabelControl(heading, active ? tr("In use now") : tr("Not in use"));
+        if (ElidedLabel *state = header->findChild<ElidedLabel*>()) {   // in use: bold green; not in use: red
+          state->setStyleSheet(active ? "color: #34C759; font-weight: bold;" : "color: #FF2D2D;");
+        }
         addItem(header);
         smartEcoBandHeaders.push_back(header);
         for (const auto &[i, name] : bandNames) {

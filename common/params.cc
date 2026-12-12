@@ -186,6 +186,7 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"Offroad_Rest12VWatch", CLEAR_ON_MANAGER_START},
     {"Offroad_Rest12VLoadTest", CLEAR_ON_MANAGER_START},
     {"Offroad_Rest12VRecharge", CLEAR_ON_MANAGER_START},
+    {"Offroad_Rest12VChargeTonight", CLEAR_ON_MANAGER_START},
     {"Rest12VArm", PERSISTENT},
     {"Rest12VStatus", PERSISTENT},
     {"Rest12VMeaning", PERSISTENT},

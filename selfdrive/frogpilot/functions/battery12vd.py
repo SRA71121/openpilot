@@ -31,6 +31,7 @@ ALERT_DUE = "Offroad_Rest12VDue"
 ALERT_WATCH = "Offroad_Rest12VWatch"
 ALERT_LOAD = "Offroad_Rest12VLoadTest"
 ALERT_RECHARGE = "Offroad_Rest12VRecharge"
+ALERT_CHARGE_TONIGHT = "Offroad_Rest12VChargeTonight"
 ARM_PARAM = "Rest12VArm"              # written by Settings: "monthly", "warm" or "cancel"
 REST_STATUS = "Rest12VStatus"
 REST_MEANING = "Rest12VMeaning"
@@ -179,6 +180,7 @@ def main():
             params.put_bool("Rest12VDue", shown[1])   # the shutoff popup reads this
             params.put_bool("Rest12VDueSoon", shown[5])   # the evening "charge it tonight" reminder reads this
             set_offroad_alert(ALERT_RECHARGE, shown[6])
+            set_offroad_alert(ALERT_CHARGE_TONIGHT, shown[5] and not shown[1])   # due tomorrow (the due alert covers today)
             set_offroad_alert(ALERT_WATCH, rest.confirm_needed and last_verdict == WATCH and rest.state == IDLE)
             set_offroad_alert(ALERT_LOAD, last_verdict == LOAD_TEST)
           except Exception:

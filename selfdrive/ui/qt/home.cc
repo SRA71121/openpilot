@@ -130,12 +130,18 @@ void HomeWindow::promptRestTest(bool in_park) {
   }
   const std::string today = QDate::currentDate().toString(Qt::ISODate).toStdString();
 
-  // From 5 PM on, the test isn't offered (the battery should be charged the night before, not tested tonight).
-  // Instead, at the first shutoff of the evening when a test is due by tomorrow, remind to charge the 12V tonight.
-  if (QTime::currentTime().hour() >= 17) {
-    if (!in_park && params.getBool("Rest12VDueSoon") && params.get("Rest12VChargePromptDay") != today) {
+  // The test itself is only offered before 5 PM (the battery gets charged the night before, not tested that night).
+  // Otherwise, at the first shutoff after 8 AM when a test is due by tomorrow, remind to charge the 12V tonight,
+  // early enough in the day to plan for it. The same reminder stays on the home screen as an alert.
+  const int hour = QTime::currentTime().hour();
+  const bool due = params.getBool("Rest12VDue");
+  const bool offer_test = hour < 17 && due && params.get("Rest12VPromptDay") != today;
+  if (!offer_test) {
+    if (!in_park && hour >= 8 && params.getBool("Rest12VDueSoon") && params.get("Rest12VChargePromptDay") != today) {
       params.put("Rest12VChargePromptDay", today);
-      ConfirmationDialog dlg("<span style=\"font-weight:400; font-size:58px;\">" + tr("Your 12V battery test is due tomorrow.") + "<br><br>" +
+      ConfirmationDialog dlg("<span style=\"font-weight:400; font-size:50px;\">" + tr("Routine maintenance reminder") + "</span><br><br>" +
+                             "<span style=\"font-weight:400; font-size:58px;\">" +
+                             (due ? tr("Your 12V battery test is due.") : tr("Your 12V battery test is due tomorrow.")) + "<br><br>" +
                              tr("Tonight, charge the 12V with a battery charger.") + "</span><br><br>" +
                              "<span style=\"font-weight:400; font-size:54px; background-color:#FFD000; color:#000000;\">&nbsp;<b style=\"color:#D00000;\">" +
                              tr("DON'T") + "</b> " + tr("plug in the car while the 12V charger is charging.") + "&nbsp;</span>",

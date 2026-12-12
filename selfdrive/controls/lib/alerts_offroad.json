@@ -70,7 +70,7 @@
     "severity": 1
   },
   "Offroad_Rest12VDue": {
-    "text": "Your 12V battery test is due.<br><br>It runs once a month. After a low result it runs every 2 weeks, and if the next test is still low, every week, until two tests in a row come back normal.<br><br>Start it from the reminder pop-up or in Settings (12V Battery Monitor).<br><br><span style=\"background-color:#FFD000; color:#000000;\">&nbsp;<b style=\"color:#D00000;\">DO NOT</b> charge the car during the battery test, or the test is canceled and you won't get a result.&nbsp;</span>",
+    "text": "Your 12V battery test is due.<br><br>It runs once a month. After a low result it runs every 2 weeks, and if the next test is still low, every week, until two tests in a row come back normal.<br><br>For an accurate result, charge the 12V with a battery charger the night before (see the 12V Charging Guide). Then start the test from the reminder pop-up or in Settings (12V Battery Monitor).<br><br><span style=\"background-color:#FFD000; color:#000000;\">&nbsp;<b style=\"color:#D00000;\">DO NOT</b> charge the car during the battery test, or the test is canceled and you won't get a result.&nbsp;</span>",
     "severity": 0
   },
   "Offroad_Rest12VWatch": {
@@ -83,6 +83,10 @@
   },
   "Offroad_Rest12VRecharge": {
     "text": "12V test done. Recharge the 12V to full with a battery charger. Plugging in the car <b>WON'T</b>.<br><br>See the 12V Charging Guide (Settings, 12V Battery Monitor).",
+    "severity": 0
+  },
+  "Offroad_Rest12VChargeTonight": {
+    "text": "Routine maintenance reminder: your 12V battery test is due tomorrow.<br><br>Tonight, charge the 12V with a battery charger. Plugging in the car DOES NOT fully charge it.<br><br><span style=\"background-color:#FFD000; color:#000000;\">&nbsp;<b style=\"color:#D00000;\">DON'T</b> plug in the car while the 12V charger is charging.&nbsp;</span><br><br>See the 12V Charging Guide (Settings, 12V Battery Monitor).",
     "severity": 0
   }
 }

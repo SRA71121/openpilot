@@ -60,6 +60,14 @@ private:
   MaintRow *notifyRow = nullptr;
   QPushButton *notifyTestBtn = nullptr;
 
+  // 12V Battery section
+  std::vector<QWidget*> batteryItems;   // hidden when the 12V Battery Monitor is off
+  ButtonControl *newBatteryButton, *restTestButton, *warmTestButton, *chargedButton, *chargeGuideButton, *loadGuideButton;
+  bool restTestBusy();
+  bool odometerSet();
+  void refreshLastCharge();
+  void refreshRestTest(bool pending = false);
+
   QTimer *timer;
   Params params;
   Params paramsMemory{"/dev/shm/params"};

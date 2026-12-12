@@ -164,7 +164,7 @@ void HomeWindow::promptRestTest(bool in_park) {
   const QJsonObject st = QJsonDocument::fromJson(QByteArray::fromStdString(params.get("MaintState"))).object();
   if (!st.value("odo").isObject()) {
     ConfirmationDialog::alert(tr("Your 12V battery test is due.\n\n"
-                                 "To run it, first set your odometer: Settings, Maintenance, Set odometer."), this);
+                                 "To run it, first set your odometer: Settings, Service, Set odometer."), this);
     return;
   }
   // The dialog's label is bold by default; regular weight for the plain lines, bold kept for the last one.

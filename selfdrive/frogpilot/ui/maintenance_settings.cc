@@ -1,5 +1,7 @@
 #include "selfdrive/frogpilot/ui/maintenance_settings.h"
 
+#include <QColor>
+#include <QDateTime>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -213,7 +215,115 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
                    "Lithium jump packs and inflators charged?"), tr("Checked"), "done:kit");
   });
 
-  MaintRow *load = addRow("loadtest", new MaintRow(tr("12V load test"), "", this));
+  // ---------- 12V Battery (moved here from Controls: all the battery work in one place) ----------
+  QLabel *battHeading = new QLabel(tr("12V Battery"), this);
+  battHeading->setStyleSheet("font-size: 62px; font-weight: 600; color: white; padding-top: 30px;");
+  addItem(battHeading);
+
+  ParamControl *monitorToggle = new ParamControl("Battery12VMonitor", tr("12V Battery Monitor"), tr("Watches the 12V battery while parked: low, cold and repeated-low warnings, the 6-Hour 12V Test, and a history of each battery. Off: no warnings, and the comma always shuts off on your normal timer."), "", this);
+  QObject::connect(monitorToggle, &ToggleControl::toggleFlipped, this, &FrogPilotMaintenancePanel::updateVisibility);
+  addItem(monitorToggle);
+
+  std::vector<QString> whenOptions{tr("Start the Car"), tr("Park")};
+  FrogPilotButtonParamControl *whenControl = new FrogPilotButtonParamControl("Rest12VPromptWhen", tr("12V Test Reminder"), tr("When a 6-Hour 12V Test is due, a reminder pops up while the car is on and in Park. Start the car: right after you start it, before you drive off (the test then runs after your next shutoff). Park: the moment you shift into Park at the end of a drive."), "", whenOptions, 300);
+  addItem(whenControl);
+  batteryItems.push_back(whenControl);
+
+  FrogPilotParamValueControl *warnControl = new FrogPilotParamValueControl("SmartEco12VWarn", tr("12V Low Warning Below"), tr("One 12V reading is taken per park, right before the comma shuts itself off (your Device Shutdown Timer sets how long the battery has rested). Warn when it drops below this. Lead-acid: ~12.2 V is about half charged. LiFePO4 rests higher (~13.2 V)."), "",
+                                                                           11.5, 13.5, std::map<int, QString>(), this, false, " V", 1, 0.1);
+  addItem(warnControl);
+  batteryItems.push_back(warnControl);
+
+  // Smart Eco fork: record a new 12V battery (starts a new entry in the battery history)
+  newBatteryButton = new ButtonControl(tr("New 12V Battery Installed"), tr("RECORD"),
+    tr("Starts a new entry in the 12V battery history with today's date, so you can see how long each battery lasts. "
+       "Warnings start fresh for the new battery. A different install date can be entered in Fleet Manager."));
+  QObject::connect(newBatteryButton, &ButtonControl::clicked, [this]() {
+    QStringList types = {"Lead-acid (flooded)", "AGM", "LiFePO4", "Other"};
+    QString type = MultiOptionDialog::getSelection(tr("Battery type"), types, "", this);
+    if (type.isEmpty()) return;
+    if (ConfirmationDialog::confirm(tr("Record a new %1 battery installed today?").arg(type), tr("Record"), this)) {
+      params.put("SmartEco12VInstallRequest", (QString::number(QDateTime::currentSecsSinceEpoch()) + "|" + type).toStdString());
+    }
+  });
+  addItem(newBatteryButton);
+
+  // Smart Eco fork: 6-Hour 12V Test (replaced the daily 2-hour parked test)
+  restTestButton = new ButtonControl(tr("6-Hour 12V Test"), tr("START"), "");
+  QObject::connect(restTestButton, &ButtonControl::clicked, [this]() {
+    if (restTestBusy()) {
+      if (ConfirmationDialog::confirm(tr("Cancel the 12V test that's in progress?"), tr("Cancel Test"), this)) {
+        params.put("Rest12VArm", "cancel");
+      }
+    } else if (!odometerSet()) {
+      ConfirmationDialog::alert(tr("Set your odometer first: Settings, Service, Set odometer.\n\n"
+                                   "Each 12V test is logged with the date, time and mileage, so results can be tracked over the life of the battery."), this);
+    } else if (ConfirmationDialog::confirm(tr("Start the 6-Hour 12V Test?\n\n"
+                                              "If you just parked, it starts now, counting from when you shut the car off. Otherwise it starts "
+                                              "the next time you shut the car off. The comma stays on for 6 hours and reads the 12V at "
+                                              "1 and 15 minutes, 30 minutes, 2, 4 and 6 hours, logged with the date, time and mileage.\n\n"
+                                              "DO NOT charge the car until it's done, or the test is canceled and you won't get a result.\n\n"
+                                              "This is a monitoring aid, not a battery test."), tr("Start"), this)) {
+      params.put("Rest12VArm", "monthly");
+    }
+    refreshRestTest(true);
+  });
+  addItem(restTestButton);
+
+  warmTestButton = new ButtonControl(tr("Warm-day Test"), tr("START"), "");
+  QObject::connect(warmTestButton, &ButtonControl::clicked, [this]() {
+    if (restTestBusy()) {
+      return;
+    }
+    if (!odometerSet()) {
+      ConfirmationDialog::alert(tr("Set your odometer first: Settings, Service, Set odometer."), this);
+      return;
+    }
+    if (ConfirmationDialog::confirm(tr("Before this test, check your 12V battery:\n"
+                                       "\u2022 Terminals are clean, with no corrosion\n"
+                                       "\u2022 Clamps are tight and don't move by hand\n\n"
+                                       "Loose or corroded terminals can cause low readings that look like a weak battery.\n\n"
+                                       "Run it on a day at 32\u00B0F or warmer. If you just parked, it starts now; otherwise the next time you "
+                                       "shut the car off.\n\nDO NOT charge the car for 6 hours, or the test is canceled."),
+                                    tr("Terminals checked, start test"), this)) {
+      params.put("Rest12VArm", "warm");
+    }
+    refreshRestTest(true);
+  });
+  addItem(warmTestButton);
+
+  // Smart Eco fork: log a full charge with a battery charger (date and time)
+  chargedButton = new ButtonControl(tr("12V Fully Charged"), tr("LOG"), "");
+  QObject::connect(chargedButton, &ButtonControl::clicked, [this]() {
+    if (ConfirmationDialog::confirm(tr("Log that the 12V was fully charged with a battery charger, as of now?"), tr("Log It"), this)) {
+      params.put("Rest12VLastCharge", std::to_string(QDateTime::currentSecsSinceEpoch()));
+      refreshLastCharge();
+    }
+  });
+  addItem(chargedButton);
+  refreshLastCharge();
+
+  // Smart Eco fork: saved guides, scrollable
+  chargeGuideButton = new ButtonControl(tr("12V Charging Guide"), tr("READ"),
+    tr("How to fully charge the 12V battery with a battery charger before a test, and again after."));
+  QObject::connect(chargeGuideButton, &ButtonControl::clicked, [this]() { battery_guides::show(battery_guides::CHARGING, this); });
+  addItem(chargeGuideButton);
+
+  loadGuideButton = new ButtonControl(tr("Battery Load Test Guide"), tr("READ"),
+    tr("How to remove the 12V battery safely, get it load tested out of the car, and put it back."));
+  QObject::connect(loadGuideButton, &ButtonControl::clicked, [this]() { battery_guides::show(battery_guides::LOAD_TEST, this); });
+  addItem(loadGuideButton);
+  batteryItems.push_back(newBatteryButton);
+  batteryItems.push_back(restTestButton);
+  batteryItems.push_back(warmTestButton);
+  batteryItems.push_back(chargedButton);
+  batteryItems.push_back(chargeGuideButton);
+  batteryItems.push_back(loadGuideButton);
+
+  MaintRow *load = new MaintRow(tr("12V load test"), "", this);
+  addItem(load);
+  rows["loadtest"] = load;
+  batteryItems.push_back(load);
   QObject::connect(load->addButton(tr("Pass"), true), &QPushButton::clicked, [this]() {
     confirmDone(tr("Log a passed 12V load test today?\n(Battery by itself, disconnected.)"), tr("Log it"), "loadtest:pass");
   });
@@ -275,10 +385,14 @@ void FrogPilotMaintenancePanel::sendAction(const QString &action) {
 void FrogPilotMaintenancePanel::updateVisibility() {
   const bool on = params.getBool("MaintEnabled");
   for (QWidget *w : itemRows) w->setVisible(on);
+  const bool battery = params.getBool("Battery12VMonitor");
+  for (QWidget *w : batteryItems) w->setVisible(battery);
   update();
 }
 
 void FrogPilotMaintenancePanel::refresh() {
+  refreshRestTest();
+  refreshLastCharge();
   // Brake Clean Mode switches itself off after 30 minutes: keep the switch in step
   if (cleanRow && cleanRow->toggle && cleanRow->toggle->on != params.getBool("BrakeCleanMode")) {
     cleanRow->toggle->togglePosition();
@@ -322,4 +436,57 @@ void FrogPilotMaintenancePanel::showEvent(QShowEvent *event) {
 void FrogPilotMaintenancePanel::hideEvent(QHideEvent *event) {
   timer->stop();
   FrogPilotListWidget::hideEvent(event);
+}
+
+// 12V Battery section helpers
+bool FrogPilotMaintenancePanel::odometerSet() {
+  const QJsonObject st = QJsonDocument::fromJson(QByteArray::fromStdString(params.get("MaintState"))).object();
+  return st.value("odo").isObject();
+}
+
+bool FrogPilotMaintenancePanel::restTestBusy() {
+  QString status = QString::fromStdString(params.get("Rest12VStatus"));
+  return params.get("Rest12VArm") != "" || status.contains("charge the car", Qt::CaseInsensitive);
+}
+
+void FrogPilotMaintenancePanel::refreshLastCharge() {
+  const QString raw = QString::fromStdString(params.get("Rest12VLastCharge"));
+  bool ok = false;
+  const qint64 t = raw.toLongLong(&ok);
+  const QString when = (ok && t > 0) ? QDateTime::fromSecsSinceEpoch(t).toString("MMM d, yyyy h:mm AP") : tr("not logged yet");
+  chargedButton->setDescription(tr("Last full charge: %1").arg(when) + "<br><br>" +
+    tr("Tap LOG after you fully charge the 12V with a battery charger, so you know when it was last charged."));
+}
+
+void FrogPilotMaintenancePanel::refreshRestTest(bool pending) {
+  QString arm = QString::fromStdString(params.get("Rest12VArm"));
+  QString status = QString::fromStdString(params.get("Rest12VStatus"));
+  const bool cancelling = pending && arm == "cancel";
+  if (cancelling) {
+    status = tr("Cancelling...");
+  } else if (pending && !arm.isEmpty()) {
+    status = (arm == "warm" ? tr("Warm-day test") : tr("6-hour test")) + tr(" starting. Don't charge the car until it's done.");
+  } else if (status.isEmpty()) {
+    status = tr("No tests yet");
+  }
+  const bool busy = !cancelling && status.contains("charge the car", Qt::CaseInsensitive);
+  const QString disclaimer = tr("Based on readings from the comma and the car. This is a monitoring aid, not a battery test. It may not catch every "
+                                "weak or failing battery, and a \"Watch\" or \"Load test\" result doesn't prove the battery is bad. Have the battery "
+                                "properly load tested before replacing it.");
+  restTestButton->setText(busy ? tr("CANCEL") : tr("START"));
+  const QString meaning = (pending || busy) ? QString() : QString::fromStdString(params.get("Rest12VMeaning"));
+  QString color = (pending || busy) ? QString() : QString::fromStdString(params.get("Rest12VColor"));
+  if (!QColor::isValidColor(color)) color = "#9A9A9A";
+  restTestButton->setDescription("<b><span style=\"color:" + color + "\">" + status + "</span></b>" + (meaning.isEmpty() ? QString() : "<br>" + meaning) + "<br><br>" +
+    tr("Watches your 12V battery settle and drop over 6 hours parked: readings with the car on, then at 1, 15 and 30 minutes, "
+       "2, 4 and 6 hours. Run it about once a month; the first 3 tests learn what's normal for your battery. "
+       "Results are kept in Fleet Manager.") + "<br><br>" +
+    "<span style=\"background-color:#FFD000; color:#000000;\">&nbsp;<b style=\"color:#D00000;\">" + tr("DO NOT") + "</b> " +
+    tr("charge the car during the battery test, or the test is canceled and you won't get a result.") + "&nbsp;</span><br><br>" + disclaimer);
+  const bool confirm = params.getBool("Rest12VConfirm");
+  warmTestButton->setEnabled(confirm && !busy);
+  warmTestButton->setDescription(confirm
+    ? tr("Your last 6-hour test came back \"Watch.\" Run this on a day at 32\u00B0F or warmer to tell cold from weak: "
+         "if it reads normal, the cold was the cause; if it's low again, have the battery load tested.") + "<br><br>" + disclaimer
+    : tr("Available after a 6-hour test comes back \"Watch.\" It tells whether the cold or the battery is the cause."));
 }

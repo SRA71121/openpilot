@@ -1,7 +1,7 @@
 #pragma once
 
 // Smart Eco fork: the 12V Charging Guide and the Battery Load Test Guide.
-// Shown in a scrollable pop-up from Settings (12V Battery Monitor) and from the night-before reminder.
+// Shown in a scrollable pop-up from Settings, Service, 12V Battery and from the night-before reminder.
 
 #include <QPushButton>
 #include <QString>

@@ -51,19 +51,8 @@ private:
   std::set<QString> qolKeys = {"DisableOnroadUploads", "HigherBitrate", "NavChill", "PauseLateralOnSignal", "ReverseCruise", "SetSpeedOffset"};
   std::set<QString> smartEcoKeys = {"SmartEcoScoreUI", "SmartEcoRegenCoach", "SmartEcoShowScore", "SmartEcoShowMotor", "SmartEcoShowEfficiency", "SmartEcoShowBattery", "SmartEcoRegenCurves", "RainMode", "RainAutoWipers", "SmartEcoLimiter", "SmartEcoGlide", "SmartEcoGlideBand", "SmartEcoSagBand"};
   std::set<QString> followWarningKeys = {"FollowWarningGap", "FollowWarningRedGap", "FollowWarningSpeed"};
-  std::set<QString> battery12VKeys = {"SmartEco12VWarn", "Rest12VPromptWhen"};
   std::vector<FrogPilotDualParamControl*> smartEcoBandRows;
   std::vector<QWidget*> smartEcoBandHeaders;  // Smart Eco fork: "Summer ceilings" / "Winter ceilings" labels
-  ButtonControl *newBatteryButton;
-  ButtonControl *restTestButton;
-  ButtonControl *warmTestButton;
-  ButtonControl *chargedButton;
-  ButtonControl *chargeGuideButton;
-  ButtonControl *loadGuideButton;
-  bool restTestBusy();
-  bool odometerSet();
-  void refreshLastCharge();
-  void refreshRestTest(bool pending = false);
   std::set<QString> speedLimitControllerKeys = {"SLCControls", "SLCQOL", "SLCVisuals"};
   std::set<QString> speedLimitControllerControlsKeys = {"Offset1", "Offset2", "Offset3", "Offset4", "SLCFallback", "SLCOverride", "SLCPriority"};
   std::set<QString> speedLimitControllerQOLKeys = {"SLCConfirmation", "ForceMPHDashboard", "SetSpeedLimit"};

@@ -237,8 +237,8 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
       tr("In Park with the parking brake set and the car on (hazards off), add air. The turn signal flashes while you fill, and "
          "the horn <b>chirps once</b> at the sticker pressure. <b>Several honks</b> means too much: let some air out until it "
          "chirps once.") + "<br><br><b>" +
-      tr("Tire Fill Alert is for a pinch, not a substitute for a tire gauge.") + "</b> " +
-      tr("Use it to get your tires back up to pressure, then check them with a gauge when you can."), this);
+      tr("Tire Fill Alert is great when it's raining or snowing and you need to fill up quickly without stopping to use a gauge.") +
+      "</b> " + tr("It isn't a substitute for checking your tires with a gauge. Use it as an aid, or as a last resort."), this);
   });
   QObject::connect(pressure->addButton(tr("Checked"), true), &QPushButton::clicked, [this]() {
     confirmDone(tr("Tire pressures checked today?"), tr("Checked"), "done:pressure");

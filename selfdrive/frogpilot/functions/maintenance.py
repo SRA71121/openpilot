@@ -80,13 +80,20 @@ def config_from(cfg):
     "windshield_days": _idx(cfg, "MaintWindshieldMonths", WINDSHIELD_MONTHS, 0) * 30,
     "hazy": on("WindshieldHazy", False),
     "tire_mi": _custom(cfg, "MaintTireRotInterval", TIRE_INTERVALS_MI, 1, "MaintTireRotCustom"),
-    "pressure_days": _idx(cfg, "MaintPressureWeeks", PRESSURE_DAYS, 1),
+    "pressure_days": pressure_days(),
     "cabin_mi": _custom(cfg, "MaintCabinInterval", CABIN_INTERVALS_MI, 1, "MaintCabinCustom"),
     "brake_days": _idx(cfg, "MaintBrakeFluidYears", BRAKE_FLUID_YEARS, 1) * 365,
     "wiper_days": _idx(cfg, "MaintWipersMonths", WIPER_MONTHS, 0) * 30,
     "torque": num("MaintLugTorque", 100),
     "psi": num("MaintPressureTarget", 38),
   }
+
+
+def pressure_days(month=None) -> int:
+  """Tire pressure check: every 2 weeks November through March (cold drops pressure), every 3 weeks April through October.
+  Same season split as the Power Ceiling."""
+  month = month or time.localtime().tm_mon
+  return 14 if month in (11, 12, 1, 2, 3) else 21
 
 
 def new_state(now, km):
@@ -271,9 +278,7 @@ def reminders(s, cfg, now, km):
   if cabin_mi_left <= 0 or _days_left(s, "cabin", CABIN_MAX_DAYS, now) <= 0:
     add("cabin", "Cabin air filter due", f"Every {cfg['cabin_mi']:,} mi or 2 years. A clogged filter weakens the defroster.",
         "Replaced", "done:cabin")
-  if _days_left(s, "brake_fluid", cfg["brake_days"], now) <= 0:
-    add("brake_fluid", "Brake fluid replacement due", f"Every {cfg['brake_days'] // 365} years. Brake fluid absorbs moisture over time.",
-        "Replaced", "done:brake_fluid")
+  # (brake fluid replacement reminder removed: the brake fluid level is part of the monthly vehicle check)
   if _days_left(s, "wipers", cfg["wiper_days"], now) <= 0:
     add("wipers", "Check your wiper blades", "Streaks or chatter mean it's time for new ones.", "Checked", "done:wipers")
   if not cfg.get("hazy") and _days_left(s, "windshield", cfg["windshield_days"], now) <= 0:
@@ -310,7 +315,6 @@ def status(s, cfg, now, km):
   cabin_left = cfg["cabin_mi"] - (km - s["items"]["cabin"]["km"]) * KM_TO_MI
   cabin_days = _days_left(s, "cabin", CABIN_MAX_DAYS, now)
   st["cabin"] = "Due now" if cabin_left <= 0 or cabin_days <= 0 else f"{cabin_left:,.0f} mi left"
-  st["brake_fluid"] = days("brake_fluid", cfg["brake_days"])
   st["wipers"] = days("wipers", cfg["wiper_days"])
   st["kit"] = days("kit", KIT_DAYS)
   st["windshield"] = "Looks hazy" if cfg.get("hazy") else days("windshield", cfg["windshield_days"])

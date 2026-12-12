@@ -695,6 +695,10 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
   QObject::connect(frogpilotVisuals, &FrogPilotVisualsPanel::closeParentToggle, this, [this]() {parentToggleOpen = false;});
   QObject::connect(frogpilotVisuals, &FrogPilotVisualsPanel::openParentToggle, this, [this]() {parentToggleOpen = true;});
 
+  FrogPilotMaintenancePanel *frogpilotService = new FrogPilotMaintenancePanel(this);
+  QObject::connect(frogpilotService, &FrogPilotMaintenancePanel::closeParentToggle, this, [this]() {parentToggleOpen = false;});
+  QObject::connect(frogpilotService, &FrogPilotMaintenancePanel::openParentToggle, this, [this]() {parentToggleOpen = true;});
+
   QList<QPair<QString, QWidget *>> panels = {
     {tr("Device"), device},
     {tr("Network"), new Networking(this)},
@@ -704,7 +708,7 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
     {tr("Navigation"), new FrogPilotNavigationPanel(this)},
     {tr("Vehicles"), new FrogPilotVehiclesPanel(this)},
     {tr("Visuals"), frogpilotVisuals},
-    {tr("Service"), new FrogPilotMaintenancePanel(this)},
+    {tr("Service"), frogpilotService},
   };
 
   nav_btns = new QButtonGroup(this);

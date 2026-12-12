@@ -43,6 +43,10 @@ class FrogPilotMaintenancePanel : public FrogPilotListWidget {
 public:
   explicit FrogPilotMaintenancePanel(SettingsWindow *parent);
 
+signals:
+  void openParentToggle();
+  void closeParentToggle();
+
 protected:
   void showEvent(QShowEvent *event) override;
   void hideEvent(QHideEvent *event) override;
@@ -52,6 +56,8 @@ private:
   void sendAction(const QString &action);
   void confirmDone(const QString &prompt, const QString &yes, const QString &action);
   void updateVisibility();
+  void openGroup(const QString &group);
+  void showTop();
 
   std::map<QString, MaintRow*> rows;   // status key -> row
   std::vector<QWidget*> itemRows;      // hidden when the master switch is off
@@ -59,6 +65,13 @@ private:
   MaintRow *cleanRow = nullptr;
   MaintRow *notifyRow = nullptr;
   QPushButton *notifyTestBtn = nullptr;
+
+  // groups (Tires, Visibility, Monthly vehicle check, 12V Battery, Phone notifications)
+  QString currentGroup;                              // empty = top level
+  std::vector<QWidget*> topItems;
+  std::map<QString, MaintRow*> groupRows;            // the top-level row for each group
+  std::vector<MaintRow*> remindersGroupRows;         // hidden when all reminders are off
+  std::map<QString, std::vector<QWidget*>> groups;   // each group's page
 
   // 12V Battery section
   std::vector<QWidget*> batteryItems;   // hidden when the 12V Battery Monitor is off

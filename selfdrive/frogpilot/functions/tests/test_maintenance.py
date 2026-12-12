@@ -142,5 +142,12 @@ class TestMaintenance(unittest.TestCase):
     self.assertEqual(ids(s3, self.c, self.t0, 2000.0), [])
 
 
+  def test_pressure_check_by_season(self):
+    self.assertEqual(m.pressure_days(12), 14)
+    self.assertEqual(m.pressure_days(3), 14)
+    self.assertEqual(m.pressure_days(4), 21)
+    self.assertEqual(m.pressure_days(10), 21)
+
+
 if __name__ == "__main__":
   unittest.main()

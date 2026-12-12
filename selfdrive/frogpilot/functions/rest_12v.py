@@ -17,8 +17,9 @@ its own idle warmth (rough).
 
 Graded on the 4-hour reading and the 30 min -> 4 h decay against this battery's own normal (its
 first BASELINE_TESTS good results), plus the driver's low-warning voltage. The 6-hour point is
-recorded for the curve. Monthly by default; after a "Watch" result, a warm-day confirm test
-(32 F or warmer, terminals checked first) tells cold from weak.
+recorded for the curve. Monthly by default; after a "Watch" result, the next test at 32 F or warmer
+(decided automatically from the car's outside temperature at shutoff) is the confirm test that
+tells cold from weak.
 
 Thrown out: plugged in / charged during the test, or the car started (or the comma shut off)
 before the 4-hour point.
@@ -88,12 +89,15 @@ class RestTest:
     self.watch_t: Optional[float] = d.get("watch_t")
     self.results: List[dict] = d.get("results") or []
     self.odo_mi: Optional[float] = d.get("odo_mi")   # odometer when the test started (set by the daemon)
+    self.start_outside_c: Optional[float] = d.get("start_outside_c")   # the car's outside temperature at shutoff
     self.installed_t: float = 0.0
     # runtime only
     self._started: Optional[bool] = None
     self._on = deque()
     self._last_shutoff_t: Optional[float] = None   # this comma session only
     self._last_on_v: Optional[float] = None
+    self._last_outside_c: Optional[float] = None   # the car only reports it while it's on
+    self._explicit_warm = False
     self._last_t: Optional[float] = None
     self._win = deque()
     self._rest_min: Optional[float] = None
@@ -105,14 +109,24 @@ class RestTest:
   def arm(self, mode: str) -> None:
     """Start a test. Already parked (shut off since the comma woke up): it starts from that shutoff.
     Otherwise it waits for the next time the car is shut off."""
-    self.mode = WARM if mode == WARM else MONTHLY
+    self._explicit_warm = mode == WARM
+    self.mode = WARM if self._explicit_warm else MONTHLY
     self._reset_run()
     if (self._started is False and self._last_shutoff_t is not None and self._last_t is not None
         and self._last_t - self._last_shutoff_t <= ARM_PARKED_S):
       self.state = RUNNING
       self.park_t, self.on_v = self._last_shutoff_t, self._last_on_v
+      self._begin()
     else:
       self.state = ARMED
+
+  def _begin(self) -> None:
+    """The test just started (car shut off). The car's outside temperature right then decides warm or cold: below 32 F
+    it's a cold test; 32 F or warmer it's a warm test, which after a Watch result doubles as the warm-day check."""
+    self.start_outside_c = self._last_outside_c
+    if not self._explicit_warm:
+      warm = self.start_outside_c is not None and self.start_outside_c >= WARM_C
+      self.mode = WARM if (warm and self.confirm_needed) else MONTHLY
 
   def cancel(self) -> None:
     self.state = IDLE
@@ -120,6 +134,7 @@ class RestTest:
 
   def _reset_run(self) -> None:
     self.park_t, self.on_v, self.points, self.odo_mi = None, None, {}, None
+    self.start_outside_c = None
     self._win.clear()
     self._rest_min, self._rise_since = None, None
     self._charge_since = None
@@ -130,9 +145,13 @@ class RestTest:
     return self.state == RUNNING and self.park_t is not None and t - self.park_t < HOLD_S + 60.0
 
   # --- feed ----------------------------------------------------------------------
-  def update(self, t: float, volts: float, started: bool, temp_c: Optional[float], warn_v: float) -> Optional[dict]:
-    """Feed every reading (about once a second). Returns a result dict when a test ends."""
+  def update(self, t: float, volts: float, started: bool, temp_c: Optional[float], warn_v: float,
+             outside_c: Optional[float] = None) -> Optional[dict]:
+    """Feed every reading (about once a second). outside_c: the car's outside temperature (only while it's on).
+    Returns a result dict when a test ends."""
     result = None
+    if started and outside_c is not None:
+      self._last_outside_c = outside_c
     if volts < 9.0 or volts > 20.0:
       return None                   # under 9 V = not on a car battery (e.g. the comma on a USB charger indoors)
 
@@ -154,6 +173,7 @@ class RestTest:
         self.state = RUNNING
         self.points = {}
         self._win.clear()
+        self._begin()
     elif self.state == RUNNING:
       if self.park_t is None:
         self.park_t = t                     # shouldn't happen; start counting now
@@ -251,7 +271,17 @@ class RestTest:
     return {"t": round(t, 1), "start_t": round(self.park_t, 1) if self.park_t else None,
             "odo_mi": round(self.odo_mi) if self.odo_mi is not None else None, "mode": self.mode, "on_v": self.on_v,
             "points": {k: v["v"] for k, v in self.points.items()},
-            "temp_c": min(temps) if temps else None, "verdict": verdict, "note": note}
+            "temp_c": min(temps) if temps else None, "outside_c": self.start_outside_c,
+            "kind": self._kind(), "verdict": verdict, "note": note}
+
+  def grade_temp(self, comma_temp_c: Optional[float]) -> Optional[float]:
+    """Temperature used for grading: the car's outside temperature at shutoff, else the comma's own (rough)."""
+    return self.start_outside_c if self.start_outside_c is not None else comma_temp_c
+
+  def _kind(self) -> Optional[str]:
+    temps = [p["temp_c"] for p in self.points.values() if p.get("temp_c") is not None]
+    t = self.grade_temp(min(temps) if temps else None)
+    return None if t is None else ("warm" if t >= WARM_C else "cold")
 
   def _record(self, r: dict) -> dict:
     self.results.append(r)
@@ -266,9 +296,9 @@ class RestTest:
 
   def _finish(self, t: float, warn_v: float, note: str = "") -> dict:
     p = {k: v["v"] for k, v in self.points.items()}
-    temp = self._row(t, "", "")["temp_c"]
+    temp = self.grade_temp(self._row(t, "", "")["temp_c"])
     if self.mode == WARM and temp is not None and temp < WARM_C:
-      return self._throw_out(t, "Too cold for the warm-day test. Try again on a day at 32 F or warmer.")
+      return self._throw_out(t, "Too cold for a warm test. It will run as a regular test on a day at 32 F or warmer.")
     v4 = p[GRADE_POINT]
     decay = p[FIRST_POINT] - v4 if FIRST_POINT in p else 0.0
     low = self._is_low(v4, decay, warn_v)
@@ -303,7 +333,7 @@ class RestTest:
       self.confirm_needed = False
       self.mode = MONTHLY
       return self._record({"t": round(now, 1), "mode": "watch_wait", "on_v": None, "points": {}, "temp_c": None,
-                           "verdict": LOAD_TEST, "note": "No warm-day test within a week of the Watch result."})
+                           "verdict": LOAD_TEST, "note": "No test at 32 F or warmer within a week of the Watch result."})
     return None
 
   def _valid(self) -> List[dict]:
@@ -358,6 +388,11 @@ class RestTest:
     monthly = [r for r in self._valid() if r.get("mode") != WARM]
     return not monthly or now - monthly[-1]["t"] >= self.test_gap_s(warn_v, lowest_park_v)
 
+  def warm_recheck_due(self) -> bool:
+    """After a Watch: it's 32 F or warmer right now (car on), so the next test counts as the warm-day check."""
+    return (self.confirm_needed and self.state == IDLE and self._last_outside_c is not None
+            and self._last_outside_c >= WARM_C)
+
   def last_valid_verdict(self) -> Optional[str]:
     v = self._valid()
     return v[-1]["verdict"] if v else None
@@ -365,7 +400,8 @@ class RestTest:
   # --- storage -------------------------------------------------------------------
   def to_dict(self) -> dict:
     return {"state": self.state, "mode": self.mode, "park_t": self.park_t, "on_v": self.on_v, "points": self.points,
-            "confirm_needed": self.confirm_needed, "watch_t": self.watch_t, "odo_mi": self.odo_mi, "results": self.results}
+            "confirm_needed": self.confirm_needed, "watch_t": self.watch_t, "odo_mi": self.odo_mi,
+            "start_outside_c": self.start_outside_c, "results": self.results}
 
   def save(self, path: str = DATA_PATH) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -406,9 +442,9 @@ VERDICT_MEANING = {
   BASELINE: "Recording what normal looks like for this battery. No grade yet.",
   HEALTHY: "The 4-hour reading and the drop are in line with this battery's normal. Nothing to do.",
   WATCH: "It read lower or dropped faster than its normal. Cold weather or an aging battery can both do this. " + CHARGE_FIRST +
-         "Run the Warm-day Test to tell which. If there's no day at 32\u00B0F or warmer within a week, "
-         "this will change to \"Get it load tested.\"",
-  COLD_NOT_WEAK: "The warm-day test came back normal, so the earlier low reading was the cold. In very cold weather, a battery "
+         "The next test on a day at 32\u00B0F or warmer tells which; the comma reminds you when it's warm enough. "
+         "If there's no day at 32\u00B0F or warmer within a week, this will change to \"Get it load tested.\"",
+  COLD_NOT_WEAK: "A test at 32\u00B0F or warmer came back normal, so the earlier low reading was the cold. In very cold weather, a battery "
                  "warmer or heating pad made for car batteries can help keep a lead-acid battery strong.",
   LOAD_TEST: ("Have the battery load tested before replacing it. First check the terminals: no corrosion between the battery "
               "posts and the clamps, and the clamps tight. Then charge it fully with a battery charger; plugging in the car DOES NOT "
@@ -457,8 +493,7 @@ def meaning_line(test: RestTest) -> str:
 def status_line(test: RestTest) -> str:
   """One line for Settings: what the test is doing now, or the last result."""
   if test.state == ARMED:
-    kind = "Warm-day test" if test.mode == WARM else "6-hour test"
-    return f"{kind} armed: starts when you shut the car off. Don't charge the car until it's done."
+    return "6-hour test armed: starts when you shut the car off. Don't charge the car until it's done."
   # (a test started while parked goes straight to running)
   if test.state == RUNNING:
     done = ", ".join(f"{k} {v['v']:.2f} V" for k, v in test.points.items())
@@ -470,7 +505,9 @@ def status_line(test: RestTest) -> str:
     return f"Last: {VERDICT_TEXT[r['verdict']]}"   # ended early: the note says why
   if r["verdict"] in VALID:
     pts = r["points"]
-    temp = f", {c_to_f(r['temp_c']):.0f} F" if r.get("temp_c") is not None else ""
+    tc = r.get("outside_c") if r.get("outside_c") is not None else r.get("temp_c")
+    temp = f", {c_to_f(tc):.0f} F" if tc is not None else ""
+    temp += f", {r['kind']} test" if r.get("kind") else ""
     order = [name for name, _ in POINTS if name in pts]
     first, end = pts.get(FIRST_POINT, pts[order[0]]), pts[order[-1]]   # 1 and 15 min are curve-only
     return f"Last: {VERDICT_TEXT[r['verdict']]} ({first:.2f} to {end:.2f} V{temp})"

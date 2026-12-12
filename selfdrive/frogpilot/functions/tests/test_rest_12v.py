@@ -37,6 +37,27 @@ def test_run(test, t0=0.0, rest_v=12.60, decay_4h=0.06, temp=10.0, park_s=6 * H 
   return out
 
 
+def test_run_outside(test, t0, outside_c, rest_v=12.60, temp=10.0):
+  """Like test_run, but the car reports an outside temperature while it's on (before shutoff)."""
+  t = t0
+  for _ in range(120):
+    test.update(t, 13.1, True, temp, WARN, outside_c)
+    t += 1
+  _, out = run(test, t, 6 * H + 60, curve(rest_v), False, temp, step=5.0)
+  return out
+
+
+def watch_first():
+  t = r12.RestTest()
+  for i in range(3):
+    t.arm(r12.MONTHLY)
+    test_run(t, t0=i * 40 * 86400.0, temp=20.0)
+  t.arm(r12.MONTHLY)
+  test_run(t, t0=130 * 86400.0, rest_v=12.35, temp=0.0)
+  assert t.confirm_needed
+  return t
+
+
 class TestRest(unittest.TestCase):
   def test_usb_power_indoors_is_ignored(self):
     t = r12.RestTest()
@@ -341,6 +362,41 @@ class TestRest(unittest.TestCase):
     self.assertTrue(r12.recharge_due(t, 2000.0))   # the watch-wait record isn't a test
     t.results.append({"t": 3000.0, "mode": "monthly", "verdict": r12.THROWN_OUT, "points": {}})
     self.assertFalse(r12.recharge_due(t, 3000.0))   # canceled test: nothing to recharge after
+
+
+  def test_auto_warm_check_after_watch(self):
+    t = watch_first()
+    t.arm(r12.MONTHLY)                                     # no choosing: the outside temperature decides
+    res = test_run_outside(t, 134 * 86400.0, outside_c=5.0, rest_v=12.60, temp=-5.0)[-1]
+    self.assertEqual(res["mode"], r12.WARM)
+    self.assertEqual(res["kind"], "warm")
+    self.assertEqual(res["verdict"], r12.COLD_NOT_WEAK)
+    self.assertFalse(t.confirm_needed)
+
+  def test_auto_cold_test_below_freezing(self):
+    t = watch_first()
+    t.arm(r12.MONTHLY)
+    res = test_run_outside(t, 134 * 86400.0, outside_c=-6.0, rest_v=12.60, temp=10.0)[-1]
+    self.assertEqual(res["mode"], r12.MONTHLY)
+    self.assertEqual(res["kind"], "cold")
+    self.assertIn("cold test", r12.status_line(t))
+
+  def test_outside_temp_beats_comma_temp_for_grading(self):
+    t = r12.RestTest()
+    for i in range(3):
+      t.arm(r12.MONTHLY)
+      test_run(t, t0=i * 40 * 86400.0, temp=20.0)
+    t.arm(r12.MONTHLY)
+    res = test_run_outside(t, 130 * 86400.0, outside_c=8.0, rest_v=12.35, temp=-10.0)[-1]   # comma cold, outside 46 F
+    self.assertEqual(res["verdict"], r12.LOAD_TEST)       # low at 32 F or warmer: cold doesn't explain it
+
+  def test_warm_recheck_reminder(self):
+    t = watch_first()
+    self.assertFalse(t.warm_recheck_due())
+    t.update(200 * 86400.0, 13.1, True, 10.0, WARN, -3.0)
+    self.assertFalse(t.warm_recheck_due())                 # below freezing
+    t.update(200 * 86400.0 + 1, 13.1, True, 10.0, WARN, 2.0)
+    self.assertTrue(t.warm_recheck_due())
 
 
 if __name__ == "__main__":

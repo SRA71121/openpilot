@@ -335,27 +335,6 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   });
   addItem(restTestButton);
 
-  warmTestButton = new ButtonControl(tr("Warm-day Test"), tr("START"), "");
-  QObject::connect(warmTestButton, &ButtonControl::clicked, [this]() {
-    if (restTestBusy()) {
-      return;
-    }
-    if (!odometerSet()) {
-      ConfirmationDialog::alert(tr("Set your odometer first: Settings, Service, Set odometer."), this);
-      return;
-    }
-    if (ConfirmationDialog::confirm(tr("Before this test, check your 12V battery:\n"
-                                       "\u2022 Terminals are clean, with no corrosion\n"
-                                       "\u2022 Clamps are tight and don't move by hand\n\n"
-                                       "Loose or corroded terminals can cause low readings that look like a weak battery.\n\n"
-                                       "Run it on a day at 32\u00B0F or warmer. If you just parked, it starts now; otherwise the next time you "
-                                       "shut the car off.\n\nDO NOT charge the car for 6 hours, or the test is canceled."),
-                                    tr("Terminals checked, start test"), this)) {
-      params.put("Rest12VArm", "warm");
-    }
-    refreshRestTest(true);
-  });
-  addItem(warmTestButton);
 
   // Smart Eco fork: log a full charge with a battery charger (date and time)
   chargedButton = new ButtonControl(tr("12V Fully Charged"), tr("LOG"), "");
@@ -380,7 +359,6 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   addItem(loadGuideButton);
   batteryItems.push_back(newBatteryButton);
   batteryItems.push_back(restTestButton);
-  batteryItems.push_back(warmTestButton);
   batteryItems.push_back(chargedButton);
   batteryItems.push_back(chargeGuideButton);
   batteryItems.push_back(loadGuideButton);
@@ -569,7 +547,7 @@ void FrogPilotMaintenancePanel::refreshRestTest(bool pending) {
   if (cancelling) {
     status = tr("Cancelling...");
   } else if (pending && !arm.isEmpty()) {
-    status = (arm == "warm" ? tr("Warm-day test") : tr("6-hour test")) + tr(" starting. Don't charge the car until it's done.");
+    status = tr("6-hour test starting. Don't charge the car until it's done.");
   } else if (status.isEmpty()) {
     status = tr("No tests yet");
   }
@@ -585,12 +563,9 @@ void FrogPilotMaintenancePanel::refreshRestTest(bool pending) {
     tr("Watches your 12V battery settle and drop over 6 hours parked: readings with the car on, then at 1, 15 and 30 minutes, "
        "2, 4 and 6 hours. Run it about once a month; the first 3 tests learn what's normal for your battery. "
        "Results are kept in Fleet Manager.") + "<br><br>" +
+    tr("Warm or cold is automatic: the car's outside temperature when you shut off decides. Below 32\u00B0F it's a cold test, "
+       "32\u00B0F or warmer a warm test. After a \"Watch\" result, the comma reminds you on the first day at 32\u00B0F or warmer, "
+       "and that test tells cold from weak.") + "<br><br>" +
     "<span style=\"background-color:#FFD000; color:#000000;\">&nbsp;<b style=\"color:#D00000;\">" + tr("DO NOT") + "</b> " +
     tr("charge the car during the battery test, or the test is canceled and you won't get a result.") + "&nbsp;</span><br><br>" + disclaimer);
-  const bool confirm = params.getBool("Rest12VConfirm");
-  warmTestButton->setEnabled(confirm && !busy);
-  warmTestButton->setDescription(confirm
-    ? tr("Your last 6-hour test came back \"Watch.\" Run this on a day at 32\u00B0F or warmer to tell cold from weak: "
-         "if it reads normal, the cold was the cause; if it's low again, have the battery load tested.") + "<br><br>" + disclaimer
-    : tr("Available after a 6-hour test comes back \"Watch.\" It tells whether the cold or the battery is the cause."));
 }

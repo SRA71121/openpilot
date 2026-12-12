@@ -75,7 +75,7 @@ private:
 
   // 12V Battery section
   std::vector<QWidget*> batteryItems;   // hidden when the 12V Battery Monitor is off
-  ButtonControl *newBatteryButton, *restTestButton, *warmTestButton, *chargedButton, *chargeGuideButton, *loadGuideButton;
+  ButtonControl *newBatteryButton, *restTestButton, *chargedButton, *chargeGuideButton, *loadGuideButton;
   bool restTestBusy();
   bool odometerSet();
   void refreshLastCharge();

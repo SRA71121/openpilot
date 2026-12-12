@@ -193,6 +193,7 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"Rest12VColor", PERSISTENT},
     {"Rest12VDue", PERSISTENT},
     {"Rest12VDueSoon", PERSISTENT},
+    {"Rest12VWarmRecheck", CLEAR_ON_MANAGER_START},
     {"Rest12VChargePromptDay", PERSISTENT},
     {"Rest12VLastCharge", PERSISTENT},
     {"Rest12VPromptWhen", PERSISTENT},

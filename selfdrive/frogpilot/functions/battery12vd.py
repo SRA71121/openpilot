@@ -153,7 +153,12 @@ def main():
         if rest.check_watch_wait(wall):
           last_save = 0.0
         prev = (rest.state, len(rest.points))
-        if rest.update(wall, volts, driving, temp_c, warn) or (rest.state, len(rest.points)) != prev:
+        try:
+          outside_c = float(params_memory.get("OutsideTempC", encoding="utf8") or "nan")   # from maintenanced, car on only
+          outside_c = None if outside_c != outside_c else outside_c
+        except ValueError:
+          outside_c = None
+        if rest.update(wall, volts, driving, temp_c, warn, outside_c) or (rest.state, len(rest.points)) != prev:
           last_save = 0.0   # save right away: the comma may power off before the next periodic save
         if rest.state == "running" and rest.odo_mi is None:
           rest.odo_mi = odometer_mi(params)
@@ -168,7 +173,9 @@ def main():
         recent = [r[1] for r in log12.trusted() if r[0] >= wall - 30 * 86400 and r[0] >= log12.installed_t]
         due = rest.monthly_due(wall, warn, min(recent) if recent else None)
         due_soon = rest.monthly_due(wall + 86400, warn, min(recent) if recent else None)   # due by this time tomorrow
-        shown = (status_line(rest), due, rest.confirm_needed, last_verdict, rest.state, due_soon, recharge_due(rest, wall))
+        warm_recheck = rest.warm_recheck_due()
+        shown = (status_line(rest), due, rest.confirm_needed, last_verdict, rest.state, due_soon, recharge_due(rest, wall),
+                 warm_recheck)
         if shown != rest_shown:
           rest_shown = shown
           try:
@@ -179,6 +186,7 @@ def main():
             set_offroad_alert(ALERT_DUE, shown[1])
             params.put_bool("Rest12VDue", shown[1])   # the shutoff popup reads this
             params.put_bool("Rest12VDueSoon", shown[5])   # the evening "charge it tonight" reminder reads this
+            params.put_bool("Rest12VWarmRecheck", shown[7])   # after a Watch, 32 F+ today: the start/park pop-up offers the recheck
             set_offroad_alert(ALERT_RECHARGE, shown[6])
             set_offroad_alert(ALERT_CHARGE_TONIGHT, shown[5] and not shown[1])   # due tomorrow (the due alert covers today)
             set_offroad_alert(ALERT_WATCH, rest.confirm_needed and last_verdict == WATCH and rest.state == IDLE)

@@ -137,7 +137,8 @@ void HomeWindow::promptRestTest(bool in_park) {
   // early enough in the day to plan for it. The same reminder stays on the home screen as an alert.
   const int hour = QTime::currentTime().hour();
   const bool due = params.getBool("Rest12VDue");
-  const bool offer_test = hour < 17 && due && params.get("Rest12VPromptDay") != today;
+  const bool warm_recheck = params.getBool("Rest12VWarmRecheck");   // after a Watch, and it's 32 F or warmer today
+  const bool offer_test = hour < 17 && (due || warm_recheck) && params.get("Rest12VPromptDay") != today;
   if (!offer_test) {
     if (!in_park && hour >= 8 && params.getBool("Rest12VDueSoon") && params.get("Rest12VChargePromptDay") != today) {
       params.put("Rest12VChargePromptDay", today);
@@ -154,9 +155,7 @@ void HomeWindow::promptRestTest(bool in_park) {
     }
     return;
   }
-  if (!params.getBool("Rest12VDue")) {
-    return;
-  }
+
   if (params.get("Rest12VPromptDay") == today) {
     return;   // once a day at most
   }
@@ -168,7 +167,9 @@ void HomeWindow::promptRestTest(bool in_park) {
     return;
   }
   // The dialog's label is bold by default; regular weight for the plain lines, bold kept for the last one.
-  ConfirmationDialog dlg("<span style=\"font-weight:400; font-size:58px;\">" + tr("Your 12V battery test is due.") + "<br><br>" +
+  ConfirmationDialog dlg("<span style=\"font-weight:400; font-size:58px;\">" +
+                         (warm_recheck ? tr("It's 32\u00B0F or warmer today: a good day to recheck the 12V after its \"Watch\" result.")
+                                       : tr("Your 12V battery test is due.")) + "<br><br>" +
                          tr("Start the 6-Hour 12V Test now?") + "</span><br>" +
                          "<span style=\"font-weight:400; font-size:46px;\">" +
                          tr("Did you charge the 12V with a battery charger last night? If not, tap Not Now and charge it tonight.") + "</span><br><br>" +

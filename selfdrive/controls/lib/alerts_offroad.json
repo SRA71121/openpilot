@@ -74,7 +74,7 @@
     "severity": 0
   },
   "Offroad_Rest12VWatch": {
-    "text": "12V battery test result: Watch. The battery read lower or dropped faster than its normal. Cold weather can cause this.<br><br><b>Check the terminals, then charge it fully.</b> Make sure there's no corrosion between the battery posts and the clamps, and the clamps are tight. Plugging in the car DOES NOT fully charge the 12V, so charge it with a battery charger. Follow the 12V Charging Guide (Settings, Service, Monthly vehicle check). Then run the test again. If it's still low after a full charge, the battery itself is the problem.<br><br>To confirm, run the Warm-day Test on a day at 32°F or warmer (Settings, Service, Monthly vehicle check). If there's no warm day within a week, it will recommend a load test.",
+    "text": "12V battery test result: Watch. The battery read lower or dropped faster than its normal. Cold weather can cause this.<br><br><b>Check the terminals, then charge it fully.</b> Make sure there's no corrosion between the battery posts and the clamps, and the clamps are tight. Plugging in the car DOES NOT fully charge the 12V, so charge it with a battery charger. Follow the 12V Charging Guide (Settings, Service, Monthly vehicle check). Then run the test again. If it's still low after a full charge, the battery itself is the problem.<br><br>To tell cold from weak, the comma reminds you to run the test again on the first day at 32°F or warmer; that test counts as the warm check automatically. If there's no day that warm within a week, it will recommend a load test.",
     "severity": 0
   },
   "Offroad_Rest12VLoadTest": {

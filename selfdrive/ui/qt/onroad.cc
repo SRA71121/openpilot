@@ -1432,9 +1432,9 @@ void AnnotatedCameraWidget::initializeFrogPilotWidgets() {
   bottom_layout->addWidget(lane_offset_btns);
   bottom_layout->addSpacing(UI_BORDER_SIZE);
 
-  // Smart Eco fork: rain mode button, bottom right corner
-  rain_btn = new RainButton(this);
-  bottom_layout->addWidget(rain_btn);
+  // Smart Eco fork: no rain mode button on screen (nothing to tap while driving). Auto Rain Mode turns it on from the
+  // wipers, and the RAIN \u00B7 AUTO tag under the speed shows only while it's on.
+  rain_btn = nullptr;
 
   main_layout->addLayout(bottom_layout);
 

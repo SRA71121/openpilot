@@ -49,7 +49,7 @@ private:
   std::set<QString> longitudinalTuneKeys = {"AccelerationProfile", "EcoTime30", "EcoTime60", "DecelerationProfile", "AggressiveAcceleration", "SmoothBraking", "StoppingDistance", "EarlyStopEase"};
   std::set<QString> mtscKeys = {"DisableMTSCSmoothing", "MTSCAggressiveness", "MTSCCurvatureCheck", "MTSCLimit"};
   std::set<QString> qolKeys = {"DisableOnroadUploads", "HigherBitrate", "NavChill", "PauseLateralOnSignal", "ReverseCruise", "SetSpeedOffset"};
-  std::set<QString> smartEcoKeys = {"SmartEcoScoreUI", "SmartEcoRegenCoach", "SmartEcoShowScore", "SmartEcoShowMotor", "SmartEcoShowEfficiency", "SmartEcoShowBattery", "SmartEcoRegenCurves", "RainMode", "RainAutoWipers", "SmartEcoLimiter", "SmartEcoGlide", "SmartEcoGlideBand", "SmartEcoSagBand"};
+  std::set<QString> smartEcoKeys = {"SmartEcoScoreUI", "SmartEcoRegenCoach", "SmartEcoShowScore", "SmartEcoShowMotor", "SmartEcoShowEfficiency", "SmartEcoShowBattery", "SmartEcoRegenCurves", "RainAutoWipers", "SmartEcoLimiter", "SmartEcoGlide", "SmartEcoGlideBand", "SmartEcoSagBand"};
   std::set<QString> followWarningKeys = {"FollowWarningGap", "FollowWarningRedGap", "FollowWarningSpeed"};
   std::vector<FrogPilotDualParamControl*> smartEcoBandRows;
   std::vector<QWidget*> smartEcoBandHeaders;  // Smart Eco fork: "Summer ceilings" / "Winter ceilings" labels

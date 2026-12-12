@@ -91,14 +91,14 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"SmartEcoShowEfficiency", "Eco Bar: Efficiency", "Show efficiency (mi/kWh) in the eco bar while the motor is pulling.", ""},
     {"SmartEcoShowBattery", "Eco Bar: Battery Draw", "Show estimated battery draw (kW): motor output plus motor losses and about 1 kW of everyday accessories. It does NOT include the cabin heater or seat heaters, so with the heat on it reads lower than the Bolt's display.", ""},
     {"SmartEcoRegenCurves", "Regen-First Curve Slowing", "When openpilot slows for a curve, keep the slowdown gentle enough to stay on regen instead of the friction brakes. If the car is far over the curve's speed, normal braking comes back so it still slows in time. Doesn't change slowing for cars ahead or stops.", ""},
-    {"RainMode", "Rain Mode", "Same as the raindrop button on the driving screen. Turns off every time the comma starts. "
-                  "\n\n"
-                  "NOTE: a gap over 3 seconds (100 m at 75 mph) is pointless and does nothing. The camera can't track the car ahead "
-                  "farther than that, especially in spray, so it loses the car and speeds back up. Rain Mode's gap grows from 40 to 75 mph "
-                  "and tops out at 100 m on purpose.", ""},
-    {"RainAutoWipers", "  Auto Rain Mode (Wipers)", "Optional. In daylight, turn Rain Mode on by itself once the wipers have run for 30 seconds "
-                        "(tag reads RAIN · AUTO), and off again about 30 seconds after they stop. Quick wipes and car washes don't count. "
-                        "Doesn't work at night (the car's signal is always on in the dark) - use the button. Off: Rain Mode is button-only.", ""},
+    {"RainAutoWipers", "Auto Rain Mode (Wipers)", "Turns Rain Mode on by itself in rain or snow once the wipers have run for 30 seconds in daylight, "
+                        "and off again about 30 seconds after they stop. Quick wipes and car washes don't count. While it's on, a "
+                        "RAIN \u00B7 AUTO tag shows under the speed; otherwise nothing is on screen. Rain Mode gives a bigger following gap, "
+                        "gentler power and softer speed changes.\n\n"
+                        "At night it can't tell: the car's wiper signal reads on all the time in the dark, so Rain Mode stays off after dark."
+                        "\n\nNOTE: a gap over 3 seconds (100 m at 75 mph) is pointless and does nothing. The camera can't track the car ahead "
+                        "farther than that, especially in spray, so it loses the car and speeds back up. Rain Mode's gap grows from 40 to 75 mph "
+                        "and tops out at 100 m on purpose.", ""},
     {"SmartEcoLimiter", "Power Ceiling", "When openpilot controls your speed, limit acceleration to each speed band's kW ceiling below (summer or winter set, by date). The gas pedal always overrides it and braking is never limited.", ""},
     {"SmartEcoGlide", "Highway Glide", "Above 35 mph with openpilot controlling speed: coast down hills and let speed float a little above your set speed instead of regenerating, then glide back down. Turns off for close or slower lead cars and curves.", ""},
     {"SmartEcoGlideBand", "Glide Above Set Speed", "How far above your set speed Highway Glide may let the car coast before regen holds it.", ""},
@@ -589,9 +589,6 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
 
     addItem(toggle);
     toggles[param.toStdString()] = toggle;
-    if (param == "RainMode") {
-      toggle->showDescription();  // Smart Eco fork: keep the 3-second note on screen, not hidden behind a tap
-    }
 
     QObject::connect(toggle, &ToggleControl::toggleFlipped, [this]() {
       updateToggles();

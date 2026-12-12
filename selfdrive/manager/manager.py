@@ -265,7 +265,7 @@ def manager_init() -> None:
     ("SmartEcoW4Max", "27.0"),
     ("SmartEcoW5Min", "30.5"),
     ("SmartEcoW5Max", "36.0"),
-    ("RainAutoWipers", "0"),
+    ("RainAutoWipers", "1"),
     ("RainFollow", "4.0"),
     ("SmartEcoB1Min", "4"),
     ("SmartEcoB1Max", "5"),

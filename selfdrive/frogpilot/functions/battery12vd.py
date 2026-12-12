@@ -21,7 +21,7 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.controls.lib.alertmanager import set_offroad_alert
 from openpilot.selfdrive.frogpilot.functions.smart_eco_12v import Battery12VLog, STATUS_LOW, STATUS_REPEAT, STATUS_COLD, \
                                                                  add_install, current_install_t
-from openpilot.selfdrive.frogpilot.functions.rest_12v import RestTest, WATCH, LOAD_TEST, IDLE, status_line, meaning_line, verdict_color
+from openpilot.selfdrive.frogpilot.functions.rest_12v import RestTest, WATCH, LOAD_TEST, IDLE, status_line, meaning_line, verdict_color, recharge_due
 
 ALERT = "Offroad_SmartEco12VLow"
 ALERT_REPEAT = "Offroad_SmartEco12VRepeat"
@@ -30,6 +30,7 @@ STATUS_PARAM = "SmartEco12VStatus"   # read by controlsd for the banner at car s
 ALERT_DUE = "Offroad_Rest12VDue"
 ALERT_WATCH = "Offroad_Rest12VWatch"
 ALERT_LOAD = "Offroad_Rest12VLoadTest"
+ALERT_RECHARGE = "Offroad_Rest12VRecharge"
 ARM_PARAM = "Rest12VArm"              # written by Settings: "monthly", "warm" or "cancel"
 REST_STATUS = "Rest12VStatus"
 REST_MEANING = "Rest12VMeaning"
@@ -165,7 +166,8 @@ def main():
         last_verdict = rest.last_valid_verdict()
         recent = [r[1] for r in log12.trusted() if r[0] >= wall - 30 * 86400 and r[0] >= log12.installed_t]
         due = rest.monthly_due(wall, warn, min(recent) if recent else None)
-        shown = (status_line(rest), due, rest.confirm_needed, last_verdict, rest.state)
+        due_soon = rest.monthly_due(wall + 86400, warn, min(recent) if recent else None)   # due by this time tomorrow
+        shown = (status_line(rest), due, rest.confirm_needed, last_verdict, rest.state, due_soon, recharge_due(rest, wall))
         if shown != rest_shown:
           rest_shown = shown
           try:
@@ -175,6 +177,8 @@ def main():
             params.put_bool(CONFIRM_PARAM, rest.confirm_needed)
             set_offroad_alert(ALERT_DUE, shown[1])
             params.put_bool("Rest12VDue", shown[1])   # the shutoff popup reads this
+            params.put_bool("Rest12VDueSoon", shown[5])   # the evening "charge it tonight" reminder reads this
+            set_offroad_alert(ALERT_RECHARGE, shown[6])
             set_offroad_alert(ALERT_WATCH, rest.confirm_needed and last_verdict == WATCH and rest.state == IDLE)
             set_offroad_alert(ALERT_LOAD, last_verdict == LOAD_TEST)
           except Exception:

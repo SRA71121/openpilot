@@ -213,7 +213,7 @@ class TestRest(unittest.TestCase):
     self.assertEqual(res["verdict"], r12.LOAD_TEST)
     self.assertFalse(t.confirm_needed)
     self.assertEqual(r12.status_line(t), "Last: Get it load tested")
-    self.assertIn("room temperature", r12.meaning_line(t))
+    self.assertIn("Battery Load Test Guide", r12.meaning_line(t))
     self.assertIsNotNone(t.normal())                   # rows without readings don't break the baseline
 
   def test_warm_test_too_cold(self):
@@ -329,6 +329,18 @@ class TestRest(unittest.TestCase):
       self.assertIn(v, r12.VERDICT_COLOR)
     self.assertNotIn("#FF0000", r12.VERDICT_COLOR.values())   # no red
     self.assertEqual(r12.verdict_color(t), r12.VERDICT_COLOR[r12.BASELINE])
+
+
+  def test_recharge_due_after_a_test(self):
+    t = r12.RestTest()
+    self.assertFalse(r12.recharge_due(t, 1000.0))
+    t.results = [{"t": 1000.0, "mode": "monthly", "verdict": r12.HEALTHY, "points": {"4h": 12.5}}]
+    self.assertTrue(r12.recharge_due(t, 1000.0 + 3600))
+    self.assertFalse(r12.recharge_due(t, 1000.0 + 3 * 86400))   # gone after 2 days
+    t.results.append({"t": 2000.0, "mode": "watch_wait", "verdict": r12.LOAD_TEST, "points": {}})
+    self.assertTrue(r12.recharge_due(t, 2000.0))   # the watch-wait record isn't a test
+    t.results.append({"t": 3000.0, "mode": "monthly", "verdict": r12.THROWN_OUT, "points": {}})
+    self.assertFalse(r12.recharge_due(t, 3000.0))   # canceled test: nothing to recharge after
 
 
 if __name__ == "__main__":

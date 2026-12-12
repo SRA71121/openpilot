@@ -393,18 +393,14 @@ VERDICT_TEXT = {
 }
 
 
-LOAD_TEST_PREP = ("Before your load test: with the car off, remove the 12V battery. Let it sit inside at room temperature for at "
-                  "least 2-3 hours, then have it tested out of the car, on its own. In-car testing can be thrown off by the car's "
-                  "electronics and a cold battery. If it's low on charge, have it charged first; a discharged battery can fail a load "
-                  "test even when it's fine. LiFePO4: parts-store testers are made for lead-acid, so use a tester made for lithium "
-                  "or check with the battery's maker. If you replace it: a new battery may have sat on the store shelf for months, "
-                  "so charge it fully with a battery charger before you install it.")
+CHARGE_FIRST = ("Check the terminals: no corrosion between the battery posts and the clamps, and the clamps tight. Then charge "
+                "it fully with a battery charger; plugging in the car DOES NOT fully charge the 12V. Follow the 12V Charging Guide "
+                "(Settings, 12V Battery Monitor). Then run the test again. If it's still low after a full charge, the battery itself is the problem. ")
 
-CHARGE_FIRST = ("Before charging, check the terminals: no corrosion between the battery posts and the clamps, and the clamps "
-                "tight. Then charge it fully. The car only tops the 12V up partway, it never fully "
-                "charges it. Charge it with a battery charger until full; if it's cold out, take the battery out and charge it "
-                "somewhere warm, since a cold lead-acid battery doesn't take a charge well. Then run the test again. If it's "
-                "still low after a full charge, the battery itself is the problem. ")
+LOAD_TEST_PREP = "If it's still low, follow the Battery Load Test Guide (Settings, 12V Battery Monitor)."
+
+RECHARGE_WINDOW_S = 2 * 86400   # how long the "recharge after the test" note stays up
+
 
 VERDICT_MEANING = {
   BASELINE: "Recording what normal looks like for this battery. No grade yet.",
@@ -414,7 +410,9 @@ VERDICT_MEANING = {
          "this will change to \"Get it load tested.\"",
   COLD_NOT_WEAK: "The warm-day test came back normal, so the earlier low reading was the cold. In very cold weather, a battery "
                  "warmer or heating pad made for car batteries can help keep a lead-acid battery strong.",
-  LOAD_TEST: CHARGE_FIRST + "Have the battery load tested before replacing it. " + LOAD_TEST_PREP,
+  LOAD_TEST: ("Have the battery load tested before replacing it. First check the terminals: no corrosion between the battery "
+              "posts and the clamps, and the clamps tight. Then charge it fully with a battery charger; plugging in the car DOES NOT "
+              "fully charge the 12V. Follow the 12V Charging Guide (Settings, 12V Battery Monitor), then run the test again. " + LOAD_TEST_PREP),
 }
 
 
@@ -427,6 +425,17 @@ VERDICT_COLOR = {
   LOAD_TEST: "#FF8C1A",
   THROWN_OUT: "#9A9A9A",
 }
+
+
+def recharge_due(test: RestTest, now: float) -> bool:
+  """A test finished in the last 2 days: remind to recharge the 12V with a battery charger."""
+  if test.state != IDLE:
+    return False
+  for r in reversed(test.results):
+    if r.get("mode") == "watch_wait":
+      continue
+    return r.get("verdict") in VALID and bool(r.get("points")) and 0 <= now - r.get("t", 0) < RECHARGE_WINDOW_S
+  return False
 
 
 def verdict_color(test: RestTest) -> str:

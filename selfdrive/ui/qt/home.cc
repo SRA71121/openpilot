@@ -1,6 +1,7 @@
 #include "selfdrive/ui/qt/home.h"
 
 #include <QDate>
+#include <QTime>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTimer>
@@ -9,6 +10,7 @@
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
+#include "selfdrive/frogpilot/ui/battery_guides.h"
 #include "selfdrive/ui/qt/offroad/experimental_mode.h"
 #include "selfdrive/ui/qt/util.h"
 #include "selfdrive/ui/qt/widgets/input.h"
@@ -120,13 +122,33 @@ void HomeWindow::offroadTransition(bool offroad) {
 
 void HomeWindow::promptRestTest(bool in_park) {
   const UIScene &scene = uiState()->scene;
-  if (!params.getBool("Battery12VMonitor") || !params.getBool("Rest12VDue")) {
+  if (!params.getBool("Battery12VMonitor")) {
     return;
   }
   if (in_park ? !(scene.started && scene.parked) : scene.started) {
     return;
   }
   const std::string today = QDate::currentDate().toString(Qt::ISODate).toStdString();
+
+  // From 5 PM on, the test isn't offered (the battery should be charged the night before, not tested tonight).
+  // Instead, at the first shutoff of the evening when a test is due by tomorrow, remind to charge the 12V tonight.
+  if (QTime::currentTime().hour() >= 17) {
+    if (!in_park && params.getBool("Rest12VDueSoon") && params.get("Rest12VChargePromptDay") != today) {
+      params.put("Rest12VChargePromptDay", today);
+      ConfirmationDialog dlg("<span style=\"font-weight:400; font-size:58px;\">" + tr("Your 12V battery test is due tomorrow.") + "<br><br>" +
+                             tr("Tonight, charge the 12V with a battery charger.") + "</span><br><br>" +
+                             "<span style=\"font-weight:400; font-size:54px; background-color:#FFD000; color:#000000;\">&nbsp;<b style=\"color:#D00000;\">" +
+                             tr("DON'T") + "</b> " + tr("plug in the car while the 12V charger is charging.") + "&nbsp;</span>",
+                             tr("Read the Guide"), tr("OK"), false, this);
+      if (dlg.exec()) {
+        battery_guides::show(battery_guides::chargingGuide(), this);
+      }
+    }
+    return;
+  }
+  if (!params.getBool("Rest12VDue")) {
+    return;
+  }
   if (params.get("Rest12VPromptDay") == today) {
     return;   // once a day at most
   }
@@ -140,6 +162,8 @@ void HomeWindow::promptRestTest(bool in_park) {
   // The dialog's label is bold by default; regular weight for the plain lines, bold kept for the last one.
   ConfirmationDialog dlg("<span style=\"font-weight:400; font-size:58px;\">" + tr("Your 12V battery test is due.") + "<br><br>" +
                          tr("Start the 6-Hour 12V Test now?") + "</span><br>" +
+                         "<span style=\"font-weight:400; font-size:46px;\">" +
+                         tr("Did you charge the 12V with a battery charger last night? If not, tap Not Now and charge it tonight.") + "</span><br><br>" +
                          "<span style=\"font-weight:400; font-size:54px; background-color:#FFD000; color:#000000;\">&nbsp;<b style=\"color:#D00000;\">" +
                          tr("DO NOT") + "</b> " + tr("charge the car for the next 6 hours, or the test is canceled.") + "&nbsp;</span><br><br>" +
                          "<b style=\"font-size:60px; color:#FFFFFF;\">" + tr("This is a monitoring aid, not a battery test!") + "</b><br>" +

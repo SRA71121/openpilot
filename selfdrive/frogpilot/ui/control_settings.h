@@ -57,6 +57,8 @@ private:
   ButtonControl *newBatteryButton;
   ButtonControl *restTestButton;
   ButtonControl *warmTestButton;
+  ButtonControl *chargeGuideButton;
+  ButtonControl *loadGuideButton;
   bool restTestBusy();
   bool odometerSet();
   void refreshRestTest(bool pending = false);

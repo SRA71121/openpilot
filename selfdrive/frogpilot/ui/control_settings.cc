@@ -3,6 +3,7 @@
 #include <QJsonObject>
 
 #include "selfdrive/frogpilot/ui/control_settings.h"
+#include "selfdrive/frogpilot/ui/battery_guides.h"
 
 FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPilotListWidget(parent) {
   const std::vector<std::tuple<QString, QString, QString, QString>> controlToggles {
@@ -548,6 +549,8 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         refreshRestTest();
         restTestButton->setVisible(true);
         warmTestButton->setVisible(true);
+        chargeGuideButton->setVisible(true);
+        loadGuideButton->setVisible(true);
       });
       toggle = batteryToggle;
     } else if (param == "FollowWarningGap" || param == "FollowWarningRedGap") {
@@ -648,6 +651,17 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         refreshRestTest(true);
       });
       addItem(warmTestButton);
+
+      // Smart Eco fork: saved guides, scrollable
+      chargeGuideButton = new ButtonControl(tr("12V Charging Guide"), tr("READ"),
+        tr("How to fully charge the 12V battery with a battery charger before a test, and again after."));
+      QObject::connect(chargeGuideButton, &ButtonControl::clicked, [this]() { battery_guides::show(battery_guides::chargingGuide(), this); });
+      addItem(chargeGuideButton);
+
+      loadGuideButton = new ButtonControl(tr("Battery Load Test Guide"), tr("READ"),
+        tr("How to remove the 12V battery safely, get it load tested out of the car, and put it back."));
+      QObject::connect(loadGuideButton, &ButtonControl::clicked, [this]() { battery_guides::show(battery_guides::loadTestGuide(), this); });
+      addItem(loadGuideButton);
 
     } else if (param == "VisionTurnControl") {
       FrogPilotParamManageControl *visionTurnControlToggle = new FrogPilotParamManageControl(param, title, desc, icon, this);
@@ -895,6 +909,8 @@ void FrogPilotControlsPanel::hideSubToggles() {
   newBatteryButton->setVisible(false);
   restTestButton->setVisible(false);
   warmTestButton->setVisible(false);
+  chargeGuideButton->setVisible(false);
+  loadGuideButton->setVisible(false);
 
   for (auto &[key, toggle] : toggles) {
     bool subToggles = aolKeys.find(key.c_str()) != aolKeys.end() ||

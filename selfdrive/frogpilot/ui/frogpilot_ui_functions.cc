@@ -4,7 +4,11 @@
 #include "selfdrive/ui/ui.h"
 
 bool FrogPilotConfirmationDialog::toggle(const QString &prompt_text, const QString &confirm_text, QWidget *parent) {
-  ConfirmationDialog d = ConfirmationDialog(prompt_text, confirm_text, tr("Reboot Later"), false, parent);
+  // Smart Eco fork: every reboot pop-up carries a plain yellow warning under the prompt
+  const QString text = prompt_text.toHtmlEscaped() +
+                       "<br><br><span style=\"color: #FFD500; font-size: 55px; font-weight: 600;\">" +
+                       tr("Don't make changes while driving the car.") + "</span>";
+  ConfirmationDialog d = ConfirmationDialog(text, confirm_text, tr("Reboot Later"), false, parent);
   return d.exec();
 }
 

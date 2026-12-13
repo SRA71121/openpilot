@@ -18,6 +18,7 @@ from openpilot.selfdrive.controls.lib.drive_helpers import V_CRUISE_MAX, CONTROL
 from openpilot.common.swaglog import cloudlog
 
 from openpilot.selfdrive.frogpilot.functions.frogpilot_functions import CRUISING_SPEED
+from openpilot.selfdrive.frogpilot.functions.regen_curves import regen_limit
 
 LON_MPC_STEP = 0.2  # first step is 0.2s
 A_CRUISE_MIN = -1.2
@@ -148,6 +149,11 @@ class LongitudinalPlanner:
     self.a_desired_trajectory_full = np.interp(ModelConstants.T_IDXS, T_IDXS_MPC, self.mpc.a_solution)
     self.v_desired_trajectory = self.v_desired_trajectory_full[:CONTROL_N]
     self.a_desired_trajectory = self.a_desired_trajectory_full[:CONTROL_N]
+    sf = getattr(frogpilot_planner, "smooth_follow", None)
+    if sf is not None and sf.smoothing and self.mpc.mode == 'acc':
+      # Smart Eco fork: behind an erratic lead, slow on regen only (the safety bypass gives full braking back at once)
+      floor = regen_limit(v_ego)
+      self.a_desired_trajectory = np.maximum(self.a_desired_trajectory, floor)
     self.j_desired_trajectory = np.interp(ModelConstants.T_IDXS[:CONTROL_N], T_IDXS_MPC[:-1], self.mpc.j_solution)
 
     # TODO counter is only needed because radar is glitchy, remove once radar is gone

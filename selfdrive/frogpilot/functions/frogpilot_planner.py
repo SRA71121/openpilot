@@ -17,6 +17,7 @@ from openpilot.selfdrive.frogpilot.functions.speed_limit_controller import Speed
 from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoLongControl, parse_config, read_season_bands
 from openpilot.selfdrive.frogpilot.functions.regen_curves import curve_min_accel
 from openpilot.selfdrive.frogpilot.functions.early_stop import EarlyStop
+from openpilot.selfdrive.frogpilot.functions.smooth_follow import SmoothFollow
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.car.gm.values import EV_CAR as GM_EV_CAR
 
@@ -55,6 +56,8 @@ class FrogPilotPlanner:
     self.eco_state = "off"
     self.early_stop = EarlyStop()
     self.early_stop_on = False
+    self.smooth_follow = SmoothFollow(DT_MDL)
+    self.smooth_follow_on = False
 
     # Smart Eco fork: rain mode (one tap on the driving screen; resets every time the comma starts)
     self.params = params
@@ -151,6 +154,12 @@ class FrogPilotPlanner:
     cap = self.early_stop.update(DT_MDL, early_ok, v_ego, float(v_model[23]) if len(v_model) == 33 else v_ego, bool(carState.gasPressed))
     if cap is not None:
       self.accel_limits[1] = max(min(self.accel_limits[1], cap), self.accel_limits[0])
+
+    # Smart Eco fork: smooth follow behind an erratic lead (see smooth_follow.py). The long planner reads it next cycle.
+    lead = sm['radarState'].leadOne
+    sf_ok = (self.smooth_follow_on and enabled and self.CP.openpilotLongitudinalControl and mpc.mode == 'acc'
+             and not carState.gasPressed)
+    self.smooth_follow.update(sf_ok, v_ego, bool(lead.status), float(lead.dRel), float(lead.vLead), float(lead.aLeadK), mpc.t_follow)
 
   def update_v_cruise(self, carState, controlsState, enabled, modelData, v_cruise, v_ego):
     # Offsets to adjust the max speed to match the cluster
@@ -319,6 +328,7 @@ class FrogPilotPlanner:
 
     self.regen_curves = self.CP.carName == "gm" and self.CP.carFingerprint in GM_EV_CAR and params.get_bool("SmartEcoRegenCurves")
     self.early_stop_on = self.CP.carName == "gm" and self.CP.carFingerprint in GM_EV_CAR and params.get_bool("EarlyStopEase")
+    self.smooth_follow_on = params.get_bool("SmartEcoSmoothFollow")
     self.map_turn_speed_controller = params.get_bool("MTSCEnabled")
     if self.map_turn_speed_controller:
       self.mtsc_curvature_check = params.get_bool("MTSCCurvatureCheck")

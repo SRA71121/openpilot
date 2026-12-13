@@ -240,6 +240,7 @@ def manager_init() -> None:
     ("SmartEcoShowEfficiency", "1"),
     ("SmartEcoShowBattery", "0"),
     ("SmartEcoRegenCurves", "1"),
+    ("SmartEcoSmoothFollow", "1"),
     ("LatJerkLookahead", "2.0"),
     ("LaneOffsetButtons", "0"),
     ("LaneOffset", "0"),

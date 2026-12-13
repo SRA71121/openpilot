@@ -330,13 +330,17 @@ class LongitudinalMpc:
     lead_xv = np.column_stack((x_lead_traj, v_lead_traj))
     return lead_xv
 
-  def process_lead(self, lead, increased_stopping_distance):
+  def process_lead(self, lead, increased_stopping_distance, v_lead_override=None):
     v_ego = self.x0[1]
     if lead is not None and lead.status:
       x_lead = lead.dRel - increased_stopping_distance
       v_lead = lead.vLead
       a_lead = lead.aLeadK
       a_lead_tau = lead.aLeadTau
+      if v_lead_override is not None:
+        # Smart Eco fork: smooth follow - the lead's average speed, and none of its jittery acceleration
+        v_lead = v_lead_override
+        a_lead = 0.0
     else:
       # Fake a fast lead car, so mpc can keep running in the same mode
       x_lead = 50.0
@@ -364,11 +368,15 @@ class LongitudinalMpc:
     if frogpilot_planner.rain_mode:
       # Smart Eco fork: rain mode gap for road spray - grows from 40 to 75 mph, 100 m at 75 (see rain_follow.py)
       t_follow = rain_t_follow(self.x0[1], t_follow)
+    sf = getattr(frogpilot_planner, "smooth_follow", None)
+    if sf is not None:
+      t_follow += sf.extra_t_follow   # Smart Eco fork: a little more room behind an erratic lead
     self.t_follow = t_follow
     v_ego = self.x0[1]
     self.status = radarstate.leadOne.status or radarstate.leadTwo.status
 
-    lead_xv_0 = self.process_lead(radarstate.leadOne, frogpilot_planner.increased_stopping_distance)
+    v_override = sf.v_smooth if (sf is not None and sf.smoothing) else None
+    lead_xv_0 = self.process_lead(radarstate.leadOne, frogpilot_planner.increased_stopping_distance, v_override)
     lead_xv_1 = self.process_lead(radarstate.leadTwo, frogpilot_planner.increased_stopping_distance)
 
     # Offset by FrogAi for FrogPilot for a more natural takeoff with a lead

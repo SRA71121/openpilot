@@ -2048,10 +2048,17 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
     p.setBrush(QColor(0x5A, 0x63, 0x6D));
     p.drawRect(QRect(cx - 2, full.top(), 4, barH));
     if (rw == 0 && s.eco_regen_kw_shown >= 1.0f) {
-      p.setFont(InterFont(32, QFont::Bold));
-      p.setPen(QColor(0x39, 0xFF, 0x14));
-      p.drawText(QRect(cx + 18, full.top(), 260, barH), Qt::AlignLeft | Qt::AlignVCenter,
-                 QString("%1 kW").arg(qRound(s.eco_regen_kw_shown)));
+      // big enough to read at a glance: the digits fill most of the bar's height, with a thin black outline
+      const QFont f = InterFont(62, QFont::ExtraBold);
+      const QFontMetrics fm(f);
+      QPainterPath path;
+      path.addText(cx + 18, full.center().y() + fm.capHeight() / 2.0, f, QString("%1 kW").arg(qRound(s.eco_regen_kw_shown)));
+      p.setBrush(Qt::NoBrush);
+      p.setPen(QPen(Qt::black, 6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      p.drawPath(path);
+      p.setPen(Qt::NoPen);
+      p.setBrush(QColor(0x39, 0xFF, 0x14));
+      p.drawPath(path);
     }
   }
 

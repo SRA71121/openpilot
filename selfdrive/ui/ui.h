@@ -283,6 +283,8 @@ typedef struct UIScene {
   int eco_shown_frame = 0, eco_params_frame = 0;
   float eco_kw_avg_eff = 0.0f, eco_mph_avg_eff = 0.0f;   // slower pair for mi/kWh (a ratio jumps more)
   float eco_regen_kw_shown = 0.0f;                       // regen number on the regen bar
+  float eco_regen_avg = 0.0f;                            // faster (~0.5 s) average just for the regen number
+  int eco_regen_frame = 0;                               // last refresh of the regen number (4x/s)
   int camera_view;
   int conditional_speed;
   int conditional_speed_lead;

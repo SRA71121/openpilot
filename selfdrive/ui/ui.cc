@@ -290,6 +290,12 @@ static void update_state(UIState *s) {
       scene.eco_score_avg = scene.eco_score_avg < 0 ? scene.eco_score : scene.eco_score_avg + (scene.eco_score - scene.eco_score_avg) * K_SLOW;
     }
     scene.eco_kw_avg += (kw - scene.eco_kw_avg) * K_FAST;
+    // regen number: its own ~0.5 s average and 4 refreshes a second, so it shows up right after lifting off the pedal
+    scene.eco_regen_avg += (std::max(-kw, 0.0f) - scene.eco_regen_avg) * (DT / 0.5f);
+    if (sm.frame - scene.eco_regen_frame >= UI_FREQ / 4) {
+      scene.eco_regen_frame = sm.frame;
+      scene.eco_regen_kw_shown = scene.eco_regen_avg;
+    }
     scene.eco_batt_avg += ((scene.eco_power_kw > -900.0f ? scene.eco_power_kw : 0.0f) - scene.eco_batt_avg) * K_FAST;
     scene.eco_mph_avg += (mph - scene.eco_mph_avg) * K_FAST;
     scene.eco_kw_avg_eff += (kw - scene.eco_kw_avg_eff) * K_SLOW;
@@ -299,7 +305,6 @@ static void update_state(UIState *s) {
       scene.eco_score_shown = scene.eco_score_avg;
       scene.eco_kw_shown = scene.eco_kw_avg;
       scene.eco_batt_shown = scene.eco_batt_avg;
-      scene.eco_regen_kw_shown = std::max(-scene.eco_kw_avg, 0.0f);
       // mi/kWh only makes sense while the motor is pulling; coasting/regen shows "--"
       scene.eco_eff_shown = (scene.eco_kw_avg_eff > 1.0f && scene.eco_mph_avg_eff > 3.0f)
                               ? std::min(scene.eco_mph_avg_eff / scene.eco_kw_avg_eff, 9.9f) : -1.0f;

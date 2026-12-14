@@ -396,7 +396,7 @@ def manager_init() -> None:
     ("PathEdgeWidth", "20"),
     ("PathWidth", "61"),
     ("PauseLateralOnSignal", "0"),
-    ("SmartEcoLaunchSteerMph", "20"),
+    ("SmartEcoLaunchSteerMph", "6"),
     ("PedalsOnUI", "1"),
     ("PersonalitiesViaScreen", "1"),
     ("PersonalitiesViaWheel", "1"),

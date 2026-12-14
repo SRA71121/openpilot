@@ -65,6 +65,7 @@ class FrogPilotPlanner:
     self.passing_boost_kw = 80.0
     self.boost_mps = None
     self.boost_cap = None
+    self.alongside_shown = False
 
     # Smart Eco fork: rain mode (one tap on the driving screen; resets every time the comma starts)
     self.params = params
@@ -144,6 +145,10 @@ class FrogPilotPlanner:
                                                                bool(carState.rightBlindspot))
     if self.boost_mps is not None:
       v_cruise = v_cruise + self.boost_mps
+    alongside = self.passing_boost.active and self.passing_boost.emergency
+    if alongside != self.alongside_shown:
+      self.alongside_shown = alongside
+      self.params_memory.put_bool("PassingAlongside", alongside)   # red + yellow banners on screen
 
     # Update the max allowed speed
     self.v_cruise = self.update_v_cruise(carState, controlsState, enabled, modelData, v_cruise, v_ego)

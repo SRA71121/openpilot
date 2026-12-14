@@ -1651,6 +1651,9 @@ void AnnotatedCameraWidget::updateFrogPilotWidgets(QPainter &p) {
     if (scene.eco_regen_coach && scene.eco_alive && scene.eco_coach_frame > 0 && uiState()->sm->frame - scene.eco_coach_frame < 2 * UI_FREQ) {
       drawRegenCoach(p);
     }
+    if (scene.passing_alongside) {
+      drawPassingAlert(p);
+    }
 
     if (customSignals && (turnSignalLeft || turnSignalRight)) {
       if (!animationTimer->isActive()) {
@@ -2478,4 +2481,32 @@ void AnnotatedCameraWidget::drawTurnSignals(QPainter &p) {
     drawSignal(turnSignalLeft, leftSignalXPosition, false, blindSpotLeft);
     drawSignal(turnSignalRight, rightSignalXPosition, true, blindSpotRight);
   }
+}
+
+// Smart Eco fork: Passing Boost - the car being passed sped up into the right blind spot mid-pass.
+// Top: flashing red (same red as the blind-spot warning). Below: steady yellow telling the driver to floor it.
+void AnnotatedCameraWidget::drawPassingAlert(QPainter &p) {
+  p.save();
+  const int bw = std::min(width() - 160, 1500);
+  const int x0 = (width() - bw) / 2;
+  const bool flash_on = (uiState()->sm->frame / (UI_FREQ / 4)) % 2 == 0;   // ~2 flashes a second
+
+  const QRect red_r(x0, 40, bw, 170);
+  p.setPen(Qt::NoPen);
+  p.setBrush(flash_on ? QColor(0xC9, 0x22, 0x31) : QColor(0x5A, 0x12, 0x18));
+  p.drawRoundedRect(red_r, 30, 30);
+  p.setPen(Qt::white);
+  p.setFont(InterFont(84, QFont::Bold));
+  p.drawText(red_r, Qt::AlignCenter, tr("Car passing alongside"));
+
+  const QRect yel_r(x0, height() - 230 - 260, bw, 230);
+  p.setPen(Qt::NoPen);
+  p.setBrush(QColor(0xDA, 0xA5, 0x20));
+  p.drawRoundedRect(yel_r, 30, 30);
+  p.setPen(Qt::black);
+  p.setFont(InterFont(84, QFont::Bold));
+  p.drawText(yel_r.adjusted(0, 20, 0, -100), Qt::AlignCenter, tr("Manually press the accelerator"));
+  p.setFont(InterFont(60, QFont::DemiBold));
+  p.drawText(yel_r.adjusted(0, 120, 0, -10), Qt::AlignCenter, tr("for maximum acceleration and power"));
+  p.restore();
 }

@@ -154,6 +154,14 @@ class LongitudinalPlanner:
       # Smart Eco fork: behind an erratic lead, slow on regen only (the safety bypass gives full braking back at once)
       floor = regen_limit(v_ego)
       self.a_desired_trajectory = np.maximum(self.a_desired_trajectory, floor)
+    pb = getattr(frogpilot_planner, "passing_boost", None)
+    if pb is not None and pb.active and pb.emergency and self.mpc.mode == 'acc':
+      # Smart Eco fork: Passing Boost blind-spot emergency - skip the gentle ramp and ask for the full limit right away,
+      # as long as nothing is close ahead in the passing lane (otherwise the normal planner keeps its distance).
+      lead = sm['radarState'].leadOne
+      clear_ahead = not lead.status or (lead.dRel > max(2.0 * v_ego, 30.0) and lead.vRel > -1.0)
+      if clear_ahead:
+        self.a_desired_trajectory = np.maximum(self.a_desired_trajectory, frogpilot_planner.accel_limits[1])
     self.j_desired_trajectory = np.interp(ModelConstants.T_IDXS[:CONTROL_N], T_IDXS_MPC[:-1], self.mpc.j_solution)
 
     # TODO counter is only needed because radar is glitchy, remove once radar is gone

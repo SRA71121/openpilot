@@ -281,6 +281,15 @@ static void update_state(UIState *s) {
   }
   scene.eco_alive = sm.alive("smartEcoState");
 
+  // Smart Eco fork: Passing Boost blind-spot emergency, set by the planner; checked 5x a second
+  static uint64_t pass_frame = 0;
+  if (!scene.started) {
+    scene.passing_alongside = false;
+  } else if (sm.frame - pass_frame >= UI_FREQ / 5) {
+    pass_frame = sm.frame;
+    scene.passing_alongside = Params("/dev/shm/params").getBool("PassingAlongside");
+  }
+
   // Smart Eco fork: smooth the eco bar numbers so they follow the pedal within a few seconds without jumping on every
   // wobble: motor output ~2 s, efficiency and eco score ~4 s. What's shown refreshes twice a second.
   {

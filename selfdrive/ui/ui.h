@@ -275,6 +275,7 @@ typedef struct UIScene {
   float eco_power_kw = -999.0f;
   bool rain_mode = false;
   bool rain_auto = false;
+  bool passing_alongside = false;   // Smart Eco fork: Passing Boost blind-spot emergency (red + yellow banners)
   bool brake_clean = false;
   bool lane_offset_btns = false;  // Smart Eco fork: show the lane position arrows
   // smoothed (~10 s) values for the eco bar; the shown copies refresh once a second

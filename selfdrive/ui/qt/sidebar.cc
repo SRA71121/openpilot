@@ -227,7 +227,13 @@ void Sidebar::updateState(const UIState &s) {
 
   int maxTempC = deviceState.getMaxTempC();
   QString max_temp = scene.fahrenheit ? QString::number(maxTempC * 9 / 5 + 32) + "°F" : QString::number(maxTempC) + "°C";
-  QColor theme_color = currentColors[0];
+  // Smart Eco fork: status bars follow the Night Screen colors - lime green by day, electric blue at night
+  QColor theme_color = scene.night_mode ? ELECTRIC_BLUE : QColor(DAY_FROG_GREEN.rgb());
+  static bool last_night = false;
+  if (scene.night_mode != last_night) {
+    last_night = scene.night_mode;
+    update();
+  }
 
   // FrogPilot metrics
   if (isCPU || isGPU) {
@@ -315,7 +321,20 @@ void Sidebar::paintEvent(QPaintEvent *event) {
 
   // buttons
   p.setOpacity(settings_pressed ? 0.65 : 1.0);
-  p.drawPixmap(settings_btn.x(), settings_btn.y(), settings_img);
+  // Smart Eco fork: the settings button is always plain white (gear cut-out kept), whatever the theme
+  static qint64 white_key = -1;
+  static QPixmap white_settings;
+  if (settings_img.cacheKey() != white_key) {
+    white_key = settings_img.cacheKey();
+    white_settings = QPixmap(settings_img.size());
+    white_settings.setDevicePixelRatio(settings_img.devicePixelRatio());
+    white_settings.fill(Qt::transparent);
+    QPainter wp(&white_settings);
+    wp.drawPixmap(0, 0, settings_img);
+    wp.setCompositionMode(QPainter::CompositionMode_SourceIn);
+    wp.fillRect(QRect(QPoint(0, 0), settings_img.size()), Qt::white);
+  }
+  p.drawPixmap(settings_btn.x(), settings_btn.y(), white_settings);
   p.setOpacity(onroad && flag_pressed ? 0.65 : 1.0);
   p.drawPixmap(home_btn.x(), home_btn.y(), onroad ? flag_img : home_img);
   p.setOpacity(1.0);

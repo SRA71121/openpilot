@@ -528,6 +528,7 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"SmartEcoLeadDepartOn", PERSISTENT},
     {"SmartEcoDetailOn", PERSISTENT},
     {"LatJerkLookahead", PERSISTENT},
+    {"SteeringFriction", PERSISTENT},
     {"LaneOffsetButtons", PERSISTENT},
     {"LaneOffset", PERSISTENT},
     {"CurveCentering", PERSISTENT},

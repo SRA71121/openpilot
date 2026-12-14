@@ -317,6 +317,7 @@ class Controls:
       self.LaC = LatControlPID(self.CP, self.CI)
     elif self.CP.lateralTuning.which() == 'torque':
       self.LaC = LatControlTorque(self.CP, self.CI)
+      self.LaC.set_friction_floor(self.steering_friction)
 
     self.initialized = False
     self.state = State.disabled
@@ -1410,6 +1411,9 @@ class Controls:
     stock_steer_ratio = self.params.get_float("SteerRatioStock")
     self.steer_ratio = self.params.get_float("SteerRatio") if lateral_tune else stock_steer_ratio
     self.use_custom_steer_ratio = self.steer_ratio != stock_steer_ratio
+    self.steering_friction = self.params.get_float("SteeringFriction") if lateral_tune else 0.0
+    if hasattr(getattr(self, "LaC", None), "set_friction_floor"):
+      self.LaC.set_friction_floor(self.steering_friction)
 
     self.frogpilot_variables.lock_doors = self.params.get_bool("LockDoors")
     self.frogpilot_variables.long_pitch = self.params.get_bool("LongPitch")

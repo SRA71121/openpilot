@@ -67,6 +67,8 @@ class LatControlTorque(LatControl):
   def __init__(self, CP, CI):
     super().__init__(CP, CI)
     self.torque_params = CP.lateralTuning.torque
+    self.base_friction = self.torque_params.friction
+    self.friction_floor = 0.0
     self.pid = PIDController(self.torque_params.kp, self.torque_params.ki,
                              k_f=self.torque_params.kf, pos_limit=self.steer_max, neg_limit=-self.steer_max)
     self.torque_from_lateral_accel = CI.torque_from_lateral_accel()
@@ -130,7 +132,14 @@ class LatControlTorque(LatControl):
   def update_live_torque_params(self, latAccelFactor, latAccelOffset, friction):
     self.torque_params.latAccelFactor = latAccelFactor
     self.torque_params.latAccelOffset = latAccelOffset
-    self.torque_params.friction = friction
+    self.base_friction = friction
+    self.torque_params.friction = max(friction, self.friction_floor)
+
+  def set_friction_floor(self, floor):
+    # Smart Eco fork: "Steering Friction" sets a minimum friction push, so the wheel doesn't stick-slip through a curve
+    # (turn, stop, hold, turn) whether Force Auto Tune is on (learned ~0.075 on Stephen's Bolt) or off (stock 0.05).
+    self.friction_floor = max(float(floor), 0.0)
+    self.torque_params.friction = max(self.base_friction, self.friction_floor)
 
   def update(self, active, CS, VM, params, steer_limited, desired_curvature, llk, model_data=None):
     pid_log = log.ControlsState.LateralTorqueState.new_message()

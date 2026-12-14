@@ -291,7 +291,7 @@ static void update_state(UIState *s) {
   }
 
   // Smart Eco fork: smooth the eco bar numbers so they follow the pedal within a few seconds without jumping on every
-  // wobble: motor output ~2 s, efficiency and eco score ~4 s. What's shown refreshes twice a second.
+  // wobble: motor output and regen ~0.5 s, efficiency and eco score ~4 s. What's shown refreshes twice a second.
   {
     constexpr float DT = 1.0f / UI_FREQ, K_FAST = DT / 2.0f, K_SLOW = DT / 4.0f;
     const float mph = sm["carState"].getCarState().getVEgo() * 2.23694f;
@@ -302,12 +302,13 @@ static void update_state(UIState *s) {
     // Motor output and the regen number show pure wheel power (motor torque x speed) when the car sends it;
     // efficiency keeps using drive power, which includes motor losses, so mi/kWh stays battery-side.
     const float wkw = scene.eco_wheel_kw > -900.0f ? scene.eco_wheel_kw : kw;
-    scene.eco_kw_avg += (wkw - scene.eco_kw_avg) * K_FAST;
+    scene.eco_kw_avg += (wkw - scene.eco_kw_avg) * (DT / 0.5f);   // motor output: ~0.5 s, as quick as the regen number
     // regen number: its own ~0.5 s average and 4 refreshes a second, so it shows up right after lifting off the pedal
     scene.eco_regen_avg += (std::max(-wkw, 0.0f) - scene.eco_regen_avg) * (DT / 0.5f);
     if (sm.frame - scene.eco_regen_frame >= UI_FREQ / 4) {
       scene.eco_regen_frame = sm.frame;
       scene.eco_regen_kw_shown = scene.eco_regen_avg;
+      scene.eco_kw_shown = scene.eco_kw_avg;   // motor output refreshes with the regen number, 4x a second
     }
     scene.eco_mph_avg += (mph - scene.eco_mph_avg) * K_FAST;
     scene.eco_kw_avg_eff += (kw - scene.eco_kw_avg_eff) * K_SLOW;
@@ -315,7 +316,6 @@ static void update_state(UIState *s) {
     if (sm.frame - scene.eco_shown_frame >= UI_FREQ / 2) {
       scene.eco_shown_frame = sm.frame;
       scene.eco_score_shown = scene.eco_score_avg;
-      scene.eco_kw_shown = scene.eco_kw_avg;
       // mi/kWh only makes sense while the motor is pulling; coasting/regen shows "--"
       scene.eco_eff_shown = (scene.eco_kw_avg_eff > 1.0f && scene.eco_mph_avg_eff > 3.0f)
                               ? std::min(scene.eco_mph_avg_eff / scene.eco_kw_avg_eff, 9.9f) : -1.0f;

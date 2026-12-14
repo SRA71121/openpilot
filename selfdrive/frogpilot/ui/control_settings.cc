@@ -99,6 +99,12 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
                                                    "battery. Both numbers are right; they measure two different points.", ""},
     {"SmartEcoShowEfficiency", "Eco Bar: Efficiency", "Show efficiency (mi/kWh) in the eco bar while the motor is pulling.", ""},
     {"SmartEcoSmoothFollow", "Smooth Follow", "When the car ahead keeps changing speed (speeding up and slowing down every few seconds), stop copying every change: follow their average speed, keep a little extra gap, and slow down on regen only. If they really brake, or the gap closes fast, normal following with full braking comes back at once. Only while openpilot controls your speed.", ""},
+    {"SmartEcoPassingBoost", "Passing Boost", "Behind a car that Smooth Follow has flagged as erratic, your left turn signal means you've decided it's safe to pass. "
+                             "Lane change assist steers over, and once the car is partly in the next lane it speeds up toward your set speed + 25 mph, "
+                             "using up to the power below. Flip the signal right before you're over, or touch the brake, to cancel. After the pass, "
+                             "signal right to move back in; once you're back, it returns to your set speed. Only works while openpilot controls speed; "
+                             "the comma never starts a pass on its own.", ""},
+    {"SmartEcoPassingBoostKw", "  Passing Power", "The most motor power Passing Boost may use while passing.\n\nDefault: 80 kW.", ""},
     {"SmartEcoRegenCurves", "Regen-First Curve Slowing", "When openpilot slows for a curve, keep the slowdown gentle enough to stay on regen instead of the friction brakes. If the car is far over the curve's speed, normal braking comes back so it still slows in time. Doesn't change slowing for cars ahead or stops.", ""},
     {"RainAutoWipers", "Auto Rain Mode (Wipers)", "Turns Rain Mode on by itself in rain or snow once the wipers have run for 30 seconds in daylight, "
                         "and off again about 30 seconds after they stop. Quick wipes and car washes don't count. While it's on, a "
@@ -293,6 +299,9 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
       toggle = lateralTuneToggle;
     } else if (param == "LatJerkLookahead") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 1.0, 2.5, std::map<int, QString>(), this, false, " s", 1, 0.1);
+
+    } else if (param == "SmartEcoPassingBoostKw") {
+      toggle = new FrogPilotParamValueControl(param, title, desc, icon, 30, 150, std::map<int, QString>(), this, false, " kW", 1, 5);
 
     } else if (param == "SteeringFriction") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 0.05, 0.20, std::map<int, QString>(), this, false, "", 1, 0.01);

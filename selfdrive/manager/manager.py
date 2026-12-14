@@ -241,6 +241,8 @@ def manager_init() -> None:
     ("SmartEcoShowBattery", "0"),
     ("SmartEcoRegenCurves", "1"),
     ("SmartEcoSmoothFollow", "1"),
+    ("SmartEcoPassingBoost", "1"),
+    ("SmartEcoPassingBoostKw", "80"),
     ("LatJerkLookahead", "2.0"),
     ("SteeringFriction", "0.12"),
     ("LaneOffsetButtons", "0"),

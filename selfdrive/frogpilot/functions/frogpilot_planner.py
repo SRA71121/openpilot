@@ -18,6 +18,8 @@ from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoLongControl, pa
 from openpilot.selfdrive.frogpilot.functions.regen_curves import curve_min_accel
 from openpilot.selfdrive.frogpilot.functions.early_stop import EarlyStop
 from openpilot.selfdrive.frogpilot.functions.smooth_follow import SmoothFollow
+from openpilot.selfdrive.frogpilot.functions.passing_boost import PassingBoost
+from cereal import log as cereal_log
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.car.gm.values import EV_CAR as GM_EV_CAR
 
@@ -58,6 +60,11 @@ class FrogPilotPlanner:
     self.early_stop_on = False
     self.smooth_follow = SmoothFollow(DT_MDL)
     self.smooth_follow_on = False
+    self.passing_boost = PassingBoost()
+    self.passing_boost_on = False
+    self.passing_boost_kw = 80.0
+    self.boost_mps = None
+    self.boost_cap = None
 
     # Smart Eco fork: rain mode (one tap on the driving screen; resets every time the comma starts)
     self.params = params
@@ -124,13 +131,29 @@ class FrogPilotPlanner:
     # Update the desired stopping distance
     self.stop_distance = STOP_DISTANCE
 
+    # Smart Eco fork: Passing Boost (see passing_boost.py). The driver's left signal behind an erratic lead is the go;
+    # once the lane change is partly done the target becomes set speed + 25 mph with a power cap.
+    lc_state = modelData.meta.laneChangeState
+    lc_active = lc_state in (cereal_log.LaneChangeState.laneChangeStarting, cereal_log.LaneChangeState.laneChangeFinishing)
+    lc_left = modelData.meta.laneChangeDirection == cereal_log.LaneChangeDirection.left
+    pb_ok = (self.passing_boost_on and self.smooth_follow_on and enabled and self.CP.openpilotLongitudinalControl
+             and mpc.mode == 'acc' and not carState.gasPressed)
+    self.boost_mps, self.boost_cap = self.passing_boost.update(DT_MDL, pb_ok, v_ego, self.smooth_follow.erratic,
+                                                               bool(carState.leftBlinker), bool(carState.rightBlinker),
+                                                               bool(carState.brakePressed), lc_active, lc_left, self.passing_boost_kw)
+    if self.boost_mps is not None:
+      v_cruise = v_cruise + self.boost_mps
+
     # Update the max allowed speed
     self.v_cruise = self.update_v_cruise(carState, controlsState, enabled, modelData, v_cruise, v_ego)
 
     # Smart Eco (opt-in): power ceiling + highway glide. Only when openpilot controls speed in
     # normal (non-experimental) mode. Only lowers max acceleration; braking is never limited.
     self.eco_state = "off"
-    if self.eco_long is not None and enabled and self.CP.openpilotLongitudinalControl and mpc.mode == 'acc':
+    if self.boost_cap is not None:
+      # passing: the power cap replaces the eco caps, and nothing below holds the car back
+      self.accel_limits[1] = max(self.boost_cap, self.accel_limits[0])
+    elif self.eco_long is not None and enabled and self.CP.openpilotLongitudinalControl and mpc.mode == 'acc':
       pitch = 0.0
       try:
         llk = sm['liveLocationKalman']
@@ -150,7 +173,7 @@ class FrogPilotPlanner:
     # Smart Eco fork: start an easy regen slowdown when the model senses a stop ahead, before the stopped car
     # itself is detected (see early_stop.py). Only lowers max acceleration; braking is never limited.
     v_model = modelData.velocity.x
-    early_ok = self.early_stop_on and enabled and self.CP.openpilotLongitudinalControl and mpc.mode == 'acc' and len(v_model) == 33
+    early_ok = self.boost_cap is None and self.early_stop_on and enabled and self.CP.openpilotLongitudinalControl and mpc.mode == 'acc' and len(v_model) == 33
     cap = self.early_stop.update(DT_MDL, early_ok, v_ego, float(v_model[23]) if len(v_model) == 33 else v_ego, bool(carState.gasPressed))
     if cap is not None:
       self.accel_limits[1] = max(min(self.accel_limits[1], cap), self.accel_limits[0])
@@ -158,7 +181,7 @@ class FrogPilotPlanner:
     # Smart Eco fork: smooth follow behind an erratic lead (see smooth_follow.py). The long planner reads it next cycle.
     lead = sm['radarState'].leadOne
     sf_ok = (self.smooth_follow_on and enabled and self.CP.openpilotLongitudinalControl and mpc.mode == 'acc'
-             and not carState.gasPressed)
+             and not carState.gasPressed and self.boost_cap is None)
     self.smooth_follow.update(sf_ok, v_ego, bool(lead.status), float(lead.dRel), float(lead.vLead), float(lead.aLeadK), mpc.t_follow)
 
   def update_v_cruise(self, carState, controlsState, enabled, modelData, v_cruise, v_ego):
@@ -329,6 +352,8 @@ class FrogPilotPlanner:
     self.regen_curves = self.CP.carName == "gm" and self.CP.carFingerprint in GM_EV_CAR and params.get_bool("SmartEcoRegenCurves")
     self.early_stop_on = self.CP.carName == "gm" and self.CP.carFingerprint in GM_EV_CAR and params.get_bool("EarlyStopEase")
     self.smooth_follow_on = params.get_bool("SmartEcoSmoothFollow")
+    self.passing_boost_on = params.get_bool("SmartEcoPassingBoost")
+    self.passing_boost_kw = min(max(params.get_float("SmartEcoPassingBoostKw"), 30.0), 150.0)
     self.map_turn_speed_controller = params.get_bool("MTSCEnabled")
     if self.map_turn_speed_controller:
       self.mtsc_curvature_check = params.get_bool("MTSCCurvatureCheck")

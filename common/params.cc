@@ -302,6 +302,8 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"SmartEcoShowBattery", PERSISTENT},
     {"SmartEcoRegenCurves", PERSISTENT},
     {"SmartEcoSmoothFollow", PERSISTENT},
+    {"SmartEcoPassingBoost", PERSISTENT},
+    {"SmartEcoPassingBoostKw", PERSISTENT},
     {"SmartEcoB1Min", PERSISTENT},
     {"SmartEcoB1Max", PERSISTENT},
     {"SmartEcoB2Min", PERSISTENT},

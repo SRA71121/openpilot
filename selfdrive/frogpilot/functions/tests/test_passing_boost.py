@@ -6,10 +6,10 @@ DT = 0.05
 V = 45 * MPH
 
 
-def step(pb, n=1, ok=True, v=V, erratic=True, left=False, right=False, brake=False, lc=False, lc_left=False, kw=80.0):
+def step(pb, n=1, ok=True, v=V, erratic=True, left=False, right=False, brake=False, lc=False, lc_left=False, kw=80.0, bsm=False):
   out = (None, None)
   for _ in range(int(n)):
-    out = pb.update(DT, ok, v, erratic, left, right, brake, lc, lc_left, kw)
+    out = pb.update(DT, ok, v, erratic, left, right, brake, lc, lc_left, kw, bsm)
   return out
 
 
@@ -88,6 +88,28 @@ class TestPassingBoost(unittest.TestCase):
     step(pb, 2)                             # signal off
     step(pb, 1, left=True)
     self.assertEqual(pb.state, "pending")   # fresh signal: can start again
+
+  def test_right_blind_spot_mid_pass_goes_full_power(self):
+    pb = PassingBoost()
+    step(pb, 10, left=True)
+    _, cap = step(pb, 30, left=True, lc=True, lc_left=True, v=27.0)
+    self.assertLess(cap, 2.0)                           # 80 kW cap at 60 mph
+    boost, cap = step(pb, 5, v=27.0, bsm=True)          # they sped up alongside
+    self.assertIsNotNone(boost)
+    self.assertEqual(cap, 2.0)
+    _, cap = step(pb, 5, v=27.0)                        # stays full until the pass is over
+    self.assertEqual(cap, 2.0)
+
+  def test_blind_spot_before_moving_over_does_nothing(self):
+    pb = PassingBoost()
+    self.assertEqual(step(pb, 10, left=True, bsm=True), (None, None))
+
+  def test_brake_still_cancels_full_power(self):
+    pb = PassingBoost()
+    step(pb, 10, left=True)
+    step(pb, 30, left=True, lc=True, lc_left=True)
+    step(pb, 5, bsm=True)
+    self.assertEqual(step(pb, 1, brake=True), (None, None))
 
   def test_off_when_openpilot_not_controlling_speed(self):
     pb = PassingBoost()

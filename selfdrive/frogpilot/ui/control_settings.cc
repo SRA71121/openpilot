@@ -102,7 +102,9 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"SmartEcoPassingBoost", "Passing Boost", "Behind a car that Smooth Follow has flagged as erratic, your left turn signal means you've decided it's safe to pass. "
                              "Lane change assist steers over, and once the car is partly in the next lane it speeds up toward your set speed + 25 mph, "
                              "using up to the power below. Flip the signal right before you're over, or touch the brake, to cancel. After the pass, "
-                             "signal right to move back in; once you're back, it returns to your set speed. Only works while openpilot controls speed; "
+                             "signal right to move back in; once you're back, it returns to your set speed. If the car you're passing speeds up alongside "
+                             "and shows up in your right blind-spot monitor, the power limit comes off and it accelerates as hard as openpilot allows to get clear. "
+                             "Only works while openpilot controls speed; "
                              "the comma never starts a pass on its own.", ""},
     {"SmartEcoPassingBoostKw", "  Passing Power", "The most motor power Passing Boost may use while passing.\n\nDefault: 80 kW.", ""},
     {"SmartEcoRegenCurves", "Regen-First Curve Slowing", "When openpilot slows for a curve, keep the slowdown gentle enough to stay on regen instead of the friction brakes. If the car is far over the curve's speed, normal braking comes back so it still slows in time. Doesn't change slowing for cars ahead or stops.", ""},

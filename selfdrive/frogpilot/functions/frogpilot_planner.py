@@ -140,7 +140,8 @@ class FrogPilotPlanner:
              and mpc.mode == 'acc' and not carState.gasPressed)
     self.boost_mps, self.boost_cap = self.passing_boost.update(DT_MDL, pb_ok, v_ego, self.smooth_follow.erratic,
                                                                bool(carState.leftBlinker), bool(carState.rightBlinker),
-                                                               bool(carState.brakePressed), lc_active, lc_left, self.passing_boost_kw)
+                                                               bool(carState.brakePressed), lc_active, lc_left, self.passing_boost_kw,
+                                                               bool(carState.rightBlindspot))
     if self.boost_mps is not None:
       v_cruise = v_cruise + self.boost_mps
 

@@ -7,6 +7,10 @@ car accelerate with up to ~80 kW (a slider). Flipping the signal to the right be
 brake, or 25 s without finishing cancels it. After the pass, the right signal brings the car back over; once that
 lane change is done the target drops back to the normal set speed.
 
+If the car being passed speeds up to match and lands in the right-side blind-spot monitor while the pass is under way,
+the power cap comes off and it asks for openpilot's full acceleration to get clear (Stephen: backing off to tuck in
+behind them is the riskier move at that point). The brake still cancels everything.
+
 The comma never decides on its own to pass: no left signal, no boost. It only runs while openpilot controls speed.
 """
 
@@ -34,13 +38,14 @@ class PassingBoost:
     self.t = 0.0           # time in the current maneuver
     self.lc_t = 0.0        # time the current left lane change has been running
     self.left_done = False
+    self.emergency = False   # stays on for the rest of this pass once the right blind spot lit up
 
   @property
   def active(self) -> bool:
     return self.state in (BOOST, RETURNING)
 
   def update(self, dt: float, ok: bool, v_ego: float, erratic: bool, left: bool, right: bool, brake: bool,
-             lc_active: bool, lc_left: bool, power_kw: float):
+             lc_active: bool, lc_left: bool, power_kw: float, right_blindspot: bool = False):
     """ok: openpilot controls speed in normal mode and gas isn't pressed.
     lc_active / lc_left: openpilot lane change starting or finishing, and whether it's toward the left.
     Returns (boost_mps or None, accel_cap or None)."""
@@ -98,5 +103,7 @@ class PassingBoost:
         self.reset()           # back in the lane: normal set speed again
         return None, None
 
-    cap = min(power_kw * 1000.0 / (MASS_KG * max(v_ego, 5.0)), ACCEL_CEILING)
+    if right_blindspot:
+      self.emergency = True    # they sped up alongside: no cap, get clear
+    cap = ACCEL_CEILING if self.emergency else min(power_kw * 1000.0 / (MASS_KG * max(v_ego, 5.0)), ACCEL_CEILING)
     return BOOST_MPH * MPH, cap

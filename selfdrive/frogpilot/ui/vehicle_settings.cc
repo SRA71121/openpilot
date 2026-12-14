@@ -3,6 +3,9 @@
 #include <QTextStream>
 
 #include "selfdrive/frogpilot/ui/vehicle_settings.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
 #include "selfdrive/frogpilot/ui/battery_guides.h"
 
 QStringList getCarNames(const QString &carMake) {
@@ -125,6 +128,28 @@ FrogPilotVehiclesPanel::FrogPilotVehiclesPanel(SettingsWindow *parent) : FrogPil
     battery_guides::showSendable(html, "codes", this);
   });
   addItem(lastCodesButton);
+
+  // Smart Eco fork: Passing Boost event notes (kept on the comma only; newest first)
+  ButtonControl *passingEventsButton = new ButtonControl(tr("Passing Events"), tr("VIEW"),
+    tr("Notes saved when a car you were passing sped up alongside you during Passing Boost: when and where, speeds before "
+       "and during the pass, and when you pressed the accelerator. The drive is bookmarked each time so the footage is kept. "
+       "Stays on the comma."));
+  QObject::connect(passingEventsButton, &ButtonControl::clicked, [this]() {
+    QJsonArray events = QJsonDocument::fromJson(QByteArray::fromStdString(params.get("PassingEvents"))).array();
+    if (events.isEmpty()) {
+      ConfirmationDialog::alert(tr("No passing events recorded."), this);
+      return;
+    }
+    QStringList blocks;
+    for (const QJsonValue &v : events) {
+      blocks << v.toString().toHtmlEscaped().replace("\n", "<br>");
+    }
+    ConfirmationDialog dlg(blocks.join("<br><br><hr><br>"), tr("Clear List"), tr("Close"), true, this);
+    if (dlg.exec() && ConfirmationDialog::confirm(tr("Delete all saved passing event notes? Bookmarked footage is not affected."), tr("Delete"), this)) {
+      params.remove("PassingEvents");
+    }
+  });
+  addItem(passingEventsButton);
 
   std::vector<std::tuple<QString, QString, QString, QString>> vehicleToggles {
     {"EVTable", "EV Lookup Tables", "Smoothen out the gas and brake controls for EV vehicles.", ""},

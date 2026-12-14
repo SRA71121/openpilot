@@ -197,6 +197,15 @@ void Sidebar::updateState(const UIState &s) {
     } else {
       hard_frames = 0;
     }
+    // Passing Boost emergency: bookmark the drive the moment it starts, so the footage is kept for the event note
+    static bool was_alongside = false;
+    if (s.scene.passing_alongside && !was_alongside && sm0.frame - last_flag_frame > 30 * UI_FREQ) {
+      MessageBuilder msg;
+      msg.initEvent().initUserFlag();
+      pm->send("userFlag", msg);
+      last_flag_frame = sm0.frame;
+    }
+    was_alongside = s.scene.passing_alongside;
   }
 
   if (!isVisible()) return;

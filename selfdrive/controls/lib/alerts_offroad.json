@@ -88,5 +88,9 @@
   "Offroad_Rest12VChargeTonight": {
     "text": "Routine maintenance reminder: your 12V battery test is due tomorrow.<br><br>Tonight, charge the 12V with a battery charger. Plugging in the car DOES NOT fully charge it.<br><br><span style=\"background-color:#FFD000; color:#000000;\">&nbsp;<b style=\"color:#D00000;\">DON'T</b> plug in the car while the 12V charger is charging.&nbsp;</span><br><br>See the 12V Charging Guide (Settings, Service, Monthly vehicle check).",
     "severity": 0
+  },
+  "Offroad_PassingEvent": {
+    "text": "Passing event recorded. The car you were passing sped up alongside you. Details are below and under Settings, Vehicle, Passing Events. The drive was bookmarked so the footage is kept.<br><br>%1",
+    "severity": 0
   }
 }

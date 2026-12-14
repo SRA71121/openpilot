@@ -18,7 +18,10 @@ from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoLongControl, pa
 from openpilot.selfdrive.frogpilot.functions.regen_curves import curve_min_accel
 from openpilot.selfdrive.frogpilot.functions.early_stop import EarlyStop
 from openpilot.selfdrive.frogpilot.functions.smooth_follow import SmoothFollow
-from openpilot.selfdrive.frogpilot.functions.passing_boost import PassingBoost
+from openpilot.selfdrive.frogpilot.functions.passing_boost import PassingBoost, PENDING
+from openpilot.selfdrive.frogpilot.functions import passing_events
+from openpilot.selfdrive.controls.lib.alertmanager import set_offroad_alert
+import time
 from cereal import log as cereal_log
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.car.gm.values import EV_CAR as GM_EV_CAR
@@ -66,6 +69,9 @@ class FrogPilotPlanner:
     self.boost_mps = None
     self.boost_cap = None
     self.alongside_shown = False
+    self.pass_log = passing_events.PassingEventLog()
+    self.pb_prev_state = 'idle'
+    self.pb_recording = False
 
     # Smart Eco fork: rain mode (one tap on the driving screen; resets every time the comma starts)
     self.params = params
@@ -138,7 +144,7 @@ class FrogPilotPlanner:
     lc_active = lc_state in (cereal_log.LaneChangeState.laneChangeStarting, cereal_log.LaneChangeState.laneChangeFinishing)
     lc_left = modelData.meta.laneChangeDirection == cereal_log.LaneChangeDirection.left
     pb_ok = (self.passing_boost_on and self.smooth_follow_on and enabled and self.CP.openpilotLongitudinalControl
-             and mpc.mode == 'acc' and not carState.gasPressed)
+             and mpc.mode == 'acc' and (not carState.gasPressed or (self.passing_boost.active and self.passing_boost.emergency)))
     self.boost_mps, self.boost_cap = self.passing_boost.update(DT_MDL, pb_ok, v_ego, self.smooth_follow.erratic,
                                                                bool(carState.leftBlinker), bool(carState.rightBlinker),
                                                                bool(carState.brakePressed), lc_active, lc_left, self.passing_boost_kw,
@@ -146,6 +152,36 @@ class FrogPilotPlanner:
     if self.boost_mps is not None:
       v_cruise = v_cruise + self.boost_mps
     alongside = self.passing_boost.active and self.passing_boost.emergency
+
+    # Passing event record: what happened before the signal, and what happened once they sped up alongside
+    pb_state = self.passing_boost.state
+    if pb_state == PENDING and self.pb_prev_state != PENDING:
+      lead = sm['radarState'].leadOne
+      self.pass_log.signaled(int(round(lead.vLead / passing_events.MPH)) if lead.status else None,
+                             int(round((v_cruise - (self.boost_mps or 0.0)) / passing_events.MPH)))
+    self.pb_prev_state = pb_state
+    if alongside and not self.pb_recording:
+      self.pb_recording = True
+      lat = lon = None
+      try:
+        llk = sm['liveLocationKalman']
+        if llk.gpsOK and len(llk.positionGeodetic.value) >= 2:
+          lat, lon = float(llk.positionGeodetic.value[0]), float(llk.positionGeodetic.value[1])
+      except Exception:
+        pass
+      self.pass_log.start(time.time(), v_ego, lat, lon)
+    if self.pb_recording:
+      self.pass_log.sample(DT_MDL, v_ego, bool(carState.rightBlindspot), bool(carState.gasPressed))
+      if not self.passing_boost.active:
+        self.pb_recording = False
+        note = self.pass_log.finish()
+        if note:
+          try:
+            passing_events.save(self.params, note)
+            set_offroad_alert(passing_events.ALERT, True, extra_text=note.replace("\n", "<br>"))
+          except Exception:
+            pass
+
     if alongside != self.alongside_shown:
       self.alongside_shown = alongside
       self.params_memory.put_bool("PassingAlongside", alongside)   # red + yellow banners on screen

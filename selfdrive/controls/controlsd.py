@@ -1292,8 +1292,19 @@ class Controls:
     self.lane_offset_dk = self.lane_offset.update(dt, enabled, self.lane_offset_in, CS.vEgo, CC.latActive, CS.steeringPressed,
                                                   lane_changing, lines[1].y[0], lines[2].y[0], probs[1], probs[2])
     # Smart Eco fork: curve centering - only in curves, only when a tire gets within 12 in of a line (curve_guard.py)
+    # the sharpest curve in the model's plan over the next ~3 s, so curve centering can get ready before the curve
+    ahead_k = 0.0
+    orient, vel = model_v2.orientationRate, model_v2.velocity
+    for t_i, oz, vx in zip(orient.t, orient.z, vel.x):
+      if t_i > 3.0:
+        break
+      if t_i >= 0.5:
+        k_i = oz / max(vx, 1.0)
+        if abs(k_i) > abs(ahead_k):
+          ahead_k = k_i
     self.curve_guard_dk = self.curve_guard.update(dt, self.curve_guard_on, CS.vEgo, CC.latActive, CS.steeringPressed, lane_changing,
-                                                  model_v2.action.desiredCurvature, lines[1].y[0], lines[2].y[0], probs[1], probs[2])
+                                                  model_v2.action.desiredCurvature, lines[1].y[0], lines[2].y[0], probs[1], probs[2],
+                                                  ahead_k)
     # Smart Eco fork: blinker on + that mirror lit + drifting toward that line -> firm steer back (blindspot_guard.py)
     self.bsm_guard_dk = self.bsm_guard.update(dt, self.CP.enableBsm, CS.vEgo, CC.latActive, CS.leftBlinker, CS.rightBlinker,
                                               CS.leftBlindspot, CS.rightBlindspot, lines[1].y[0], lines[2].y[0], probs[1], probs[2])

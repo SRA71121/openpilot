@@ -42,9 +42,10 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"UseLateralJerk", "Use Lateral Jerk", "Include steer torque necessary to achieve desired steer rate (lateral jerk).", ""},
     {"LatJerkLookahead", "  Curve Entry", "How far ahead (seconds, at highway speed) the steering watches a curve building so it can ease into it. "
                           "Higher = starts turning in earlier and rounder. Lower = waits and turns in later. City speeds use 70% of this.\n\nDefault: 2.0 s. Needs Use Lateral Jerk on.", ""},
-    {"CurveCentering", "Curve Centering", "Keeps the car off the lines in curves. Only in curves, above about 20 mph, with both lane lines clearly visible: "
-                       "when a tire gets within a foot of a line, it steers back toward the middle, firmer the closer it gets, and lets go once the car is back in the middle. "
-                       "Straight roads are left alone.", ""},
+    {"CurveCentering", "Curve Centering", "Keeps the car from drifting wide in curves. When the camera sees a curve coming up (about 3 seconds ahead), "
+                       "it eases the car about 6 inches toward the inside of the curve, holds it there through the curve, and eases back once the road straightens. "
+                       "If a tire still gets within a foot of a line, it steers back firmer. Only above about 20 mph with both lane lines clearly visible. "
+                       "Straight roads are left alone, and it stays out of curves too sharp for the steering to hold.", ""},
     {"LaneOffsetButtons", "Lane Position Buttons", "Shows arrows on the driving screen to set where the car sits in its lane: 1 inch per tap, up to 10 inches left or right. "
                            "Centered means right between the lane lines. Works above about 20 mph when both lane lines are clearly visible; otherwise the car steers as normal.\n\n"
                            "Turn this off to hide the arrows. The position you set stays. Hidden and set to Centered, steering is stock.", ""},

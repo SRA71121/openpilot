@@ -1889,8 +1889,8 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
   p.save();
 
   // Smart Eco fork: each number in the eco bar has its own on/off setting; the bar sizes to what's on.
-  const bool showScore = s.eco_show_score, showMotor = s.eco_show_motor, showEff = s.eco_show_eff, showBatt = s.eco_show_batt;
-  const int nWide = (showMotor ? 1 : 0) + (showEff ? 1 : 0) + (showBatt ? 1 : 0);
+  const bool showScore = s.eco_show_score, showMotor = s.eco_show_motor, showEff = s.eco_show_eff;
+  const int nWide = (showMotor ? 1 : 0) + (showEff ? 1 : 0);
   if (!showScore && nWide == 0) {
     p.restore();
     return;
@@ -1951,11 +1951,6 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
   if (showMotor) {
     divider();
     drawPair(QRect(cx0, y, wideW, h), "Motor output", QString("%1 kW").arg(s.eco_kw_shown, 0, 'f', 1), Qt::white);
-    cx0 += wideW;
-  }
-  if (showBatt) {
-    divider();
-    drawPair(QRect(cx0, y, wideW, h), "Battery draw", QString("%1 kW").arg(s.eco_batt_shown, 0, 'f', 1), Qt::white);
     cx0 += wideW;
   }
   if (showEff) {

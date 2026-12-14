@@ -281,7 +281,7 @@ static void update_state(UIState *s) {
   scene.eco_alive = sm.alive("smartEcoState");
 
   // Smart Eco fork: smooth the eco bar numbers so they follow the pedal within a few seconds without jumping on every
-  // wobble: motor output and battery draw ~2 s, efficiency and eco score ~4 s. What's shown refreshes twice a second.
+  // wobble: motor output ~2 s, efficiency and eco score ~4 s. What's shown refreshes twice a second.
   {
     constexpr float DT = 1.0f / UI_FREQ, K_FAST = DT / 2.0f, K_SLOW = DT / 4.0f;
     const float mph = sm["carState"].getCarState().getVEgo() * 2.23694f;
@@ -296,7 +296,6 @@ static void update_state(UIState *s) {
       scene.eco_regen_frame = sm.frame;
       scene.eco_regen_kw_shown = scene.eco_regen_avg;
     }
-    scene.eco_batt_avg += ((scene.eco_power_kw > -900.0f ? scene.eco_power_kw : 0.0f) - scene.eco_batt_avg) * K_FAST;
     scene.eco_mph_avg += (mph - scene.eco_mph_avg) * K_FAST;
     scene.eco_kw_avg_eff += (kw - scene.eco_kw_avg_eff) * K_SLOW;
     scene.eco_mph_avg_eff += (mph - scene.eco_mph_avg_eff) * K_SLOW;
@@ -304,7 +303,6 @@ static void update_state(UIState *s) {
       scene.eco_shown_frame = sm.frame;
       scene.eco_score_shown = scene.eco_score_avg;
       scene.eco_kw_shown = scene.eco_kw_avg;
-      scene.eco_batt_shown = scene.eco_batt_avg;
       // mi/kWh only makes sense while the motor is pulling; coasting/regen shows "--"
       scene.eco_eff_shown = (scene.eco_kw_avg_eff > 1.0f && scene.eco_mph_avg_eff > 3.0f)
                               ? std::min(scene.eco_mph_avg_eff / scene.eco_kw_avg_eff, 9.9f) : -1.0f;
@@ -422,7 +420,6 @@ void ui_update_frogpilot_params(UIState *s) {
   scene.eco_show_score = params.getBool("SmartEcoShowScore");
   scene.eco_show_motor = params.getBool("SmartEcoShowMotor");
   scene.eco_show_eff = params.getBool("SmartEcoShowEfficiency");
-  scene.eco_show_batt = params.getBool("SmartEcoShowBattery");
 
   bool custom_theme = params.getBool("CustomTheme");
   scene.custom_colors = custom_theme ? params.getInt("CustomColors") : 0;

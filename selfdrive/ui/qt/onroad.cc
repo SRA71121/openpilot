@@ -1953,7 +1953,8 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
   }
   if (showMotor) {
     divider();
-    drawPair(QRect(cx0, y, wideW, h), "Motor output", QString("%1 kW").arg(s.eco_kw_shown, 0, 'f', 1), Qt::white);
+    // Smart Eco fork: power only - regen is shown by the green regen number, so this never goes negative
+    drawPair(QRect(cx0, y, wideW, h), "Motor output", QString("%1 kW").arg(std::max(s.eco_kw_shown, 0.0f), 0, 'f', 1), Qt::white);
     cx0 += wideW;
   }
   if (showEff) {

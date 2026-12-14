@@ -200,6 +200,7 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
     s.powerKw = o.power_kw
     # Regen coach inputs
     wheel_kw = torque.kw(now) if torque is not None else None
+    s.wheelKw = wheel_kw if wheel_kw is not None else -999.0
     if wheel_kw is not None and wheel_kw < 0:
       s.regenFrac = min(-wheel_kw * 1000.0 / max(inp.v_ego, 1.0) / REGEN_FULL_N, 1.0)
     s.brakePressure = brake["p"] if now - brake["t"] < STALE_S else 0.0

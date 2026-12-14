@@ -264,7 +264,7 @@ typedef struct UIScene {
   float eco_score = -1.0f;
   float eco_trip_score = -1.0f;
   float eco_pace_range = 0.0f;
-  float eco_drive_kw = -999.0f;
+  float eco_drive_kw = -999.0f, eco_wheel_kw = -999.0f;
   bool eco_stopped = true;
   bool eco_detail = false;
   bool eco_regen_coach = true;

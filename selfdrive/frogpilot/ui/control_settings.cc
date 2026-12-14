@@ -87,7 +87,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"SmartEcoScoreUI", "Show Eco Bar", "Show a slim see-through bar along the bottom of the driving screen with your live 0-10 efficiency score.", ""},
     {"SmartEcoRegenCoach", "Regen Coach", "While you're slowing down, the bottom edge of the screen shows how you're stopping: green from the left = regen (the motor braking and charging the battery); red picks up where the green ends = the friction brakes are working. Keep it green. Below about 5 mph the car always finishes the stop on the friction brakes, so a little red right at a stop is normal.", ""},
     {"SmartEcoShowScore", "Eco Bar: Eco Score", "Show the live 0-10 eco score in the eco bar.", ""},
-    {"SmartEcoShowMotor", "Eco Bar: Motor Output", "Show motor output (kW) in the eco bar, read from the car's own motor torque. Regen shows as a negative number.\n\n"
+    {"SmartEcoShowMotor", "Eco Bar: Motor Output", "Show motor output (kW) in the eco bar: power at the wheels, from the car's own motor torque and speed. Regen shows as a negative number.\n\n"
                                                    "Why it doesn't match the Bolt's power display: the comma shows power at the wheels, from the motor's own torque and speed. "
                                                    "The Bolt's display shows power leaving the battery, which also covers the motor and inverter losses and everything else "
                                                    "that's running: the 12V system, lights, fans, and the heater or A/C. So while driving, the Bolt usually reads 1-3 kW higher "

@@ -266,6 +266,7 @@ static void update_state(UIState *s) {
     scene.eco_trip_score = eco.getEcoTripScore();
     scene.eco_pace_range = eco.getPaceRangeMi();
     scene.eco_drive_kw = eco.getDriveKw();
+    scene.eco_wheel_kw = eco.getWheelKw();
     scene.eco_power_kw = eco.getPowerKw();
     scene.eco_regen_frac = eco.getRegenFrac();
     scene.eco_brake_p = eco.getBrakePressure();
@@ -289,9 +290,12 @@ static void update_state(UIState *s) {
     if (scene.eco_score >= 0) {
       scene.eco_score_avg = scene.eco_score_avg < 0 ? scene.eco_score : scene.eco_score_avg + (scene.eco_score - scene.eco_score_avg) * K_SLOW;
     }
-    scene.eco_kw_avg += (kw - scene.eco_kw_avg) * K_FAST;
+    // Motor output and the regen number show pure wheel power (motor torque x speed) when the car sends it;
+    // efficiency keeps using drive power, which includes motor losses, so mi/kWh stays battery-side.
+    const float wkw = scene.eco_wheel_kw > -900.0f ? scene.eco_wheel_kw : kw;
+    scene.eco_kw_avg += (wkw - scene.eco_kw_avg) * K_FAST;
     // regen number: its own ~0.5 s average and 4 refreshes a second, so it shows up right after lifting off the pedal
-    scene.eco_regen_avg += (std::max(-kw, 0.0f) - scene.eco_regen_avg) * (DT / 0.5f);
+    scene.eco_regen_avg += (std::max(-wkw, 0.0f) - scene.eco_regen_avg) * (DT / 0.5f);
     if (sm.frame - scene.eco_regen_frame >= UI_FREQ / 4) {
       scene.eco_regen_frame = sm.frame;
       scene.eco_regen_kw_shown = scene.eco_regen_avg;

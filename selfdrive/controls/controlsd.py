@@ -222,6 +222,7 @@ class Controls:
     self.bsm_guard = BlindSpotGuard()
     self.bsm_guard_dk = 0.0
     self.prev_lc_state = LaneChangeState.off
+    self.prev_lc_dir = LaneChangeDirection.none
     self.lc_abort_alert_frames = 0
     self.windshield_fogged = False
 
@@ -496,11 +497,17 @@ class Controls:
       self.events.add(EventName.laneChange)
 
     # Smart Eco fork: lane change called off for a car in the blind spot, or the safety nudge is steering back
+    # Only the blind spot on the side you were moving toward counts (Dec 14: a car passing on the RIGHT set this off
+    # while Stephen was signaling LEFT into a turn lane).
     lc_state = self.sm['modelV2'].meta.laneChangeState
+    lc_dir = self.sm['modelV2'].meta.laneChangeDirection
     if self.prev_lc_state == LaneChangeState.laneChangeStarting and lc_state == LaneChangeState.off and \
-       (CS.leftBlindspot or CS.rightBlindspot):
+       ((self.prev_lc_dir == LaneChangeDirection.left and CS.leftBlindspot) or
+        (self.prev_lc_dir == LaneChangeDirection.right and CS.rightBlindspot)):
       self.lc_abort_alert_frames = 200  # 2 s
     self.prev_lc_state = lc_state
+    if lc_state != LaneChangeState.off:
+      self.prev_lc_dir = lc_dir
     if self.lc_abort_alert_frames > 0 or self.bsm_guard.active:
       self.lc_abort_alert_frames = max(self.lc_abort_alert_frames - 1, 0)
       self.events.add(EventName.laneChangeBlockedLoud)

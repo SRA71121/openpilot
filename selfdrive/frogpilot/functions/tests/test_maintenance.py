@@ -89,12 +89,14 @@ class TestMaintenance(unittest.TestCase):
   def test_two_week_pressure_option(self):
     self.assertIn("pressure", ids(self.s, cfg(MaintPressureWeeks="0"), self.t0 + 15 * DAY, 1000.0))
 
-  def test_remind_me_later_until_next_drive(self):
+  def test_answered_reminder_does_not_pop_up_again(self):
     later = self.t0 + 22 * DAY
     m.apply_action(self.s, "later:pressure", later, 1000.0)
     self.assertNotIn("pressure", ids(self.s, self.c, later, 1000.0))
-    m.new_drive(self.s)
-    self.assertIn("pressure", ids(self.s, self.c, later, 1000.0))
+    m.new_drive(self.s)                                    # next drive: still quiet (Dec 14)
+    self.assertNotIn("pressure", ids(self.s, self.c, later + DAY, 1000.0))
+    m.apply_action(self.s, "done:pressure", later + 2 * DAY, 1000.0)
+    self.assertIn("pressure", ids(self.s, self.c, later + 2 * DAY + 22 * DAY, 1000.0))   # next one due pops up again
 
   def test_switches(self):
     later = self.t0 + 400 * DAY

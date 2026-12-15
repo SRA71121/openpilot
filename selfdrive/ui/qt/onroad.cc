@@ -95,7 +95,9 @@ OnroadWindow::OnroadWindow(QWidget *parent) : QWidget(parent), scene(uiState()->
 }
 
 void OnroadWindow::updateState(const UIState &s) {
-  maintCard->updateCard(s.scene.started, (*s.sm)["carState"].getCarState().getVEgo() > 1.0, s.scene.night_mode);
+  // Smart Eco fork: reminders pop up only once the car is in Park - never while driving or stopped at a light
+  const auto cs_maint = (*s.sm)["carState"].getCarState();
+  maintCard->updateCard(s.scene.started, cs_maint.getGearShifter() != cereal::CarState::GearShifter::PARK, s.scene.night_mode);
   if (!s.scene.started) {
     return;
   }

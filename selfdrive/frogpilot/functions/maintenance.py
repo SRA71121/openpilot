@@ -275,8 +275,9 @@ def apply_action(s, action, now, km, temp_c=None):
 
 
 def new_drive(s):
-  """Called when a drive starts: 'Remind me later' items come back."""
-  s["snoozed"] = []
+  """Called when a drive starts. Dec 14: answered reminders no longer come back as a pop-up every drive. Once the driver
+  has answered one (Remind me later), it stays listed under Service until it's done, but doesn't pop up again."""
+  return
 
 
 def _fmt_days(d):

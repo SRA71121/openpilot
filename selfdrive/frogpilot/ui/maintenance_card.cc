@@ -37,7 +37,7 @@ MaintenanceCard::MaintenanceCard(QWidget *parent) : QFrame(parent) {
 
   QHBoxLayout *h = new QHBoxLayout();
   h->setSpacing(80);
-  laterBtn = new QPushButton(tr("Remind me later"), this);
+  laterBtn = new QPushButton(tr("Got it"), this);   // hides it for good; it stays listed under Service until done
   doneBtn = new QPushButton(this);
   laterBtn->setFixedWidth(500);
   doneBtn->setFixedWidth(500);

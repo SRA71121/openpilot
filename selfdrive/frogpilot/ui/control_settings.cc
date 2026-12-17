@@ -594,6 +594,8 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
           FrogPilotParamValueControl *bandMax = new FrogPilotParamValueControl(QString("%1%2Max").arg(prefix).arg(i), " max",
                                                                                "Ceiling for this speed band. Scores, logs and the Power Ceiling use this value.", "",
                                                                                0, 60, std::map<int, QString>(), this, false, " kW", 1, 0.5);
+          bandMin->useFlankedButtons();   // Power Ceiling only: blue buttons on both sides of each number
+          bandMax->useFlankedButtons();
           QObject::connect(bandMin, &FrogPilotParamValueControl::valueChanged, [this]() { updateToggles(); });
           QObject::connect(bandMax, &FrogPilotParamValueControl::valueChanged, [this]() { updateToggles(); });
           FrogPilotDualParamControl *row = new FrogPilotDualParamControl(bandMin, bandMax, this, true);

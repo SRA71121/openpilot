@@ -458,11 +458,17 @@ public:
     valueLabel = new QLabel(this);
     hlayout->addWidget(valueLabel);
 
-    QPushButton *decrementButton = createButton("-", this);
-    QPushButton *incrementButton = createButton("+", this);
+    decrementButton = createButton("-", this);
+    incrementButton = createButton("+", this);
 
     hlayout->addWidget(decrementButton);
     hlayout->addWidget(incrementButton);
+
+    // Smart Eco fork: the value you just changed shows in soft yellow for 30 s after your last tap
+    highlightTimer = new QTimer(this);
+    highlightTimer->setSingleShot(true);
+    highlightTimer->setInterval(30000);
+    connect(highlightTimer, &QTimer::timeout, this, [this]() { refresh(); });
 
     countdownTimer = new QTimer(this);
     countdownTimer->setInterval(150);
@@ -502,8 +508,28 @@ public:
     }
 
     params.putFloat(key, value);
+    highlightTimer->start();
     refresh();
     emit valueChanged(value);
+  }
+
+  // Smart Eco fork (Power Ceiling): blue buttons on both sides of the number, so it's clear which number they change
+  void useFlankedButtons() {
+    hlayout->removeWidget(valueLabel);
+    hlayout->removeWidget(decrementButton);
+    hlayout->removeWidget(incrementButton);
+    hlayout->addWidget(decrementButton);
+    hlayout->addWidget(valueLabel);
+    hlayout->addWidget(incrementButton);
+    valueLabel->setAlignment(Qt::AlignCenter);
+    valueLabel->setMinimumWidth(230);
+    const QString blue = R"(
+      QPushButton { border-radius: 50px; font-size: 50px; font-weight: 600; height: 100px; padding: 0 25 0 25;
+                    color: #FFFFFF; background-color: #3A6EB5; }
+      QPushButton:pressed { background-color: #2C5791; }
+    )";
+    decrementButton->setStyleSheet(blue);
+    incrementButton->setStyleSheet(blue);
   }
 
   void refresh() {
@@ -527,7 +553,7 @@ public:
     }
 
     valueLabel->setText(text);
-    valueLabel->setStyleSheet("QLabel { color: #E0E879; }");
+    valueLabel->setStyleSheet(highlightTimer->isActive() ? "QLabel { color: #F2C94C; font-weight: 600; }" : "QLabel { color: #FFFFFF; }");
   }
 
   void updateControl(float newMinValue, float newMaxValue, const QString &newLabel, float newDivision = 1.0f) {
@@ -558,6 +584,9 @@ private:
   std::string key;
   Params params;
   QTimer *countdownTimer;
+  QTimer *highlightTimer;
+  QPushButton *decrementButton;
+  QPushButton *incrementButton;
 
   QPushButton *createButton(const QString &text, QWidget *parent) {
     QPushButton *button = new QPushButton(text, parent);
@@ -658,6 +687,11 @@ public:
           updateValue(1);
         });
 
+        highlightTimer = new QTimer(this);   // Smart Eco fork: just-changed value in soft yellow for 30 s
+        highlightTimer->setSingleShot(true);
+        highlightTimer->setInterval(30000);
+        connect(highlightTimer, &QTimer::timeout, this, [this]() { refresh(); });
+
         toggle.hide();
       }
 
@@ -672,6 +706,7 @@ public:
     }
 
     params.putInt(key, value);
+    highlightTimer->start();
     refresh();
     emit valueChanged(value);
   }
@@ -690,7 +725,7 @@ public:
       text += labelText;
     }
     valueLabel->setText(text);
-    valueLabel->setStyleSheet("QLabel { color: #E0E879; }");
+    valueLabel->setStyleSheet(highlightTimer->isActive() ? "QLabel { color: #F2C94C; font-weight: 600; }" : "QLabel { color: #FFFFFF; }");
   }
 
   void updateControl(int newMinValue, int newMaxValue, const QString &newLabel, int newDivision) {
@@ -714,6 +749,7 @@ private:
   int minValue;
   int value;
   QButtonGroup *button_group;
+  QTimer *highlightTimer;
   QLabel *valueLabel;
   QString labelText;
   std::map<int, QString> valueLabelMappings;

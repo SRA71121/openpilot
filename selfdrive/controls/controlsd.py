@@ -18,6 +18,7 @@ from openpilot.common.conversions import Conversions as CV
 from openpilot.common.numpy_fast import clip
 from openpilot.common.params import Params
 from openpilot.common.realtime import config_realtime_process, Priority, Ratekeeper, DT_CTRL
+from openpilot.selfdrive.frogpilot.functions.turn_signal_reminder import TurnSignalReminder
 from openpilot.common.swaglog import cloudlog
 
 from openpilot.selfdrive.boardd.boardd import can_list_to_can_capnp
@@ -225,6 +226,9 @@ class Controls:
     self.prev_lc_dir = LaneChangeDirection.none
     self.lc_abort_alert_frames = 0
     self.windshield_fogged = False
+    self.ts_reminder = TurnSignalReminder()
+    self.ts_reminder_on = True
+    self.ts_shown = False
 
     self.drive_distance = 0
     self.drive_time = 0
@@ -1337,6 +1341,19 @@ class Controls:
         self.events.add(EventName.brakeCleanDone)
     self.frogpilot_variables.brake_clean = on
 
+  def update_turn_signal_reminder(self, CS):
+    # Smart Eco fork: amber "Turn signal is still on" banner + one soft chime (see turn_signal_reminder.py)
+    show = False
+    if self.ts_reminder_on:
+      lc_state = self.sm['modelV2'].meta.laneChangeState
+      lc_active = lc_state in (LaneChangeState.laneChangeStarting, LaneChangeState.laneChangeFinishing)
+      show = self.ts_reminder.update(DT_CTRL, CS.leftBlinker or CS.rightBlinker, CS.vEgo, CS.steeringAngleDeg, lc_active)
+    if show != self.ts_shown:
+      self.ts_shown = show
+      self.params_memory.put_bool("TurnSignalStillOn", show)
+      if show:
+        self.events.add(EventName.turnSignalStillOn)   # the chime, once
+
   def step(self):
     start_time = time.monotonic()
 
@@ -1348,6 +1365,7 @@ class Controls:
     self.update_brake_clean()  # after update_events, which clears the event list
     if self.windshield_fogged:
       self.events.add(EventName.windshieldObstructed)
+    self.update_turn_signal_reminder(CS)
     cloudlog.timestamp("Events updated")
 
     if not self.CP.passive and self.initialized:
@@ -1399,6 +1417,7 @@ class Controls:
     self.loud_blindspot_alert = custom_alerts and self.params.get_bool("LoudBlindspotAlert")
 
     self.follow_warning_enabled = self.params.get_bool("FollowWarning")
+    self.ts_reminder_on = self.params.get_bool("TurnSignalReminder")
     self.follow_warning_gap = self.params.get_float("FollowWarningGap") or 1.0
     self.follow_warning_red_gap = self.params.get_float("FollowWarningRedGap") or 0.6
     self.follow_warning_speed = (self.params.get_float("FollowWarningSpeed") or 0.0) * CV.MPH_TO_MS

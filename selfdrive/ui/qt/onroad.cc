@@ -1655,6 +1655,8 @@ void AnnotatedCameraWidget::updateFrogPilotWidgets(QPainter &p) {
     }
     if (scene.passing_alongside) {
       drawPassingAlert(p);
+    } else if (scene.turn_signal_still_on) {
+      drawTurnSignalReminder(p);
     }
 
     if (customSignals && (turnSignalLeft || turnSignalRight)) {
@@ -2511,5 +2513,35 @@ void AnnotatedCameraWidget::drawPassingAlert(QPainter &p) {
   p.drawText(yel_r.adjusted(0, 20, 0, -100), Qt::AlignCenter, tr("Manually press the accelerator"));
   p.setFont(InterFont(60, QFont::DemiBold));
   p.drawText(yel_r.adjusted(0, 120, 0, -10), Qt::AlignCenter, tr("for maximum acceleration and power"));
+  p.restore();
+}
+
+// Smart Eco fork: soft amber banner with a turn-signal-green arrow pointing the way the signal is blinking
+void AnnotatedCameraWidget::drawTurnSignalReminder(QPainter &p) {
+  const auto cs = (*uiState()->sm)["carState"].getCarState();
+  const bool right = cs.getRightBlinker() && !cs.getLeftBlinker();
+  p.save();
+  const int bw = std::min(width() - 200, 1300);
+  const QRect r((width() - bw) / 2, height() - 190 - 280, bw, 190);
+  p.setPen(Qt::NoPen);
+  p.setBrush(QColor(0xE0, 0x9A, 0x3A));
+  p.drawRoundedRect(r, 30, 30);
+
+  // arrow, outlined so the green reads on amber
+  const int ax = right ? r.right() - 110 : r.left() + 110;
+  const int ay = r.center().y();
+  const int d = right ? 1 : -1;
+  QPolygon arrow;
+  arrow << QPoint(ax + d * 55, ay) << QPoint(ax, ay - 50) << QPoint(ax, ay - 22) << QPoint(ax - d * 50, ay - 22)
+        << QPoint(ax - d * 50, ay + 22) << QPoint(ax, ay + 22) << QPoint(ax, ay + 50);
+  // flashes like the dash arrow: ~0.4 s on, ~0.4 s off (frame-based, 20 Hz UI)
+  const bool lit = ((uiState()->sm->frame / 8) % 2) == 0;
+  p.setPen(QPen(QColor(0x1E, 0x1E, 0x1E), 5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+  p.setBrush(lit ? QColor(0x2E, 0xD1, 0x4A) : QColor(0x8A, 0x5C, 0x22));
+  p.drawPolygon(arrow);
+
+  p.setPen(QColor(0x1E, 0x1E, 0x1E));
+  p.setFont(InterFont(80, QFont::Bold));
+  p.drawText(r.adjusted(right ? 0 : 120, 0, right ? -120 : 0, 0), Qt::AlignCenter, tr("Turn signal is still on"));
   p.restore();
 }

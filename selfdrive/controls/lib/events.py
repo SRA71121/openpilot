@@ -1124,6 +1124,12 @@ EVENTS: Dict[int, Dict[str, Union[Alert, AlertCallbackType]]] = {
       Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 6.),
   },
 
+  EventName.turnSignalStillOn: {
+    # sound only - the amber banner is drawn by the UI
+    ET.PERMANENT: Alert("", "", AlertStatus.normal, AlertSize.none,
+                        Priority.LOWEST, VisualAlert.none, AudibleAlert.prompt, 1.),
+  },
+
   EventName.greenLightWakeUp: {
     ET.PERMANENT: green_light_wakeup_alert,
   },

@@ -144,6 +144,7 @@ struct CarEvent @0x9b1657f34caf3ad3 {
     greenLightWakeUp @143;
     brakeCleanDone @144;
     windshieldObstructed @145;
+    turnSignalStillOn @146;
 
     radarCanErrorDEPRECATED @15;
     communityFeatureDisallowedDEPRECATED @62;

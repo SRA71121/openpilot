@@ -223,6 +223,7 @@ private:
   void drawEcoScore(QPainter &p);
   void drawRegenCoach(QPainter &p);
   void drawPassingAlert(QPainter &p);
+  void drawTurnSignalReminder(QPainter &p);
   void drawTurnSignals(QPainter &p);
 
   // FrogPilot variables

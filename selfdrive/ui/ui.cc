@@ -285,9 +285,12 @@ static void update_state(UIState *s) {
   static uint64_t pass_frame = 0;
   if (!scene.started) {
     scene.passing_alongside = false;
+    scene.turn_signal_still_on = false;
   } else if (sm.frame - pass_frame >= UI_FREQ / 5) {
     pass_frame = sm.frame;
-    scene.passing_alongside = Params("/dev/shm/params").getBool("PassingAlongside");
+    Params mem("/dev/shm/params");
+    scene.passing_alongside = mem.getBool("PassingAlongside");
+    scene.turn_signal_still_on = mem.getBool("TurnSignalStillOn");
   }
 
   // Smart Eco fork: smooth the eco bar numbers so they follow the pedal within a few seconds without jumping on every

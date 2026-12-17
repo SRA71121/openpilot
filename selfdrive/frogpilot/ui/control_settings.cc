@@ -599,6 +599,10 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
           QObject::connect(bandMin, &FrogPilotParamValueControl::valueChanged, [this]() { updateToggles(); });
           QObject::connect(bandMax, &FrogPilotParamValueControl::valueChanged, [this]() { updateToggles(); });
           FrogPilotDualParamControl *row = new FrogPilotDualParamControl(bandMin, bandMax, this, true);
+          // alternating row shading so one speed band is easy to follow across to its min and max
+          const QString base = (i % 2 == 1) ? "FrogPilotDualParamControl { background-color: #34343A; border-radius: 12px; }" : "";
+          row->setProperty("baseStyle", base);
+          row->setStyleSheet(base);
           addItem(row);
           smartEcoBandRows.push_back(row);
           if (!active) {
@@ -891,7 +895,8 @@ void FrogPilotControlsPanel::hideEvent(QHideEvent *event) {
 void FrogPilotControlsPanel::lockInactiveSeason(bool locked) {
   for (FrogPilotDualParamControl *row : smartEcoInactiveRows) {
     row->setEnabled(!locked);
-    row->setStyleSheet(locked ? "color: #6E6E6E;" : "");
+    const QString base = row->property("baseStyle").toString();
+    row->setStyleSheet(locked ? base + " QLabel { color: #6E6E6E; }" : base);
   }
   smartEcoInactiveTaps = 0;
 }

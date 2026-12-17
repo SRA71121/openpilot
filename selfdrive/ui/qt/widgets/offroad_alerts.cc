@@ -98,11 +98,32 @@ int OffroadAlert::refresh() {
       l->setMargin(60);
       l->setWordWrap(true);
       l->setStyleSheet(QString("background-color: %1").arg(severity ? "#E22C2C" : "#292929"));
-      scrollable_layout->addWidget(l);
+      if (dismissible(key)) {
+        QWidget *box = new QWidget(this);
+        box->setStyleSheet(QString("background-color: %1").arg(severity ? "#E22C2C" : "#292929"));
+        QVBoxLayout *bl = new QVBoxLayout(box);
+        bl->setContentsMargins(0, 0, 0, 40);
+        bl->setSpacing(0);
+        bl->addWidget(l);
+        QPushButton *dismiss_btn = new QPushButton(tr("Dismiss"), box);
+        dismiss_btn->setFixedSize(400, 120);
+        dismiss_btn->setStyleSheet("QPushButton { font-size: 48px; font-weight: 500; border-radius: 30px; "
+                                   "background-color: #444444; color: white; } QPushButton:pressed { background-color: #333333; }");
+        bl->addWidget(dismiss_btn, 0, Qt::AlignRight | Qt::AlignBottom);
+        bl->setContentsMargins(0, 0, 40, 40);
+        const std::string k = key;
+        QObject::connect(dismiss_btn, &QPushButton::clicked, [=]() { dismissAlert(k, alerts[k]->text()); });
+        boxes[key] = box;
+        scrollable_layout->addWidget(box);
+      } else {
+        boxes[key] = l;
+        scrollable_layout->addWidget(l);
+      }
     }
     scrollable_layout->addStretch(1);
   }
 
+  const QJsonObject dismissed = QJsonDocument::fromJson(QByteArray::fromStdString(params.get("DismissedAlerts"))).object();
   int alertCount = 0;
   for (const auto &[key, label] : alerts) {
     QString text;
@@ -116,8 +137,12 @@ int OffroadAlert::refresh() {
       }
     }
     label->setText(text);
-    label->setVisible(!text.isEmpty());
-    alertCount += !text.isEmpty();
+    const bool hidden = dismissible(key) && !text.isEmpty() &&
+                        dismissed.value(QString::fromStdString(key)).toString() == QString::number(qHash(text));
+    const bool show = !text.isEmpty() && !hidden;
+    label->setVisible(show);
+    boxes[key]->setVisible(show);
+    alertCount += show;
   }
   disable_check_btn->setVisible(!alerts["Offroad_ConnectivityNeeded"]->text().isEmpty());
   snooze_btn->setVisible(!alerts["Offroad_ConnectivityNeeded"]->text().isEmpty());
@@ -129,6 +154,17 @@ UpdateAlert::UpdateAlert(QWidget *parent) : AbstractAlert(true, parent) {
   releaseNotes->setWordWrap(true);
   releaseNotes->setAlignment(Qt::AlignTop);
   scrollable_layout->addWidget(releaseNotes);
+}
+
+bool OffroadAlert::dismissible(const std::string &key) {
+  return key.rfind("Offroad_Rest12V", 0) == 0 || key.rfind("Offroad_SmartEco12V", 0) == 0 || key == "Offroad_PassingEvent";
+}
+
+void OffroadAlert::dismissAlert(const std::string &key, const QString &text) {
+  QJsonObject dismissed = QJsonDocument::fromJson(QByteArray::fromStdString(params.get("DismissedAlerts"))).object();
+  dismissed[QString::fromStdString(key)] = QString::number(qHash(text));
+  params.put("DismissedAlerts", QJsonDocument(dismissed).toJson(QJsonDocument::Compact).toStdString());
+  refresh();
 }
 
 bool UpdateAlert::refresh() {

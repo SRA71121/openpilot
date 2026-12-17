@@ -44,4 +44,9 @@ public:
 
 private:
   std::map<std::string, QLabel*> alerts;
+  // Smart Eco fork: our own 12V / service / passing alerts get a Dismiss button. A dismissed alert stays hidden until
+  // its text changes (a new due date, a new reading), so it isn't brought back by every restart.
+  std::map<std::string, QWidget*> boxes;
+  static bool dismissible(const std::string &key);
+  void dismissAlert(const std::string &key, const QString &text);
 };

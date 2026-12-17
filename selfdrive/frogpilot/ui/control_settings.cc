@@ -546,6 +546,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         for (QWidget *header : smartEcoBandHeaders) {
           header->setVisible(true);
         }
+        lockInactiveSeason(true);   // every time the section opens, the off-season starts locked again
       });
       toggle = smartEcoToggle;
     } else if (param == "FollowWarning") {
@@ -574,8 +575,15 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         {"SmartEcoW", tr("Winter ceilings (November - March)"), winterNow}};
       for (const auto &[prefix, heading, active] : seasons) {
         LabelControl *header = new LabelControl(heading, active ? tr("In use now") : tr("Not in use"));
-        if (ElidedLabel *state = header->findChild<ElidedLabel*>()) {   // in use: bold green; not in use: red
-          state->setStyleSheet(active ? "color: #34C759; font-weight: bold;" : "color: #FF2D2D;");
+        // in use: bold green; not in use: red. (Dec 17 fix: the control has two text labels and the color went on the
+        // empty one, so it never showed. The status text is the one that actually holds text.)
+        for (ElidedLabel *state : header->findChildren<ElidedLabel*>()) {
+          if (state->text().isEmpty()) continue;
+          state->setStyleSheet(active ? "color: #34C759; font-weight: bold;" : "color: #FF2D2D; font-weight: bold;");
+          if (!active) {
+            smartEcoInactiveState = state;
+            state->installEventFilter(this);
+          }
         }
         addItem(header);
         smartEcoBandHeaders.push_back(header);
@@ -591,6 +599,9 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
           FrogPilotDualParamControl *row = new FrogPilotDualParamControl(bandMin, bandMax, this, true);
           addItem(row);
           smartEcoBandRows.push_back(row);
+          if (!active) {
+            smartEcoInactiveRows.push_back(row);
+          }
         }
       }
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 1, 5, std::map<int, QString>(), this, false, " mph");
@@ -872,4 +883,27 @@ void FrogPilotControlsPanel::hideSubSubToggles() {
 
 void FrogPilotControlsPanel::hideEvent(QHideEvent *event) {
   hideSubToggles();
+}
+
+// Smart Eco fork: gray out the season that isn't in use so it can't be changed by accident
+void FrogPilotControlsPanel::lockInactiveSeason(bool locked) {
+  for (FrogPilotDualParamControl *row : smartEcoInactiveRows) {
+    row->setEnabled(!locked);
+    row->setStyleSheet(locked ? "color: #6E6E6E;" : "");
+  }
+  smartEcoInactiveTaps = 0;
+}
+
+bool FrogPilotControlsPanel::eventFilter(QObject *obj, QEvent *event) {
+  if (obj == smartEcoInactiveState && event->type() == QEvent::MouseButtonPress) {
+    if (!smartEcoTapTimer.isValid() || smartEcoTapTimer.elapsed() > 1500) {
+      smartEcoInactiveTaps = 0;   // taps have to come within 1.5 s of each other
+    }
+    smartEcoTapTimer.restart();
+    if (++smartEcoInactiveTaps >= 3) {
+      lockInactiveSeason(false);
+    }
+    return true;
+  }
+  return FrogPilotListWidget::eventFilter(obj, event);
 }

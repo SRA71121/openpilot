@@ -140,7 +140,10 @@ void HomeWindow::promptRestTest(bool in_park) {
   const bool warm_recheck = params.getBool("Rest12VWarmRecheck");   // after a Watch, and it's 32 F or warmer today
   const bool offer_test = hour < 17 && (due || warm_recheck) && params.get("Rest12VPromptDay") != today;
   if (!offer_test) {
-    if (!in_park && hour >= 8 && params.getBool("Rest12VDueSoon") && params.get("Rest12VChargePromptDay") != today) {
+    // Dec 15: only when the car really was left in Park - this popped up mid-drive when the comma briefly lost
+    // "car on" while still in Drive. The last gear seen has to be Park and the car stopped.
+    const bool really_parked = scene.parked && (*uiState()->sm)["carState"].getCarState().getVEgo() < 0.5;
+    if (!in_park && really_parked && hour >= 8 && params.getBool("Rest12VDueSoon") && params.get("Rest12VChargePromptDay") != today) {
       params.put("Rest12VChargePromptDay", today);
       ConfirmationDialog dlg("<span style=\"font-weight:400; font-size:50px;\">" + tr("Routine maintenance reminder") + "</span><br><br>" +
                              "<span style=\"font-weight:400; font-size:58px;\">" +

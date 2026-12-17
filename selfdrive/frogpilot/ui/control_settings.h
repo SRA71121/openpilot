@@ -1,6 +1,7 @@
 #pragma once
 
 #include <set>
+#include <QElapsedTimer>
 #include <vector>
 
 #include "selfdrive/frogpilot/ui/frogpilot_ui_functions.h"
@@ -52,7 +53,14 @@ private:
   std::set<QString> smartEcoKeys = {"SmartEcoScoreUI", "SmartEcoRegenCoach", "SmartEcoShowScore", "SmartEcoShowMotor", "SmartEcoShowEfficiency", "SmartEcoRegenCurves", "SmartEcoSmoothFollow", "SmartEcoPassingBoost", "SmartEcoPassingBoostKw", "RainAutoWipers", "SmartEcoLimiter", "SmartEcoGlide", "SmartEcoGlideBand", "SmartEcoSagBand"};
   std::set<QString> followWarningKeys = {"FollowWarningGap", "FollowWarningRedGap", "FollowWarningSpeed"};
   std::vector<FrogPilotDualParamControl*> smartEcoBandRows;
-  std::vector<QWidget*> smartEcoBandHeaders;  // Smart Eco fork: "Summer ceilings" / "Winter ceilings" labels
+  std::vector<QWidget*> smartEcoBandHeaders;
+  // Smart Eco fork: the season that's "Not in use" is grayed out; tap its red "Not in use" 3 times quickly to unlock
+  std::vector<FrogPilotDualParamControl*> smartEcoInactiveRows;
+  QWidget *smartEcoInactiveState = nullptr;
+  int smartEcoInactiveTaps = 0;
+  QElapsedTimer smartEcoTapTimer;
+  void lockInactiveSeason(bool locked);
+  bool eventFilter(QObject *obj, QEvent *event) override;  // Smart Eco fork: "Summer ceilings" / "Winter ceilings" labels
   std::set<QString> speedLimitControllerKeys = {"SLCControls", "SLCQOL", "SLCVisuals"};
   std::set<QString> speedLimitControllerControlsKeys = {"Offset1", "Offset2", "Offset3", "Offset4", "SLCFallback", "SLCOverride", "SLCPriority"};
   std::set<QString> speedLimitControllerQOLKeys = {"SLCConfirmation", "ForceMPHDashboard", "SetSpeedLimit"};

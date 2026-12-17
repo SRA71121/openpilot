@@ -1964,7 +1964,10 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
   if (showEff) {
     divider();
     const QString eff = s.eco_eff_shown > 0 ? QString("%1 mi/kWh").arg(s.eco_eff_shown, 0, 'f', 1) : QString("-- mi/kWh");
-    drawPair(QRect(cx0, y, wideW, h), "Efficiency", eff, Qt::white);
+    // Smart Eco fork: green up to 60 mph, amber above - Stephen's logs show efficiency falling off hard past 60
+    const float speed_mph = (*uiState()->sm)["carState"].getCarState().getVEgo() * 2.23694f;
+    const QColor eff_color = speed_mph > 60.0f ? QColor(0xE0, 0x9A, 0x3A) : QColor(0x34, 0xC7, 0x59);
+    drawPair(QRect(cx0, y, wideW, h), "Efficiency", eff, eff_color);
     cx0 += wideW;
   }
 

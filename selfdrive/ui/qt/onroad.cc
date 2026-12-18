@@ -2556,14 +2556,15 @@ void AnnotatedCameraWidget::drawTurnSignalReminder(QPainter &p) {
 // turn signal banner so both can show at once.
 void AnnotatedCameraWidget::drawHighBeamReminder(QPainter &p) {
   p.save();
-  const int bw = std::min(width() - 200, 1300);
-  const int y = height() - 190 - 280 - (scene.turn_signal_still_on ? 220 : 0);
-  const QRect r((width() - bw) / 2, y, bw, 190);
+  // Dec 18: bigger, across the middle of the screen (not full screen) so it gets noticed
+  const int bw = std::min(width() - 160, 1700);
+  const int bh = 320;
+  const QRect r((width() - bw) / 2, (height() - bh) / 2, bw, bh);
   p.setPen(Qt::NoPen);
-  p.setBrush(QColor(0x2F, 0x6F, 0xDB));
-  p.drawRoundedRect(r, 30, 30);
+  p.setBrush(QColor(0x2F, 0x6F, 0xDB, 235));
+  p.drawRoundedRect(r, 40, 40);
   p.setPen(Qt::white);
-  p.setFont(InterFont(70, QFont::DemiBold));
+  p.setFont(InterFont(100, QFont::Bold));
   p.drawText(r, Qt::AlignCenter, scene.high_beam_reminder == 1 ? tr("High beams are on") : tr("Turn on automatic high beams"));
   p.restore();
 }

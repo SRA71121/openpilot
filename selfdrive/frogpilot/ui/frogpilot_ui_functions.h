@@ -495,6 +495,7 @@ public:
   }
 
   void updateValue(float increment) {
+    if (locked) return;
     if (std::fabs(previousValue - value) > 5.0f && std::fmod(value, 5.0f) == 0.0f) {
       increment *= 5;
     }
@@ -514,6 +515,15 @@ public:
   }
 
   // Smart Eco fork (Power Ceiling): blue buttons on both sides of the number, so it's clear which number they change
+  // Smart Eco fork: lock the value so it can't change (the off-season Power Ceiling rows). The buttons are disabled and
+  // also refuse to change anything themselves, so the lock holds no matter what the rest of the page does.
+  void setLocked(bool lock) {
+    locked = lock;
+    decrementButton->setEnabled(!lock);
+    incrementButton->setEnabled(!lock);
+    refresh();
+  }
+
   void useFlankedButtons() {
     hlayout->removeWidget(valueLabel);
     hlayout->removeWidget(decrementButton);
@@ -522,7 +532,7 @@ public:
     hlayout->addWidget(valueLabel);
     hlayout->addWidget(incrementButton);
     valueLabel->setAlignment(Qt::AlignCenter);
-    valueLabel->setMinimumWidth(230);
+    valueLabel->setMinimumWidth(200);   // leaves room for the band names (Dec 18)
     const QString blue = R"(
       QPushButton { border-radius: 50px; font-size: 50px; font-weight: 600; height: 100px; padding: 0 25 0 25;
                     color: #FFFFFF; background-color: #3A6EB5; }
@@ -553,7 +563,8 @@ public:
     }
 
     valueLabel->setText(text);
-    valueLabel->setStyleSheet(highlightTimer->isActive() ? "QLabel { color: #F2C94C; font-weight: 600; }" : "QLabel { color: #FFFFFF; }");
+    valueLabel->setStyleSheet(locked ? "QLabel { color: #6E6E6E; }" :
+                              highlightTimer->isActive() ? "QLabel { color: #F2C94C; font-weight: 600; }" : "QLabel { color: #FFFFFF; }");
   }
 
   void updateControl(float newMinValue, float newMaxValue, const QString &newLabel, float newDivision = 1.0f) {
@@ -584,6 +595,7 @@ private:
   std::string key;
   Params params;
   QTimer *countdownTimer;
+  bool locked = false;   // Smart Eco fork: see setLocked()
   QTimer *highlightTimer;
   QPushButton *decrementButton;
   QPushButton *incrementButton;

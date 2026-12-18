@@ -58,6 +58,7 @@ private:
   std::vector<QWidget*> smartEcoBandHeaders;
   // Smart Eco fork: the season that's "Not in use" is grayed out; tap its red "Not in use" 3 times quickly to unlock
   std::vector<FrogPilotDualParamControl*> smartEcoInactiveRows;
+  std::vector<FrogPilotParamValueControl*> smartEcoInactiveValues;   // locked at the button level too
   QWidget *smartEcoInactiveState = nullptr;
   int smartEcoInactiveTaps = 0;
   QElapsedTimer smartEcoTapTimer;

@@ -587,7 +587,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
       // Smart Eco fork: per-band kW ranges (min / max), one set for summer and one for winter. The car uses whichever
       // set matches the date (winter = November through March); the active set is labeled.
       const std::vector<std::pair<int, QString>> bandNames {
-        {1, "Residential 0-20"}, {2, "Local 20-40"}, {3, "County 40-55"}, {4, "Highway 55-70"}, {5, "High-speed 70+"}};
+        {1, "Res 0-20"}, {2, "City 20-40"}, {3, "County 40-55"}, {4, "Hwy 55-70"}, {5, "HS 70+"}};
       const bool winterNow = QList<int>{11, 12, 1, 2, 3}.contains(QDate::currentDate().month());
       const std::vector<std::tuple<QString, QString, bool>> seasons {
         {"SmartEcoS", tr("Summer ceilings (April - October)"), !winterNow},
@@ -626,9 +626,12 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
           smartEcoBandRows.push_back(row);
           if (!active) {
             smartEcoInactiveRows.push_back(row);
+            smartEcoInactiveValues.push_back(bandMin);
+            smartEcoInactiveValues.push_back(bandMax);
           }
         }
       }
+      lockInactiveSeason(true);   // the off-season starts locked from the moment the page is built
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 1, 5, std::map<int, QString>(), this, false, " mph");
     } else if (param == "VisionTurnControl") {
       FrogPilotParamManageControl *visionTurnControlToggle = new FrogPilotParamManageControl(param, title, desc, icon, this);
@@ -914,6 +917,9 @@ void FrogPilotControlsPanel::hideEvent(QHideEvent *event) {
 
 // Smart Eco fork: gray out the season that isn't in use so it can't be changed by accident
 void FrogPilotControlsPanel::lockInactiveSeason(bool locked) {
+  for (FrogPilotParamValueControl *v : smartEcoInactiveValues) {
+    v->setLocked(locked);   // the buttons themselves refuse changes while locked
+  }
   for (FrogPilotDualParamControl *row : smartEcoInactiveRows) {
     row->setEnabled(!locked);
     const QString base = row->property("baseStyle").toString();

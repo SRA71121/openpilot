@@ -287,6 +287,7 @@ static void update_state(UIState *s) {
     scene.passing_alongside = false;
     scene.turn_signal_still_on = false;
     scene.high_beam_reminder = 0;
+    scene.lane_hold.clear();
   } else if (sm.frame - pass_frame >= UI_FREQ / 5) {
     pass_frame = sm.frame;
     Params mem("/dev/shm/params");
@@ -294,6 +295,7 @@ static void update_state(UIState *s) {
     scene.turn_signal_still_on = mem.getBool("TurnSignalStillOn");
     const std::string hb = mem.get("HighBeamReminder");
     scene.high_beam_reminder = hb == "day" ? 1 : hb == "night" ? 2 : 0;
+    scene.lane_hold = QString::fromStdString(mem.get("LaneHoldStatus"));
   }
 
   // Smart Eco fork: smooth the eco bar numbers so they follow the pedal within a few seconds without jumping on every

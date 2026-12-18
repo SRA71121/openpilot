@@ -45,6 +45,7 @@ from openpilot.selfdrive.frogpilot.functions.green_light import GreenLightGate
 from openpilot.selfdrive.frogpilot.functions.green_wakeup import GreenWakeGate
 from openpilot.selfdrive.frogpilot.functions.follow_warning import FollowWarning
 from openpilot.selfdrive.frogpilot.functions.lane_offset import LaneOffset
+from openpilot.selfdrive.frogpilot.functions.lane_hold import LaneHold, DEFAULT_ARM_S, DEFAULT_HOLD_S
 from openpilot.selfdrive.frogpilot.functions.curve_guard import CurveGuard
 from openpilot.selfdrive.frogpilot.functions.blindspot_guard import BlindSpotGuard
 
@@ -218,6 +219,11 @@ class Controls:
     self.lane_offset_dk = 0.0
     self.lane_offset_model_frame = -1
     self.lane_offset_frame = 0
+    self.lane_hold = LaneHold()   # Smart Eco fork: Lane Hold (lane_hold.py)
+    self.lane_hold_on = False
+    self.lane_hold_arm_s = DEFAULT_ARM_S
+    self.lane_hold_s = DEFAULT_HOLD_S
+    self.lane_hold_shown = ""
     self.curve_guard = CurveGuard()
     self.curve_guard_on = False
     self.curve_guard_dk = 0.0
@@ -1283,6 +1289,12 @@ class Controls:
     fpcs_send.frogpilotCarControl = self.FPCC
     self.pm.send('frogpilotCarControl', fpcs_send)
 
+  def show_lane_hold(self, text):
+    # countdown for the screen ("L12"), written only when it changes (about once a second while holding)
+    if text != self.lane_hold_shown:
+      self.lane_hold_shown = text
+      self.params_memory.put("LaneHoldStatus", text)
+
   def update_lane_offset(self, CS, CC, model_v2):
     # Smart Eco fork: nudge where the car sits in the lane (see lane_offset.py). Off and Centered = stock.
     self.lane_offset_frame += 1
@@ -1294,6 +1306,9 @@ class Controls:
         self.lane_offset_in = 0
       self.windshield_fogged = self.params.get_bool("WindshieldCheck") and self.params_memory.get_bool("WindshieldFogged")
       self.curve_guard_on = self.params.get_bool("CurveCentering")
+      self.lane_hold_on = self.params.get_bool("LaneHold")
+      self.lane_hold_arm_s = self.params.get_float("LaneHoldArm") or DEFAULT_ARM_S
+      self.lane_hold_s = self.params.get_float("LaneHoldTime") or DEFAULT_HOLD_S
     model_frame = self.sm.recv_frame['modelV2']
     if model_frame == self.lane_offset_model_frame:
       return  # only recompute when the model sends new lane lines (20x a second)
@@ -1301,14 +1316,24 @@ class Controls:
     self.lane_offset_model_frame = model_frame
     lines, probs = model_v2.laneLines, model_v2.laneLineProbs
     if len(lines) < 3 or len(probs) < 3 or not len(lines[1].y):
+      self.lane_hold.update(dt, False, CS.vEgo, CS.steeringAngleDeg, CS.steeringPressed, False, None, False)
+      self.show_lane_hold("")
       self.lane_offset_dk = self.lane_offset.update(dt, False, 0, CS.vEgo, False, False, False, 0., 0., 0., 0.)
       self.curve_guard_dk = self.curve_guard.update(dt, False, CS.vEgo, False, False, False, 0., 0., 0., 0., 0.)
       self.bsm_guard_dk = self.bsm_guard.update(dt, False, CS.vEgo, False, False, False, False, False, 0., 0., 0., 0.)
       return
     enabled = self.lane_offset_on or self.lane_offset_in != 0
     lane_changing = model_v2.meta.laneChangeState != LaneChangeState.off
+    # Smart Eco fork: Lane Hold - where you steered the car and held it (lane_hold.py)
+    lines_ok = probs[1] > 0.6 and probs[2] > 0.6
+    pos = (lines[1].y[0] + lines[2].y[0]) / 2.0 if lines_ok else None
+    hold_m, hold_side, hold_left = self.lane_hold.update(dt, self.lane_hold_on and CC.latActive, CS.vEgo, CS.steeringAngleDeg,
+                                                         CS.steeringPressed, lines_ok, pos, lane_changing,
+                                                         self.lane_hold_arm_s, self.lane_hold_s)
+    self.show_lane_hold(f"{hold_side}{int(hold_left + 0.99)}" if hold_m is not None else "")
     self.lane_offset_dk = self.lane_offset.update(dt, enabled, self.lane_offset_in, CS.vEgo, CC.latActive, CS.steeringPressed,
-                                                  lane_changing, lines[1].y[0], lines[2].y[0], probs[1], probs[2])
+                                                  lane_changing, lines[1].y[0], lines[2].y[0], probs[1], probs[2],
+                                                  override_m=hold_m)
     # Smart Eco fork: curve centering - only in curves, only when a tire gets within 12 in of a line (curve_guard.py)
     # the sharpest curve in the model's plan over the next ~3 s, so curve centering can get ready before the curve
     ahead_k = 0.0

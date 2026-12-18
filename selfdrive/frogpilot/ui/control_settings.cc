@@ -54,6 +54,9 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"LaneOffsetButtons", "Lane Position Buttons", "Shows arrows on the driving screen to set where the car sits in its lane: 1 inch per tap, up to 10 inches left or right. "
                            "Centered means right between the lane lines. Works above about 20 mph when both lane lines are clearly visible; otherwise the car steers as normal.\n\n"
                            "Turn this off to hide the arrows. The position you set stays. Hidden and set to Centered, steering is stock.", ""},
+    {"LaneHold", "Lane Hold", "For cyclists, people walking or parked cars: steer the car over yourself and hold it there. After Hold After, the car keeps that spot for Hold For, with a countdown at the top of the screen, then eases back to center. Above 20 mph on straight roads only. Moving the wheel again, a curve, slowing under 20 mph or losing the lane lines ends it right away. Up to about 3 ft either way, past the line included: where you hold it is your call.", ""},
+    {"LaneHoldArm", "Hold After", "How long you hold the car in its new spot before Lane Hold takes over.", ""},
+    {"LaneHoldTime", "Hold For", "How long Lane Hold keeps the car there before easing back to center.", ""},
 
     {"LongitudinalTune", "Longitudinal Tuning", "Modify openpilot's acceleration and braking behavior.", "../frogpilot/assets/toggle_icons/icon_longitudinal_tune.png"},
     {"AccelerationProfile", "Acceleration Profile", "Change the acceleration rate to be either sporty or eco-friendly.\n\nEco: slow, gentle acceleration (about 20 seconds to 30 mph, about a minute to 60). Braking is not affected. Press the gas to merge faster.", ""},
@@ -348,6 +351,10 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     } else if (param == "EcoTime60") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 15, 90, std::map<int, QString>(), this, false, " s");
 
+    } else if (param == "LaneHoldArm") {
+      toggle = new FrogPilotParamValueControl(param, title, desc, icon, 2, 6, std::map<int, QString>(), this, false, " s");
+    } else if (param == "LaneHoldTime") {
+      toggle = new FrogPilotParamValueControl(param, title, desc, icon, 5, 30, std::map<int, QString>(), this, false, " s");
     } else if (param == "NightGapSeconds") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 1.75, 3.0, std::map<int, QString>(), this, false, " s", 1, 0.25);
     } else if (param == "StoppingDistance") {

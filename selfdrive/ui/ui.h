@@ -276,6 +276,7 @@ typedef struct UIScene {
   bool rain_mode = false;
   bool rain_auto = false;
   bool passing_alongside = false;
+  QString lane_hold;   // Smart Eco fork: "L12" / "R9" while Lane Hold is holding, else empty
   int high_beam_reminder = 0;          // Smart Eco fork: 1 day "High beams are on", 2 night "Turn on automatic high beams"
   bool turn_signal_still_on = false;   // Smart Eco fork: amber "Turn signal is still on" banner   // Smart Eco fork: Passing Boost blind-spot emergency (red + yellow banners)
   bool brake_clean = false;

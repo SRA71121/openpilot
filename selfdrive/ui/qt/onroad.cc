@@ -1661,6 +1661,9 @@ void AnnotatedCameraWidget::updateFrogPilotWidgets(QPainter &p) {
     if (scene.high_beam_reminder != 0 && !scene.passing_alongside) {
       drawHighBeamReminder(p);
     }
+    if (scene.lane_hold.size() > 1) {
+      drawLaneHold(p);
+    }
 
     if (customSignals && (turnSignalLeft || turnSignalRight)) {
       if (!animationTimer->isActive()) {
@@ -2571,5 +2574,25 @@ void AnnotatedCameraWidget::drawHighBeamReminder(QPainter &p) {
   p.setPen(Qt::white);
   p.setFont(InterFont(95, QFont::Bold));
   p.drawText(r, Qt::AlignCenter, scene.high_beam_reminder == 1 ? tr("High beams are on") : tr("Turn on automatic high beams"));
+  p.restore();
+}
+
+// Smart Eco fork: Lane Hold countdown - a slim strip across the top (it stays up for the whole hold, so it's half the
+// height of the reminder banners). Below any reminder banners that are showing.
+void AnnotatedCameraWidget::drawLaneHold(QPainter &p) {
+  const bool left = scene.lane_hold.startsWith("L");
+  const QString secs = scene.lane_hold.mid(1);
+  int top = REMINDER_TOP;
+  if (scene.turn_signal_still_on && !scene.passing_alongside) top += REMINDER_H + 20;
+  if (scene.high_beam_reminder != 0 && !scene.passing_alongside) top += REMINDER_H + 20;
+  p.save();
+  const int bw = std::min(width() - 400, 1100);
+  const QRect r((width() - bw) / 2, top, bw, 120);
+  p.setPen(Qt::NoPen);
+  p.setBrush(QColor(0x4A, 0x5A, 0x6E, 225));
+  p.drawRoundedRect(r, 28, 28);
+  p.setPen(Qt::white);
+  p.setFont(InterFont(66, QFont::DemiBold));
+  p.drawText(r, Qt::AlignCenter, QString("%1  %2 \u00B7 %3 s").arg(left ? "\u25C0" : "\u25B6").arg(tr("Lane hold")).arg(secs));
   p.restore();
 }

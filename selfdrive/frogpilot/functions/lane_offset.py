@@ -15,6 +15,9 @@ anything within 2 in of the setting, smooths the measured position, pushes about
 changes that push slowly.
 
 Model frame: y is positive to the RIGHT, and openpilot curvature is positive to the RIGHT too.
+
+Dec 18: Lane Hold (lane_hold.py) can hand this a held spot (override_m, up to ~3 ft). The target snaps to that spot
+so there's no pull toward center when the hold starts, then eases back at the usual slow rate when it ends.
 """
 IN_TO_M = 0.0254
 MAX_IN = 10
@@ -52,11 +55,22 @@ class LaneOffset:
     self.i = 0.0        # learned curvature, 1/m
     self.w = 0.0        # fade weight 0..1
     self.dk = 0.0       # last output, 1/m (+ = right)
+    self.override = None  # Lane Hold's spot, m (+ = left), while it's holding
 
   def update(self, dt: float, enabled: bool, setting_in: int, v_ego: float, lat_active: bool, steering_pressed: bool,
-             lane_changing: bool, l0: float, r0: float, lp: float, rp: float) -> float:
+             lane_changing: bool, l0: float, r0: float, lp: float, rp: float, override_m=None) -> float:
     """Returns the curvature to add to the model's desired curvature (1/m, + = right)."""
     goal = clip(setting_in, -MAX_IN, MAX_IN) * IN_TO_M if enabled else 0.0
+    if override_m is not None:
+      if self.override is None:
+        self.target = override_m   # Lane Hold just took over: hold right where the driver put it
+      self.override = override_m
+      goal = override_m
+      enabled = True
+    else:
+      self.override = None
+      if not enabled and abs(self.target) > 0.02:
+        enabled = True   # a Lane Hold just ended: keep steering while the target eases back to center
     step = TARGET_RATE * dt
     self.target += clip(goal - self.target, -step, step)
 

@@ -52,7 +52,11 @@ inline QString chargingGuide(bool phone = false) {
          "(That's why you need to charge it with a battery charger before any testing takes place.)<br><br>" +
          heading("Steps", phone) +
          "1. Turn the car off and unplug the high-voltage charger.<br><br>"
-         "2. Make sure the battery charger is unplugged from the wall and turned off.<br><br>"
+         "2. Make sure the battery charger is unplugged from the wall and turned off.<br><br>" +
+         heading("Before you connect: check for corrosion", phone) +
+         "Look at both battery posts and both cable clamps. White, green or blue crust, or dull, pitted metal, means they need cleaning. "
+         "Cleaning means disconnecting the battery, so follow Step 2 of the Battery Load Test Guide to do it safely. "
+         "Clean contact matters: a dirty connection can make a good battery look weak.<br><br>"
          "3. Connect the charger's <b style=\"color:#FF2D2D;\">red</b> clamp to the battery's <b>positive (+)</b> post.<br><br>"
          "4. Connect the charger's <b>black</b> clamp to bare, unpainted metal on the car's frame or engine-bay bracket, "
          "<b>not</b> to the battery's negative (−) post.<br><br>"
@@ -87,10 +91,16 @@ inline QString loadTestGuide(bool phone = false) {
          "Take it to an auto parts store and have it load tested on its own. Bring the ratings from the battery's label. "
          "If the result is \"charge and retest,\" that isn't a fail: charge it fully and test it again.<br><br>" +
          heading("Step 5: Put it back (or install a new one)", phone) +
+         heading("Before you reconnect: check for corrosion", phone) +
+         "Look at both battery posts and the inside of both cable clamps. White, green or blue crust, or dull, pitted metal, means they "
+         "need cleaning. Clean them with a battery terminal brush until they're bright metal. Do one clamp at a time and rewrap it when "
+         "you're done. Clean contact matters: a dirty connection can make a good battery look weak.<br><br>"
          "1. Set it in place, upright, and secure the hold-down.<br><br>"
          "2. Unwrap the <b>positive (+)</b> clamp only. " + mark("<b>Connect the positive (+) cable first.</b>", phone) + "<br><br>"
          "3. Then unwrap the <b>negative (−)</b> clamp and " + mark("<b>connect it last.</b>", phone) + " Tighten both clamps snugly.<br><br>"
-         "4. Some car settings may reset after the battery has been disconnected. That's normal.<br><br>" +
+         "4. <b>Optional:</b> after both clamps are connected and tightened, coat each connection with conductive grease. It helps keep "
+         "corrosion from coming back, so you won't have to touch the battery again later.<br><br>"
+         "5. Some car settings may reset after the battery has been disconnected. That's normal.<br><br>" +
          heading("If you replace it, charge the new one first", phone) +
          "A new battery may have sat on a store shelf for months. Charge it fully with a battery charger before you install it.<br><br>" +
          heading("Not comfortable doing this yourself?", phone) +

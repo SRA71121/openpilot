@@ -117,10 +117,9 @@ procs = [
   PythonProcess("frogpilot_process", "selfdrive.frogpilot.functions.frogpilot_process", always_run),
   PythonProcess("mapd", "selfdrive.frogpilot.functions.mapd", osm),
   PythonProcess("smart_ecod", "selfdrive.frogpilot.functions.smart_ecod", smart_eco),
-  PythonProcess("battery12vd", "selfdrive.frogpilot.functions.battery12vd", battery_12v_monitor),
-  PythonProcess("maintenanced", "selfdrive.frogpilot.functions.maintenanced", always_run),
-  PythonProcess("phone_notifyd", "selfdrive.frogpilot.functions.phone_notifyd", always_run),
-  PythonProcess("raind", "selfdrive.frogpilot.functions.raind", rain_auto_enabled),
+  # Smart Eco fork (Dec 18 2026): maintenance reminders, the 12V monitor and phone notifications run together in
+  # serviced; outside temperature and auto rain mode moved into smart_ecod (no more separate CAN readers)
+  PythonProcess("serviced", "selfdrive.frogpilot.functions.serviced", always_run),
   PythonProcess("fogd", "selfdrive.frogpilot.functions.fogd", windshield_check),
 ]
 

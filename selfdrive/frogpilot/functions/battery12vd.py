@@ -7,6 +7,7 @@ Runs whenever the comma is on and Smart Eco is enabled. While parked it keeps th
 comma shutting itself off); when the next drive starts, that last reading is recorded.
 Your Device Shutdown Timer therefore sets how long the battery has rested.
 Reads only peripheralState and deviceState. Commands nothing.
+Runs inside serviced (with maintenance reminders and phone notifications) since Dec 18 2026.
 Shows an offroad alert when the latest trusted reading is below "SmartEco12VWarn".
 Also runs the 6-Hour 12V Test (rest_12v.py), which replaced the old daily 2-hour parked test.
 """
@@ -77,137 +78,154 @@ def device_temp_c(ds):
 SAVE_EVERY_S = 300.0
 
 
+class Battery12V:
+  """One step per second (see the module notes). close() saves the logs, as the old process did on shutdown."""
+  def __init__(self):
+    self.params = Params()
+    self.log12 = Battery12VLog.load()
+    self.sm = messaging.SubMaster(["peripheralState", "deviceState"])
+    self.last_save = time.monotonic()
+    self.status = None
+    self.log12.installed_t = current_install_t()
+    self.params_memory = Params("/dev/shm/params")
+    self.hold = False
+    self.params_memory.put_bool("SmartEco12VHold", False)
+    self.rest = RestTest.load()
+    self.rest.installed_t = self.log12.installed_t
+    self.check_restart = uptime_s() < FRESH_BOOT_S   # a test that was running when the comma powered off ends here
+    self.rest_shown = None
+
+  def close(self):
+    try:
+      self.log12.save()
+      self.rest.save()
+    except Exception:
+      pass
+    try:
+      self.params_memory.put_bool("SmartEco12VHold", False)
+    except Exception:
+      pass
+
+  def step(self):
+    params, params_memory, sm, log12, rest = self.params, self.params_memory, self.sm, self.log12, self.rest
+    sm.update(0)
+    now = time.monotonic()
+    # New battery recorded from the comma's settings
+    req = params.get("SmartEco12VInstallRequest", encoding="utf8")
+    if req:
+      params.remove("SmartEco12VInstallRequest")
+      try:
+        parts = req.split("|")
+        add_install(float(parts[0]), parts[1] if len(parts) > 1 else "", parts[2] if len(parts) > 2 else "")
+        log12.installed_t = current_install_t()
+        rest.installed_t = log12.installed_t
+        self.status = None   # re-evaluate warnings for the new battery
+        self.rest_shown = None
+      except Exception:
+        cloudlog.exception("battery12vd: install record failed")
+
+    if sm.seen["peripheralState"]:
+      volts = sm["peripheralState"].voltage / 1000.0
+      driving = bool(sm["deviceState"].started) if sm.seen["deviceState"] else False
+      temp_c = device_temp_c(sm["deviceState"]) if sm.seen["deviceState"] else None
+      n_before = len(log12.readings)
+      wall = time.time()
+      log12.add(wall, volts, driving, temp_c)
+      if len(log12.readings) != n_before:
+        self.last_save = 0.0   # a parking session was just recorded: save now
+
+      warn = params.get_float("SmartEco12VWarn") or 12.2
+      low_status = log12.status(warn)
+      if low_status != self.status:
+        self.status = low_status
+        try:
+          params.put(STATUS_PARAM, str(low_status))
+          set_offroad_alert(ALERT, low_status == STATUS_LOW)
+          set_offroad_alert(ALERT_REPEAT, low_status == STATUS_REPEAT)
+          set_offroad_alert(ALERT_COLD, low_status == STATUS_COLD)
+        except Exception:
+          cloudlog.exception("battery12vd: alert failed")
+
+      # 6-Hour 12V Test
+      if self.check_restart:
+        self.check_restart = False
+        if rest.resume_after_restart(wall, warn):
+          self.last_save = 0.0
+      arm = params.get(ARM_PARAM, encoding="utf8")
+      if arm:
+        params.remove(ARM_PARAM)
+        if arm == "cancel":
+          rest.cancel()
+        elif arm in ("monthly", "warm") and odometer_mi(params) is not None:   # Settings also checks this
+          rest.arm(arm)
+        self.last_save = 0.0
+      if rest.check_watch_wait(wall):
+        self.last_save = 0.0
+      prev = (rest.state, len(rest.points))
+      try:
+        outside_c = float(params_memory.get("OutsideTempC", encoding="utf8") or "nan")   # from smart_ecod, car on only
+        outside_c = None if outside_c != outside_c else outside_c
+      except ValueError:
+        outside_c = None
+      if rest.update(wall, volts, driving, temp_c, warn, outside_c) or (rest.state, len(rest.points)) != prev:
+        self.last_save = 0.0   # save right away: the comma may power off before the next periodic save
+      if rest.state == "running" and rest.odo_mi is None:
+        rest.odo_mi = odometer_mi(params)
+      new_hold = rest.hold_wanted(wall)
+      if new_hold != self.hold:
+        self.hold = new_hold
+        try:
+          params_memory.put_bool("SmartEco12VHold", self.hold)
+        except Exception:
+          cloudlog.exception("battery12vd: hold flag failed")
+      last_verdict = rest.last_valid_verdict()
+      recent = [r[1] for r in log12.trusted() if r[0] >= wall - 30 * 86400 and r[0] >= log12.installed_t]
+      due = rest.monthly_due(wall, warn, min(recent) if recent else None)
+      due_soon = rest.monthly_due(wall + 86400, warn, min(recent) if recent else None)   # due by this time tomorrow
+      warm_recheck = rest.warm_recheck_due()
+      shown = (status_line(rest), due, rest.confirm_needed, last_verdict, rest.state, due_soon, recharge_due(rest, wall),
+               warm_recheck)
+      if shown != self.rest_shown:
+        self.rest_shown = shown
+        try:
+          params.put(REST_STATUS, shown[0])
+          params.put(REST_MEANING, meaning_line(rest))
+          params.put(REST_COLOR, verdict_color(rest))
+          params.put_bool(CONFIRM_PARAM, rest.confirm_needed)
+          set_offroad_alert(ALERT_DUE, shown[1])
+          params.put_bool("Rest12VDue", shown[1])   # the shutoff popup reads this
+          params.put_bool("Rest12VDueSoon", shown[5])   # the evening "charge it tonight" reminder reads this
+          params.put_bool("Rest12VWarmRecheck", shown[7])   # after a Watch, 32 F+ today: the start/park pop-up offers the recheck
+          set_offroad_alert(ALERT_RECHARGE, shown[6])
+          set_offroad_alert(ALERT_CHARGE_TONIGHT, shown[5] and not shown[1])   # due tomorrow (the due alert covers today)
+          set_offroad_alert(ALERT_WATCH, rest.confirm_needed and last_verdict == WATCH and rest.state == IDLE)
+          set_offroad_alert(ALERT_LOAD, last_verdict == LOAD_TEST)
+        except Exception:
+          cloudlog.exception("battery12vd: rest test status failed")
+
+    if now - self.last_save > SAVE_EVERY_S:
+      self.last_save = now
+      try:
+        log12.save()
+        rest.save()
+      except Exception:
+        cloudlog.exception("battery12vd: save failed")
+
+
 def main():
-  params = Params()
-  log12 = Battery12VLog.load()
-  sm = messaging.SubMaster(["peripheralState", "deviceState"])
-  rk = Ratekeeper(1.0, print_delay_threshold=None)
-  last_save = time.monotonic()
-  status = None
-  log12.installed_t = current_install_t()
-  params_memory = Params("/dev/shm/params")
-  hold = False
-  params_memory.put_bool("SmartEco12VHold", False)
-  rest = RestTest.load()
-  rest.installed_t = log12.installed_t
-  check_restart = uptime_s() < FRESH_BOOT_S   # a test that was running when the comma powered off ends here
-  rest_shown = None
+  b = Battery12V()
 
   def _stop(*_):
     raise SystemExit
   signal.signal(signal.SIGTERM, _stop)
 
+  rk = Ratekeeper(1.0, print_delay_threshold=None)
   try:
     while True:
-      sm.update(0)
-      now = time.monotonic()
-      # New battery recorded from the comma's settings
-      req = params.get("SmartEco12VInstallRequest", encoding="utf8")
-      if req:
-        params.remove("SmartEco12VInstallRequest")
-        try:
-          parts = req.split("|")
-          add_install(float(parts[0]), parts[1] if len(parts) > 1 else "", parts[2] if len(parts) > 2 else "")
-          log12.installed_t = current_install_t()
-          rest.installed_t = log12.installed_t
-          status = None   # re-evaluate warnings for the new battery
-          rest_shown = None
-        except Exception:
-          cloudlog.exception("battery12vd: install record failed")
-
-      if sm.seen["peripheralState"]:
-        volts = sm["peripheralState"].voltage / 1000.0
-        driving = bool(sm["deviceState"].started) if sm.seen["deviceState"] else False
-        temp_c = device_temp_c(sm["deviceState"]) if sm.seen["deviceState"] else None
-        n_before = len(log12.readings)
-        wall = time.time()
-        log12.add(wall, volts, driving, temp_c)
-        if len(log12.readings) != n_before:
-          last_save = 0.0   # a parking session was just recorded: save now
-
-        warn = params.get_float("SmartEco12VWarn") or 12.2
-        low_status = log12.status(warn)
-        if low_status != status:
-          status = low_status
-          try:
-            params.put(STATUS_PARAM, str(low_status))
-            set_offroad_alert(ALERT, low_status == STATUS_LOW)
-            set_offroad_alert(ALERT_REPEAT, low_status == STATUS_REPEAT)
-            set_offroad_alert(ALERT_COLD, low_status == STATUS_COLD)
-          except Exception:
-            cloudlog.exception("battery12vd: alert failed")
-
-        # 6-Hour 12V Test
-        if check_restart:
-          check_restart = False
-          if rest.resume_after_restart(wall, warn):
-            last_save = 0.0
-        arm = params.get(ARM_PARAM, encoding="utf8")
-        if arm:
-          params.remove(ARM_PARAM)
-          if arm == "cancel":
-            rest.cancel()
-          elif arm in ("monthly", "warm") and odometer_mi(params) is not None:   # Settings also checks this
-            rest.arm(arm)
-          last_save = 0.0
-        if rest.check_watch_wait(wall):
-          last_save = 0.0
-        prev = (rest.state, len(rest.points))
-        try:
-          outside_c = float(params_memory.get("OutsideTempC", encoding="utf8") or "nan")   # from maintenanced, car on only
-          outside_c = None if outside_c != outside_c else outside_c
-        except ValueError:
-          outside_c = None
-        if rest.update(wall, volts, driving, temp_c, warn, outside_c) or (rest.state, len(rest.points)) != prev:
-          last_save = 0.0   # save right away: the comma may power off before the next periodic save
-        if rest.state == "running" and rest.odo_mi is None:
-          rest.odo_mi = odometer_mi(params)
-        new_hold = rest.hold_wanted(wall)
-        if new_hold != hold:
-          hold = new_hold
-          try:
-            params_memory.put_bool("SmartEco12VHold", hold)
-          except Exception:
-            cloudlog.exception("battery12vd: hold flag failed")
-        last_verdict = rest.last_valid_verdict()
-        recent = [r[1] for r in log12.trusted() if r[0] >= wall - 30 * 86400 and r[0] >= log12.installed_t]
-        due = rest.monthly_due(wall, warn, min(recent) if recent else None)
-        due_soon = rest.monthly_due(wall + 86400, warn, min(recent) if recent else None)   # due by this time tomorrow
-        warm_recheck = rest.warm_recheck_due()
-        shown = (status_line(rest), due, rest.confirm_needed, last_verdict, rest.state, due_soon, recharge_due(rest, wall),
-                 warm_recheck)
-        if shown != rest_shown:
-          rest_shown = shown
-          try:
-            params.put(REST_STATUS, shown[0])
-            params.put(REST_MEANING, meaning_line(rest))
-            params.put(REST_COLOR, verdict_color(rest))
-            params.put_bool(CONFIRM_PARAM, rest.confirm_needed)
-            set_offroad_alert(ALERT_DUE, shown[1])
-            params.put_bool("Rest12VDue", shown[1])   # the shutoff popup reads this
-            params.put_bool("Rest12VDueSoon", shown[5])   # the evening "charge it tonight" reminder reads this
-            params.put_bool("Rest12VWarmRecheck", shown[7])   # after a Watch, 32 F+ today: the start/park pop-up offers the recheck
-            set_offroad_alert(ALERT_RECHARGE, shown[6])
-            set_offroad_alert(ALERT_CHARGE_TONIGHT, shown[5] and not shown[1])   # due tomorrow (the due alert covers today)
-            set_offroad_alert(ALERT_WATCH, rest.confirm_needed and last_verdict == WATCH and rest.state == IDLE)
-            set_offroad_alert(ALERT_LOAD, last_verdict == LOAD_TEST)
-          except Exception:
-            cloudlog.exception("battery12vd: rest test status failed")
-
-      if now - last_save > SAVE_EVERY_S:
-        last_save = now
-        try:
-          log12.save()
-          rest.save()
-        except Exception:
-          cloudlog.exception("battery12vd: save failed")
+      b.step()
       rk.keep_time()
   finally:
-    try:
-      log12.save()
-      rest.save()
-    except Exception:
-      pass
+    b.close()
 
 
 if __name__ == "__main__":

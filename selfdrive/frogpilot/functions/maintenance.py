@@ -106,6 +106,42 @@ def outside_temp_c(dat: bytes):
   return dat[3] / 2.0 - 40.0
 
 
+def outside_temp_from_bytes(b3, b4, b6, b7):
+  """Same check as outside_temp_c, from the four byte values (as parsed by smart_ecod's CAN parser)."""
+  vals = [int(b3), int(b4), int(b6), int(b7)]
+  if not (vals[0] == vals[1] == vals[2] == vals[3]) or vals[0] in (0x00, 0xFF):
+    return None
+  return vals[0] / 2.0 - 40.0
+
+
+class OutsideTemp:
+  """Smoothed outside air temperature (C) from the car, and when it was last read. Moved here from maintenanced
+  so the process that already reads the car's messages (smart_ecod) can keep it; the smoothing is unchanged:
+  ignore the first OUTSIDE_TEMP_SETTLE_S after the car starts (sun soak), then 2% of each new reading, or take
+  it outright when the last reading is over 10 minutes old."""
+  def __init__(self, last_json=None):
+    self.c, self.t = None, 0.0
+    try:
+      last = json.loads(last_json or "null")
+      if last:
+        self.c, self.t = float(last["c"]), float(last["t"])
+    except (ValueError, TypeError, KeyError):
+      pass
+
+  def update(self, now, temp_c, started_t):
+    if temp_c is None or now - started_t <= OUTSIDE_TEMP_SETTLE_S:
+      return
+    fresh = self.c is None or now - self.t > 600
+    self.c = temp_c if fresh else self.c + 0.02 * (temp_c - self.c)
+    self.t = now
+
+  def to_json(self):
+    return json.dumps({"c": round(self.c, 1), "t": int(self.t)}) if self.c is not None else None
+
+  def current(self, now):
+    return self.c if (self.c is not None and now - self.t < OUTSIDE_TEMP_MAX_AGE) else None
+
+
 def c_to_f(c):
   return c * 9 / 5 + 32
 

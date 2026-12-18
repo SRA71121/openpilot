@@ -43,17 +43,20 @@ def send_one(channel: str, title: str, body: str) -> bool:
     return False
 
 
-def main():
-  params = Params()
-  params_memory = Params("/dev/shm/params")
-  notifier = pn.Notifier.load()
-  sm = messaging.SubMaster(["deviceState"])
-  codes_mtime = None
-  rk = Ratekeeper(0.2, print_delay_threshold=None)   # every 5 s
-  last_status = None
-  last_sent = ""
+class PhoneNotify:
+  """One step every 5 seconds. Runs in its own thread inside serviced, because a send can wait up to 15 s on a
+  slow connection and that must never hold up the maintenance reminders or the 12V monitor."""
+  def __init__(self):
+    self.params = Params()
+    self.params_memory = Params("/dev/shm/params")
+    self.notifier = pn.Notifier.load()
+    self.sm = messaging.SubMaster(["deviceState"])
+    self.codes_mtime = None
+    self.last_status = None
+    self.last_sent = ""
 
-  while True:
+  def step(self):
+    params, params_memory, notifier, sm = self.params, self.params_memory, self.notifier, self.sm
     sm.update(0)
     now = time.time()
     wifi = sm.seen["deviceState"] and sm["deviceState"].networkType == WIFI
@@ -63,8 +66,8 @@ def main():
       mtime = os.path.getmtime(os.path.join(car_codes.DATA_DIR, car_codes.LATEST_FILE))
     except OSError:
       mtime = None
-    if mtime != codes_mtime:
-      codes_mtime = mtime
+    if mtime != self.codes_mtime:
+      self.codes_mtime = mtime
       try:
         params.put("CarCodesReport", car_codes.format_report(car_codes.load_latest()))
       except Exception:
@@ -99,7 +102,7 @@ def main():
       notifier.result(now, ok)
       if ok:
         notifier.gave_up = ""
-        last_sent = f"Last sent {time.strftime('%b %-d, %-I:%M %p')}: {msg['title']}"
+        self.last_sent = f"Last sent {time.strftime('%b %-d, %-I:%M %p')}: {msg['title']}"
         cloudlog.info(f"phone_notifyd: sent {msg['key']}")
       changed = True
 
@@ -114,16 +117,23 @@ def main():
     elif notifier.queue:
       status = f"Channel {channel} · waiting for internet ({len(notifier.queue)} to send)"
     else:
-      status = f"Channel {channel}" + (f" · {last_sent}" if last_sent else "")
-    if status != last_status:
+      status = f"Channel {channel}" + (f" · {self.last_sent}" if self.last_sent else "")
+    if status != self.last_status:
       params_memory.put("PhoneNotifyStatus", status)
-      last_status = status
+      self.last_status = status
 
     if changed:
       try:
         notifier.save()
       except Exception:
         cloudlog.exception("phone_notifyd: save failed")
+
+
+def main():
+  p = PhoneNotify()
+  rk = Ratekeeper(0.2, print_delay_threshold=None)   # every 5 s
+  while True:
+    p.step()
     rk.keep_time()
 
 

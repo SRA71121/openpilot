@@ -12,6 +12,11 @@ Measured HV power (GM 0x2C7 BECMBatteryVoltageCurrent) is read with a private
 CANParser in this process, NOT added to carstate's parser. If the message isn't
 on the bus, the car's CAN validity is unaffected; this daemon just stops looking
 after PROBE_S and falls back to the physics estimate.
+
+Since Dec 18 2026 this is the only fork process that reads the car's messages. It also keeps
+(moved here so maintenanced and raind no longer decode the whole CAN stream in Python):
+  - the outside air temperature (0x3FC): OutsideTempC (memory) and OutsideTempLast, as maintenanced did
+  - automatic rain mode from the wipers in daylight (0x142), as raind did, when RainAutoWipers is on
 """
 import datetime
 import signal
@@ -26,6 +31,8 @@ from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoInputs, EcoScor
   parse_config, \
   read_season_bands
 from openpilot.selfdrive.frogpilot.functions import smart_eco_trips as trips
+from openpilot.selfdrive.frogpilot.functions import maintenance as mt
+from openpilot.selfdrive.frogpilot.functions.rain_auto import RainAuto
 
 RATE_HZ = 20
 PARAMS_RELOAD_S = 5.0
@@ -38,6 +45,13 @@ BRAKE_MSG = "BRAKE_RELATED"
 BRAKE_ADDR = 532             # 0x214: driver's hydraulic brake pressure (0 while braking on regen alone)
 PADDLE_MSG = "SmartEcoRegenPaddle"
 PADDLE_ADDR = 189            # 0xBD: regen paddle, 2 = pulled
+WIPER_MSG = "SmartEcoHeadlightWiper"
+WIPER_ADDR = 322             # 0x142 byte 6 bit 4: headlights wanted (dark or wipers) - rain mode in daylight
+TEMP_MSG = "SmartEcoOutsideTemp"
+TEMP_ADDR = 1020             # 0x3FC: outside air temperature
+WIPER_STALE_S = 60.0         # treat the wiper signal as off if it hasn't been seen in this long (as raind did)
+RAIN_EVERY = 4               # rain mode logic at 5 Hz, as raind ran it
+TEMP_SAVE_S = 60.0
 REGEN_FULL_N = 2000.0        # regen force that fills the coach's green bar (pedal regen caps near 1500 N)
 STALE_S = 0.5
 ECO_DBC = "smart_eco_gm"     # read-only extra DBC with just these two messages
@@ -54,7 +68,7 @@ def make_hv_parser(CP):
     return None
   try:
     from opendbc.can.parser import CANParser
-    return CANParser(ECO_DBC, [(HV_MSG, 0), (TQ_MSG, 0), (BRAKE_MSG, 0), (PADDLE_MSG, 0)], PT_BUS)
+    return CANParser(ECO_DBC, [(HV_MSG, 0), (TQ_MSG, 0), (BRAKE_MSG, 0), (PADDLE_MSG, 0), (WIPER_MSG, 0), (TEMP_MSG, 0)], PT_BUS)
   except Exception:
     cloudlog.exception("smart_ecod: HV parser unavailable, using estimate only")
     return None
@@ -77,11 +91,15 @@ def main():
   torque = MotorTorquePower() if hv_parser else None
 
   can_sock = messaging.sub_sock("can", timeout=0) if hv_parser else None
-  sm = messaging.SubMaster(["carState", "carControl", "liveLocationKalman"])
+  sm = messaging.SubMaster(["carState", "carControl", "liveLocationKalman", "wideRoadCameraState"])
   pm = messaging.PubMaster(["smartEcoState"])
 
   start_t = time.monotonic()
   brake = {"p": 0.0, "t": -1.0, "paddle": False, "paddle_t": -1.0, "outside_c": None, "regen_limit": RegenLimit()}
+  # Outside temperature and automatic rain mode (formerly maintenanced and raind)
+  extras = {"temp": mt.OutsideTemp(params.get("OutsideTempLast", encoding="utf8")), "temp_save": 0.0,
+            "rain": RainAuto(), "rain_on": params.get_bool("RainAutoWipers"), "rain_mode": params.get_bool("RainMode"),
+            "wiper": False, "wiper_t": -1e9, "light": 100.0, "frame": 0, "mem": Params("/dev/shm/params")}
   last_reload = start_t
   hv_seen = False
   rk = Ratekeeper(RATE_HZ, print_delay_threshold=None)
@@ -101,7 +119,7 @@ def main():
 
   try:
     _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm, rk, trip, car_mass,
-          profiles_raw, model_raw, bands, score, start_t, last_reload, hv_seen, last_checkpoint, last_t)
+          profiles_raw, model_raw, bands, score, start_t, last_reload, hv_seen, last_checkpoint, last_t, extras)
   finally:
     try:
       trips.finalize(trip)
@@ -109,8 +127,42 @@ def main():
       cloudlog.exception("smart_ecod: trip finalize failed")
 
 
+def update_extras(params, ex, now, start_t, updated, vl, sm):
+  """Outside temperature and automatic rain mode. Never allowed to stop the eco loop."""
+  try:
+    mem = ex["mem"]
+    if TEMP_ADDR in updated:
+      v = vl[TEMP_MSG]
+      ex["temp"].update(time.time(), mt.outside_temp_from_bytes(v["OutsideTempB3"], v["OutsideTempB4"], v["OutsideTempB6"],
+                                                                  v["OutsideTempB7"]), time.time() - (now - start_t))
+    wall = time.time()
+    if ex["temp"].c is not None and wall - ex["temp_save"] > TEMP_SAVE_S:
+      ex["temp_save"] = wall
+      params.put("OutsideTempLast", ex["temp"].to_json())
+      mem.put("OutsideTempC", f"{ex['temp'].c:.1f}")
+
+    if WIPER_ADDR in updated:
+      ex["wiper"], ex["wiper_t"] = int(vl[WIPER_MSG]["HeadlightsWanted"]) == 1, now
+    if sm.updated["wideRoadCameraState"]:
+      cs = sm["wideRoadCameraState"]
+      scale = 6.0 if str(cs.sensor) == "ar0231" else 1.0
+      ex["light"] = max(100.0 - scale * cs.exposureValPercent, 0.0)
+    ex["frame"] += 1
+    if ex["rain_on"] and ex["frame"] % RAIN_EVERY == 0:
+      if ex["frame"] % (RAIN_EVERY * 5) == 0:
+        ex["rain_mode"] = params.get_bool("RainMode")  # the button may have changed it
+      bit_on = ex["wiper"] and now - ex["wiper_t"] <= WIPER_STALE_S
+      change, auto_on = ex["rain"].update(RAIN_EVERY / RATE_HZ, bit_on, ex["light"], ex["rain_mode"])
+      if change is not None:
+        ex["rain_mode"] = change
+        params.put_bool("RainMode", change)
+      mem.put_bool("RainModeAuto", auto_on)
+  except Exception:
+    cloudlog.exception("smart_ecod: outside temperature / rain mode update failed")
+
+
 def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm, rk, trip, car_mass,
-          profiles_raw, model_raw, bands, score, start_t, last_reload, hv_seen, last_checkpoint, last_t):
+          profiles_raw, model_raw, bands, score, start_t, last_reload, hv_seen, last_checkpoint, last_t, extras):
   while True:
     sm.update(0)
     now = time.monotonic()
@@ -122,13 +174,14 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
       if p_raw != profiles_raw or m_raw != model_raw or b_now != bands:
         profiles_raw, model_raw, bands = p_raw, m_raw, b_now
         monitor.reconfigure(parse_config(profiles_raw, model_raw, bands), car_mass)
-      try:   # the car's outside temperature (maintenanced), for "Battery Cold" vs "Battery Full"
-        oc = Params("/dev/shm/params").get("OutsideTempC", encoding="utf8")
-        brake["outside_c"] = float(oc) if oc else None
-      except ValueError:
-        brake["outside_c"] = None
+      brake["outside_c"] = extras["temp"].current(time.time())   # the car's outside temperature, for "Battery Cold" vs "Battery Full"
+      was_on = extras["rain_on"]
+      extras["rain_on"] = params.get_bool("RainAutoWipers")
+      if was_on and not extras["rain_on"]:
+        extras["mem"].put_bool("RainModeAuto", False)
 
     # Optional measured power
+    updated = set()
     if can_sock is not None:
       can_strs = messaging.drain_sock_raw(can_sock)
       if can_strs:
@@ -147,6 +200,7 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
       if not hv_seen and now - start_t > PROBE_S:
         cloudlog.warning("smart_ecod: no power signals on bus; using power estimate only")
         can_sock = None  # stop paying the CAN-drain cost
+    update_extras(params, extras, now, start_t, updated, hv_parser.vl if hv_parser is not None else {}, sm)
 
     cs = sm["carState"]
     llk = sm["liveLocationKalman"]

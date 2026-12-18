@@ -16,8 +16,17 @@ BO_ 189 SmartEcoRegenPaddle: 7 XXX
 BO_ 532 BRAKE_RELATED: 6 XXX
  SG_ UserBrakePressure : 0|9@0+ (1,0) [0|511] "" XXX
 
+BO_ 322 SmartEcoHeadlightWiper: 7 XXX
+ SG_ HeadlightsWanted : 52|1@0+ (1,0) [0|1] "" XXX
+
+BO_ 1020 SmartEcoOutsideTemp: 8 XXX
+ SG_ OutsideTempB3 : 31|8@0+ (1,0) [0|255] "" XXX
+ SG_ OutsideTempB4 : 39|8@0+ (1,0) [0|255] "" XXX
+ SG_ OutsideTempB6 : 55|8@0+ (1,0) [0|255] "" XXX
+ SG_ OutsideTempB7 : 63|8@0+ (1,0) [0|255] "" XXX
+
 BO_ 711 BECMBatteryVoltageCurrent: 6 K17_EBCM
  SG_ HVBatteryVoltage : 31|12@0+ (0.125,0) [0|511.875] "V"  XXX
  SG_ HVBatteryCurrent : 12|13@0- (0.15,0) [-614.4|614.25] "A"  XXX
 
-CM_ "Smart Eco fork: read-only power signals for smart_ecod. 0xD3 bytes 0-1 track drive-motor torque on the 2022 Bolt (found from Stephen's logs); 0x2C7 copied from gm_global_a_powertrain.";
+CM_ "Smart Eco fork: read-only power signals for smart_ecod. 0xD3 bytes 0-1 track drive-motor torque on the 2022 Bolt (found from Stephen's logs); 0x2C7 copied from gm_global_a_powertrain. 0x142 byte 6 bit 4: the car wants headlights on (dark or wipers running); 0x3FC bytes 3/4/6/7: outside air temperature, raw / 2 - 40 = deg C.";

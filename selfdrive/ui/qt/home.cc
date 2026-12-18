@@ -4,6 +4,9 @@
 #include <QTime>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <algorithm>
+
+#include <QLabel>
 #include <QTimer>
 #include <QHBoxLayout>
 #include <QMouseEvent>
@@ -58,6 +61,36 @@ HomeWindow::HomeWindow(QWidget* parent) : QWidget(parent) {
     was_started = scene.started;
   });
   park_timer->start(500);
+
+  // Smart Eco fork: hot-comma notice. When the car is on and the comma reports it's too hot (the same point where it
+  // holds off starting), show one 5-second notice per time the car is turned on. Display only.
+  QLabel *hotNotice = new QLabel(tr("Comma is too hot.\nTurn on your air conditioning to help cool it down."), this);
+  hotNotice->setAlignment(Qt::AlignCenter);
+  hotNotice->setWordWrap(true);
+  hotNotice->setStyleSheet("background-color: rgba(224, 154, 58, 235); color: #FFFFFF; font-size: 60px; font-weight: 600;"
+                           "border-radius: 24px; padding: 36px 48px;");
+  hotNotice->hide();
+  QTimer *hot_timer = new QTimer(this);
+  QObject::connect(hot_timer, &QTimer::timeout, [this, hotNotice]() {
+    static bool shown_this_ignition = false;
+    const UIScene &scene = uiState()->scene;
+    if (!scene.ignition) {
+      shown_this_ignition = false;
+      return;
+    }
+    SubMaster &sm = *(uiState()->sm);
+    if (shown_this_ignition || !sm.alive("deviceState")) return;
+    if (sm["deviceState"].getDeviceState().getThermalStatus() >= cereal::DeviceState::ThermalStatus::RED) {
+      shown_this_ignition = true;
+      hotNotice->setFixedWidth(std::min(width() - 120, 1500));
+      hotNotice->adjustSize();
+      hotNotice->move((width() - hotNotice->width()) / 2, 80);
+      hotNotice->raise();
+      hotNotice->show();
+      QTimer::singleShot(5000, hotNotice, &QLabel::hide);
+    }
+  });
+  hot_timer->start(1000);
   QObject::connect(sidebar, &Sidebar::openSettings, this, &HomeWindow::openSettings);
 
   slayout = new QStackedLayout();

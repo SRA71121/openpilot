@@ -63,6 +63,8 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"EarlyStopEase", "Ease Off for Stops Ahead", "When the driving model senses a stop coming (brake lights, a red light, traffic bunching up) before it actually spots the stopped car, "
                       "the car starts slowing gently on regen, like lifting off the pedal. Once the stopped car is spotted, normal braking takes over and can brake as hard as needed.\n\n"
                       "Works from 10 to 55 mph, only when openpilot controls your speed.", ""},
+    {"NightFollowGap", "Night Following Gap", "After dark, when openpilot controls your speed, it keeps a bigger gap to the car ahead: at least the Night Gap below, whatever personality is picked. The worst case it's set for is a car ahead with no working brake lights, and the camera judges distance less precisely at night. Capped at about 100 m, as far as the camera reliably keeps the car ahead. By day nothing changes. The Following Too Close Reminder is separate and keeps its own numbers.", ""},
+    {"NightGapSeconds", "Night Gap", "Following gap after dark. 3.0 s is about 200 ft at 45 mph and 100 m (328 ft) at 75 mph.", ""},
     {"SmoothBraking", "Smoother Braking Behind Lead", "Smoothen out the braking behavior when approaching slower vehicles.", ""},
 
     {"Model", "Model Selector", "Choose your preferred openpilot model.", "../assets/offroad/icon_calibration.png"},
@@ -344,6 +346,8 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     } else if (param == "EcoTime60") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 15, 90, std::map<int, QString>(), this, false, " s");
 
+    } else if (param == "NightGapSeconds") {
+      toggle = new FrogPilotParamValueControl(param, title, desc, icon, 1.75, 3.0, std::map<int, QString>(), this, false, " s", 1, 0.25);
     } else if (param == "StoppingDistance") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 0, 10, std::map<int, QString>(), this, false, " feet");
 

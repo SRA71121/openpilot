@@ -76,6 +76,7 @@ class FrogPilotPlanner:
     # Smart Eco fork: rain mode (one tap on the driving screen; resets every time the comma starts)
     self.params = params
     self.rain_mode = False
+    self.night_gap = False   # Smart Eco fork: Night Following Gap active (dark + switch on)
     self.rain_frame = 0
 
     self.update_frogpilot_params(params)
@@ -86,6 +87,7 @@ class FrogPilotPlanner:
     self.rain_frame += 1
     if self.rain_frame % 20 == 0:  # check the rain button about once a second
       self.rain_mode = self.params.get_bool("RainMode")
+      self.night_gap = self.night_follow_on and self.params_memory.get_bool("IsDark")
 
     # Use the stock deceleration profile to handle MTSC/VTSC more precisely
     v_cruise_changed = (self.mtsc_target or self.vtsc_target) < v_cruise
@@ -354,6 +356,8 @@ class FrogPilotPlanner:
     self.aggressive_follow = params.get_float("AggressiveFollow")
     self.standard_follow = params.get_float("StandardFollow")
     self.relaxed_follow = params.get_float("RelaxedFollow")
+    self.night_follow_on = params.get_bool("NightFollowGap")
+    self.night_gap_s = params.get_float("NightGapSeconds")
     self.rain_follow = min(max(params.get_float("RainFollow") or 4.0, 3.0), 4.5)
     self.aggressive_jerk = params.get_float("AggressiveJerk")
     self.standard_jerk = params.get_float("StandardJerk")

@@ -245,6 +245,8 @@ def manager_init() -> None:
     ("TurnSignalReminder", "1"),
     ("HighBeamReminderOn", "1"),
     ("DriverReminders", "1"),
+    ("NightFollowGap", "1"),
+    ("NightGapSeconds", "3.0"),
     ("SmartEcoPassingBoostKw", "80"),
     ("LatJerkLookahead", "2.0"),
     ("SteeringFriction", "0.12"),

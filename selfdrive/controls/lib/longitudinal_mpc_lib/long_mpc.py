@@ -4,6 +4,7 @@ import time
 import numpy as np
 from cereal import log
 from openpilot.selfdrive.frogpilot.functions.rain_follow import rain_t_follow
+from openpilot.selfdrive.frogpilot.functions import night_follow
 from openpilot.common.numpy_fast import clip
 from openpilot.common.swaglog import cloudlog
 # WARNING: imports outside of constants will not trigger a rebuild
@@ -365,6 +366,9 @@ class LongitudinalMpc:
 
   def update(self, radarstate, v_cruise, x, v, a, j, frogpilot_planner, personality=log.LongitudinalPersonality.standard):
     t_follow = get_T_FOLLOW(frogpilot_planner.custom_personalities, frogpilot_planner.aggressive_follow, frogpilot_planner.standard_follow, frogpilot_planner.relaxed_follow, personality)
+    # Smart Eco fork: Night Following Gap - after dark, at least the Night Gap setting, max 100 m (see night_follow.py)
+    t_follow = night_follow.t_follow(t_follow, getattr(frogpilot_planner, "night_gap", False),
+                                     getattr(frogpilot_planner, "night_gap_s", night_follow.DEFAULT_NIGHT_GAP_S), self.x0[1])
     if frogpilot_planner.rain_mode:
       # Smart Eco fork: rain mode gap for road spray - grows from 40 to 75 mph, 100 m at 75 (see rain_follow.py)
       t_follow = rain_t_follow(self.x0[1], t_follow)

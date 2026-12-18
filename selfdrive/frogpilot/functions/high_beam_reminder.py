@@ -1,8 +1,10 @@
 """
 Smart Eco fork: High Beam Reminder - display and one soft chime only; never touches the lights.
 
-  Day:   high beams on for 3 s while it's light out  -> "High beams are on"
-  Night: high beams on for 4 s with a car ahead within 100 m -> "Turn on automatic high beams"
+  Day:   high beams on for 3 s while it's light out, driving or in Park -> "High beams are on"
+  Night, in Park: high beams on for 3 s -> "Turn on automatic high beams"
+         (automatic high beams don't run in Park, so they were turned on by hand)
+  Night, driving: high beams on for 4 s with a car ahead within 100 m -> "Turn on automatic high beams"
          (automatic high beams would have dimmed for that car by now, so they're on by hand)
 
 Each notice shows for 5 s, once per time the high beams are switched on. A quick flash-to-pass never counts.
@@ -27,11 +29,17 @@ class HighBeamReminder:
     self.show_left = 0.0
     self.kind: Optional[str] = None
 
-  def update(self, dt: float, high_beams: bool, dark: bool, lead_close: bool, v_ego: float) -> Optional[str]:
+  def update(self, dt: float, high_beams: bool, dark: bool, lead_close: bool, v_ego: float,
+             parked: bool = False) -> Optional[str]:
     """Returns DAY or NIGHT while the notice should show, else None."""
     if not high_beams:
       self.on_s = self.lead_s = 0.0
       self.done = False
+    elif parked:
+      self.on_s += dt
+      self.lead_s = 0.0
+      if not self.done and self.on_s >= DAY_HOLD_S:
+        self._start(NIGHT if dark else DAY)
     elif v_ego >= MIN_SPEED:
       self.on_s += dt
       self.lead_s = self.lead_s + dt if (dark and lead_close) else 0.0

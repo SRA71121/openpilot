@@ -50,6 +50,18 @@ class TestHighBeamReminder(unittest.TestCase):
     r = hb.HighBeamReminder()
     self.assertTrue(all(o is None for o in run(r, 20, high_beams=True, dark=False, lead_close=False, v_ego=1)))
 
+  def test_parked_day_and_night(self):
+    r = hb.HighBeamReminder()
+    out = run(r, 3.2, high_beams=True, dark=False, lead_close=False, v_ego=0, parked=True)
+    self.assertEqual(out[-1], hb.DAY)
+    r = hb.HighBeamReminder()
+    out = run(r, 3.2, high_beams=True, dark=True, lead_close=False, v_ego=0, parked=True)
+    self.assertEqual(out[-1], hb.NIGHT)
+
+  def test_stopped_in_drive_still_quiet(self):
+    r = hb.HighBeamReminder()
+    self.assertTrue(all(o is None for o in run(r, 20, high_beams=True, dark=True, lead_close=True, v_ego=0, parked=False)))
+
   def test_lead_close(self):
     self.assertTrue(hb.lead_close(True, 60))
     self.assertFalse(hb.lead_close(True, 150))

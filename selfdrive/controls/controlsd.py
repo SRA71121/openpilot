@@ -1369,7 +1369,8 @@ class Controls:
         self.hb_dark = self.params_memory.get_bool("IsDark")
       lead = self.sm['radarState'].leadOne
       show = self.hb_reminder.update(DT_CTRL, getattr(self.CI.CS, "high_beams", False), self.hb_dark,
-                                     lead_close(lead.status, lead.dRel), CS.vEgo)
+                                     lead_close(lead.status, lead.dRel), CS.vEgo,
+                                     parked=CS.gearShifter == car.CarState.GearShifter.park)
     if show != self.hb_shown:
       self.hb_shown = show
       self.params_memory.put("HighBeamReminder", show or "")

@@ -2555,7 +2555,6 @@ void AnnotatedCameraWidget::drawTurnSignalReminder(QPainter &p) {
 // Smart Eco fork: High Beam Reminder banner (5 s, from controls). Blue like the dash high-beam light; sits above the
 // turn signal banner so both can show at once.
 void AnnotatedCameraWidget::drawHighBeamReminder(QPainter &p) {
-  const UIScene &scene = uiState()->scene;
   p.save();
   const int bw = std::min(width() - 200, 1300);
   const int y = height() - 190 - 280 - (scene.turn_signal_still_on ? 220 : 0);

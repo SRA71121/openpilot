@@ -19,6 +19,7 @@ from openpilot.common.numpy_fast import clip
 from openpilot.common.params import Params
 from openpilot.common.realtime import config_realtime_process, Priority, Ratekeeper, DT_CTRL
 from openpilot.selfdrive.frogpilot.functions.turn_signal_reminder import TurnSignalReminder
+from openpilot.selfdrive.frogpilot.functions.high_beam_reminder import HighBeamReminder, lead_close
 from openpilot.common.swaglog import cloudlog
 
 from openpilot.selfdrive.boardd.boardd import can_list_to_can_capnp
@@ -229,6 +230,11 @@ class Controls:
     self.ts_reminder = TurnSignalReminder()
     self.ts_reminder_on = True
     self.ts_shown = False
+    self.hb_reminder = HighBeamReminder()
+    self.hb_reminder_on = True
+    self.hb_shown = None
+    self.hb_dark = False
+    self.hb_dark_frame = 0
 
     self.drive_distance = 0
     self.drive_time = 0
@@ -1354,6 +1360,22 @@ class Controls:
       if show:
         self.events.add(EventName.turnSignalStillOn)   # the chime, once
 
+  def update_high_beam_reminder(self, CS):
+    # Smart Eco fork: "High beams are on" (day) / "Turn on automatic high beams" (night, car close ahead), 5 s, one chime
+    show = None
+    if self.hb_reminder_on:
+      if self.sm.frame - self.hb_dark_frame >= 100:   # light/dark from the UI's camera light sensor, read once a second
+        self.hb_dark_frame = self.sm.frame
+        self.hb_dark = self.params_memory.get_bool("IsDark")
+      lead = self.sm['radarState'].leadOne
+      show = self.hb_reminder.update(DT_CTRL, getattr(self.CI.CS, "high_beams", False), self.hb_dark,
+                                     lead_close(lead.status, lead.dRel), CS.vEgo)
+    if show != self.hb_shown:
+      self.hb_shown = show
+      self.params_memory.put("HighBeamReminder", show or "")
+      if show:
+        self.events.add(EventName.highBeamReminder)   # the chime, once
+
   def step(self):
     start_time = time.monotonic()
 
@@ -1366,6 +1388,7 @@ class Controls:
     if self.windshield_fogged:
       self.events.add(EventName.windshieldObstructed)
     self.update_turn_signal_reminder(CS)
+    self.update_high_beam_reminder(CS)
     cloudlog.timestamp("Events updated")
 
     if not self.CP.passive and self.initialized:
@@ -1418,6 +1441,7 @@ class Controls:
 
     self.follow_warning_enabled = self.params.get_bool("FollowWarning")
     self.ts_reminder_on = self.params.get_bool("TurnSignalReminder")
+    self.hb_reminder_on = self.params.get_bool("HighBeamReminderOn")
     self.follow_warning_gap = self.params.get_float("FollowWarningGap") or 1.0
     self.follow_warning_red_gap = self.params.get_float("FollowWarningRedGap") or 0.6
     self.follow_warning_speed = (self.params.get_float("FollowWarningSpeed") or 0.0) * CV.MPH_TO_MS

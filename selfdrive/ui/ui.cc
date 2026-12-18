@@ -286,11 +286,14 @@ static void update_state(UIState *s) {
   if (!scene.started) {
     scene.passing_alongside = false;
     scene.turn_signal_still_on = false;
+    scene.high_beam_reminder = 0;
   } else if (sm.frame - pass_frame >= UI_FREQ / 5) {
     pass_frame = sm.frame;
     Params mem("/dev/shm/params");
     scene.passing_alongside = mem.getBool("PassingAlongside");
     scene.turn_signal_still_on = mem.getBool("TurnSignalStillOn");
+    const std::string hb = mem.get("HighBeamReminder");
+    scene.high_beam_reminder = hb == "day" ? 1 : hb == "night" ? 2 : 0;
   }
 
   // Smart Eco fork: smooth the eco bar numbers so they follow the pedal within a few seconds without jumping on every
@@ -369,6 +372,29 @@ static void update_state(UIState *s) {
     scene.light_sensor = std::max(100.0f - scale * cam_state.getExposureValPercent(), 0.0f);
   }
   scene.started = sm["deviceState"].getDeviceState().getStarted() && scene.ignition;
+
+  // Smart Eco fork: light/dark for the High Beam Reminder - same light sensor and thresholds as Night Mode, but
+  // works whether or not Night Mode is switched on. Shared with controls through IsDark (written only on change).
+  {
+    constexpr float DARK_ENTER = 97.0f, DARK_EXIT = 98.0f;
+    static int dark_frames = 0;
+    static bool dark = false, dark_written = false;
+    if (scene.started) {
+      const bool past = dark ? scene.light_sensor > DARK_EXIT : scene.light_sensor < DARK_ENTER;
+      dark_frames = past ? dark_frames + 1 : 0;
+      if (dark_frames > 10 * UI_FREQ) {
+        dark = !dark;
+        dark_frames = 0;
+        dark_written = false;
+      }
+      if (!dark_written) {
+        Params("/dev/shm/params").putBool("IsDark", dark);
+        dark_written = true;
+      }
+    } else {
+      dark_frames = 0;
+    }
+  }
 
   // Smart Eco fork: Night Mode from the camera light sensor (0 dark .. 100 bright).
   // Thresholds from the 2026-11-27 dusk drive (OX03C10): overcast daytime read ~98-99, the Bolt's own dash dimmed

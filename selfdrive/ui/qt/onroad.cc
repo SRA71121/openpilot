@@ -1658,6 +1658,9 @@ void AnnotatedCameraWidget::updateFrogPilotWidgets(QPainter &p) {
     } else if (scene.turn_signal_still_on) {
       drawTurnSignalReminder(p);
     }
+    if (scene.high_beam_reminder != 0 && !scene.passing_alongside) {
+      drawHighBeamReminder(p);
+    }
 
     if (customSignals && (turnSignalLeft || turnSignalRight)) {
       if (!animationTimer->isActive()) {
@@ -2546,5 +2549,22 @@ void AnnotatedCameraWidget::drawTurnSignalReminder(QPainter &p) {
   p.setPen(QColor(0x1E, 0x1E, 0x1E));
   p.setFont(InterFont(80, QFont::Bold));
   p.drawText(r.adjusted(right ? 0 : 120, 0, right ? -120 : 0, 0), Qt::AlignCenter, tr("Turn signal is still on"));
+  p.restore();
+}
+
+// Smart Eco fork: High Beam Reminder banner (5 s, from controls). Blue like the dash high-beam light; sits above the
+// turn signal banner so both can show at once.
+void AnnotatedCameraWidget::drawHighBeamReminder(QPainter &p) {
+  const UIScene &scene = uiState()->scene;
+  p.save();
+  const int bw = std::min(width() - 200, 1300);
+  const int y = height() - 190 - 280 - (scene.turn_signal_still_on ? 220 : 0);
+  const QRect r((width() - bw) / 2, y, bw, 190);
+  p.setPen(Qt::NoPen);
+  p.setBrush(QColor(0x2F, 0x6F, 0xDB));
+  p.drawRoundedRect(r, 30, 30);
+  p.setPen(Qt::white);
+  p.setFont(InterFont(70, QFont::DemiBold));
+  p.drawText(r, Qt::AlignCenter, scene.high_beam_reminder == 1 ? tr("High beams are on") : tr("Turn on automatic high beams"));
   p.restore();
 }

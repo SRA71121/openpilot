@@ -243,6 +243,7 @@ def manager_init() -> None:
     ("SmartEcoSmoothFollow", "1"),
     ("SmartEcoPassingBoost", "1"),
     ("TurnSignalReminder", "1"),
+    ("HighBeamReminderOn", "1"),
     ("SmartEcoPassingBoostKw", "80"),
     ("LatJerkLookahead", "2.0"),
     ("SteeringFriction", "0.12"),

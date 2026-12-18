@@ -122,6 +122,7 @@ class CarState(CarStateBase):
       ret.seatbeltUnlatched = pt_cp.vl["BCMDoorBeltStatus"]["LeftSeatBelt"] == 0
       ret.leftBlinker = pt_cp.vl["BCMTurnSignals"]["TurnSignals"] == 1
       ret.rightBlinker = pt_cp.vl["BCMTurnSignals"]["TurnSignals"] == 2
+      self.high_beams = pt_cp.vl["BCMTurnSignals"]["HighBeamsActive"] == 1   # Smart Eco fork: High Beam Reminder
 
       ret.parkingBrake = pt_cp.vl["BCMGeneralPlatformStatus"]["ParkBrakeSwActive"] == 1
     else:
@@ -135,6 +136,7 @@ class CarState(CarStateBase):
       ret.seatbeltUnlatched = cam_cp.vl["BCMDoorBeltStatus"]["LeftSeatBelt"] == 0
       ret.leftBlinker = cam_cp.vl["BCMTurnSignals"]["TurnSignals"] == 1
       ret.rightBlinker = cam_cp.vl["BCMTurnSignals"]["TurnSignals"] == 2
+      self.high_beams = cam_cp.vl["BCMTurnSignals"]["HighBeamsActive"] == 1   # Smart Eco fork: High Beam Reminder
 
       ret.parkingBrake = cam_cp.vl["BCMGeneralPlatformStatus"]["ParkBrakeSwActive"] == 1
     ret.cruiseState.available = pt_cp.vl["ECMEngineStatus"]["CruiseMainOn"] != 0

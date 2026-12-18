@@ -224,6 +224,7 @@ private:
   void drawRegenCoach(QPainter &p);
   void drawPassingAlert(QPainter &p);
   void drawTurnSignalReminder(QPainter &p);
+  void drawHighBeamReminder(QPainter &p);
   void drawTurnSignals(QPainter &p);
 
   // FrogPilot variables

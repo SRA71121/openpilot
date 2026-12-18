@@ -587,7 +587,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
       // Smart Eco fork: per-band kW ranges (min / max), one set for summer and one for winter. The car uses whichever
       // set matches the date (winter = November through March); the active set is labeled.
       const std::vector<std::pair<int, QString>> bandNames {
-        {1, "Res 0-20"}, {2, "City 20-40"}, {3, "County 40-55"}, {4, "Hwy 55-70"}, {5, "HS 70+"}};
+        {1, "Res 0-20"}, {2, "City 20-40"}, {3, "Cty Hwy 40-55"}, {4, "Hwy 55-70"}, {5, "HS 70+"}};
       const bool winterNow = QList<int>{11, 12, 1, 2, 3}.contains(QDate::currentDate().month());
       const std::vector<std::tuple<QString, QString, bool>> seasons {
         {"SmartEcoS", tr("Summer ceilings (April - October)"), !winterNow},

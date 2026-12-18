@@ -52,6 +52,8 @@ private:
   std::set<QString> qolKeys = {"DisableOnroadUploads", "HigherBitrate", "NavChill", "PauseLateralOnSignal", "ReverseCruise", "SetSpeedOffset"};
   std::set<QString> smartEcoKeys = {"SmartEcoScoreUI", "SmartEcoRegenCoach", "SmartEcoShowScore", "SmartEcoShowMotor", "SmartEcoShowEfficiency", "SmartEcoRegenCurves", "SmartEcoSmoothFollow", "SmartEcoPassingBoost", "SmartEcoPassingBoostKw", "RainAutoWipers", "SmartEcoLimiter", "SmartEcoGlide", "SmartEcoGlideBand", "SmartEcoSagBand"};
   std::set<QString> followWarningKeys = {"FollowWarningGap", "FollowWarningRedGap", "FollowWarningSpeed"};
+  std::set<QString> driverRemindersKeys = {"TurnSignalReminder", "HighBeamReminderOn", "FollowWarning", "WindshieldCheck", "GreenLightAlert"};
+  QString subParentOwner;   // which section a sub-section returns to when closed ("reminders" or the speed limit controller)
   std::vector<FrogPilotDualParamControl*> smartEcoBandRows;
   std::vector<QWidget*> smartEcoBandHeaders;
   // Smart Eco fork: the season that's "Not in use" is grayed out; tap its red "Not in use" 3 times quickly to unlock

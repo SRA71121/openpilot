@@ -1436,7 +1436,7 @@ class Controls:
     self.frogpilot_variables.conditional_experimental_mode = self.params.get_bool("ConditionalExperimental")
 
     custom_alerts = self.params.get_bool("CustomAlerts")
-    self.green_light_alert = custom_alerts and self.params.get_bool("GreenLightAlert")
+    self.green_light_alert = self.params.get_bool("GreenLightAlert")
     self.lead_departing_alert = custom_alerts and self.params.get_bool("LeadDepartingAlert")
     self.loud_blindspot_alert = custom_alerts and self.params.get_bool("LoudBlindspotAlert")
 

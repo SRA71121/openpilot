@@ -121,6 +121,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"SmartEcoGlideBand", "Glide Above Set Speed", "How far above your set speed Highway Glide may let the car coast before regen holds it.", ""},
     {"SmartEcoSagBand", "Allowed Slowdown On Climbs", "How far below your set speed the Power Ceiling may let the car slow on a hill before it holds speed anyway.", ""},
 
+    {"DriverReminders", "Driver Reminders", "Everything that reminds you about your driving, in one place: turn signal, high beams, following distance, windshield view and green lights. Each one has its own on/off switch.", "../frogpilot/assets/toggle_icons/icon_light.png"},
     {"TurnSignalReminder", "Turn Signal Reminder", "Shows an amber \"Turn signal is still on\" banner with a flashing arrow, and one soft chime, when your signal is still on 5 seconds after a lane change or turn, or after about 20 seconds of signaling above 25 mph with no lane change. Quiet when slow or waiting to turn; clears when you cancel the signal.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
     {"HighBeamReminderOn", "High Beam Reminder", "One soft chime and a 5-second banner. Day, driving or parked: \"High beams are on\" after 3 seconds. Night in Park: \"Turn on automatic high beams\" after 3 seconds. Night while driving: \"Turn on automatic high beams\" when they stay on for 4 seconds with a car close ahead. Once each time the high beams are switched on; a quick flash-to-pass never counts. It never touches the lights.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
     {"FollowWarning", "Following Too Close Reminder", "Two steps, whether openpilot is engaged, on Always On Lateral, or off. Yellow: the gap stays under your setting for 2 seconds. Red: the gap drops under the red setting, or you're closing fast enough to hit in under 2.5 seconds. Accelerating hard toward the car ahead skips the wait. Alert only: it never steers, brakes or slows the car. Quiet with your turn signal on.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
@@ -131,6 +132,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
 
     {"WindshieldCheck", "Windshield View Check", "Watches the road camera for a fogged or blocked windshield. When the view stays blurry, a yellow warning comes up with one chime, stays on screen until the view clears, and openpilot can't be engaged until then. "
                         "Heavy fog outside can set it off too, since the camera can't tell the difference.\n\nTurn this off if something stuck on the glass in front of the camera (like a bug) keeps setting it off.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
+    {"GreenLightAlert", "Green Light Alert", "Get an alert when a traffic light changes from red to green. Follows only this switch.", "../frogpilot/assets/toggle_icons/icon_green_light.png"},
 
     {"SpeedLimitController", "Speed Limit Controller", "Automatically adjust vehicle speed to match speed limits using 'Open Street Map's, 'Navigate On openpilot', or your car's dashboard (TSS2 Toyotas only).", "../assets/offroad/icon_speed_limit.png"},
     {"SLCControls", "Controls Settings", "Manage settings for the controls.", ""},
@@ -551,10 +553,21 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         lockInactiveSeason(true);   // every time the section opens, the off-season starts locked again
       });
       toggle = smartEcoToggle;
+    } else if (param == "DriverReminders") {
+      // Smart Eco fork: one place for every driver reminder (manage only - each reminder keeps its own switch)
+      FrogPilotParamManageControl *remindersToggle = new FrogPilotParamManageControl(param, title, desc, icon, this, true);
+      QObject::connect(remindersToggle, &FrogPilotParamManageControl::manageButtonClicked, this, [this]() {
+        parentToggleClicked();
+        for (auto &[reminder_key, reminder_toggle] : toggles) {
+          reminder_toggle->setVisible(driverRemindersKeys.find(reminder_key.c_str()) != driverRemindersKeys.end());
+        }
+      });
+      toggle = remindersToggle;
     } else if (param == "FollowWarning") {
       FrogPilotParamManageControl *followToggle = new FrogPilotParamManageControl(param, title, desc, icon, this);
       QObject::connect(followToggle, &FrogPilotParamManageControl::manageButtonClicked, this, [this]() {
-        parentToggleClicked();
+        subParentOwner = "reminders";
+        subParentToggleClicked();
         for (auto &[follow_key, follow_toggle] : toggles) {
           follow_toggle->setVisible(followWarningKeys.find(follow_key.c_str()) != followWarningKeys.end());
         }
@@ -858,6 +871,7 @@ void FrogPilotControlsPanel::hideSubToggles() {
     bool subToggles = aolKeys.find(key.c_str()) != aolKeys.end() ||
                       smartEcoKeys.find(key.c_str()) != smartEcoKeys.end() ||
                       followWarningKeys.find(key.c_str()) != followWarningKeys.end() ||
+                      driverRemindersKeys.find(key.c_str()) != driverRemindersKeys.end() ||
                       conditionalExperimentalKeys.find(key.c_str()) != conditionalExperimentalKeys.end() ||
                       experimentalModeActivationKeys.find(key.c_str()) != experimentalModeActivationKeys.end() ||
                       fireTheBabysitterKeys.find(key.c_str()) != fireTheBabysitterKeys.end() ||
@@ -880,9 +894,10 @@ void FrogPilotControlsPanel::hideSubToggles() {
 void FrogPilotControlsPanel::hideSubSubToggles() {
   slcPriorityButton->setVisible(false);
 
+  const std::set<QString> &backTo = subParentOwner == "reminders" ? driverRemindersKeys : speedLimitControllerKeys;
+  subParentOwner.clear();
   for (auto &[key, toggle] : toggles) {
-    bool isVisible = speedLimitControllerKeys.find(key.c_str()) != speedLimitControllerKeys.end();
-    toggle->setVisible(isVisible);
+    toggle->setVisible(backTo.find(key.c_str()) != backTo.end());
   }
 
   closeSubParentToggle();

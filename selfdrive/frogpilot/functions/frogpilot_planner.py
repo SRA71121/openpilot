@@ -346,8 +346,7 @@ class FrogPilotPlanner:
       self.cem.update_frogpilot_params(self.is_metric, params)
       params.put_bool("ExperimentalMode", True)
 
-    custom_alerts = params.get_bool("CustomAlerts")
-    self.green_light_alert = custom_alerts and params.get_bool("GreenLightAlert")
+    self.green_light_alert = params.get_bool("GreenLightAlert")
     if self.green_light_alert and not self.conditional_experimental_mode:
       self.cem.update_frogpilot_params(self.is_metric, params)
 

@@ -1,3 +1,5 @@
+#include <QHBoxLayout>
+#include <QLabel>
 #include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -608,6 +610,24 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         }
         addItem(header);
         smartEcoBandHeaders.push_back(header);
+        // column header, once per season: which number is the floor and which is the ceiling
+        {
+          QWidget *cols = new QWidget(this);
+          QHBoxLayout *cl = new QHBoxLayout(cols);
+          cl->setContentsMargins(40, 0, 40, 0);
+          auto colLabel = [&](const QString &text, Qt::Alignment align, int stretch) {
+            QLabel *l = new QLabel(text, cols);
+            l->setAlignment(align | Qt::AlignVCenter);
+            l->setStyleSheet("color: #A0A0A8; font-size: 38px; font-weight: 500;");
+            cl->addWidget(l, stretch);
+          };
+          colLabel(tr("Band"), Qt::AlignLeft, 2);
+          colLabel(tr("Min kW"), Qt::AlignCenter, 4);
+          colLabel(tr("Speed"), Qt::AlignCenter, 3);
+          colLabel(tr("Max kW"), Qt::AlignCenter, 4);
+          addItem(cols);
+          smartEcoBandHeaders.push_back(cols);
+        }
         for (const auto &[i, name] : bandNames) {
           FrogPilotParamValueControl *bandMin = new FrogPilotParamValueControl(QString("%1%2Min").arg(prefix).arg(i), name,
                                                                                "Lower end of the eco range for this speed band.", "",

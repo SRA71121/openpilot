@@ -590,7 +590,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
       // set matches the date (winter = November through March); the active set is labeled.
       // short name on the left; the band's speeds sit between its two power numbers so it's clear what you're changing
       const std::vector<std::pair<int, QString>> bandNames {
-        {1, "Res"}, {2, "City"}, {3, "Cty Hwy"}, {4, "Hwy"}, {5, "HS"}};
+        {1, "Res"}, {2, "City"}, {3, "Co Hwy"}, {4, "Hwy"}, {5, "HS"}};
       const std::map<int, QString> bandSpeeds {{1, "(0-20 mph)"}, {2, "(20-40 mph)"}, {3, "(40-55 mph)"}, {4, "(55-70 mph)"}, {5, "(70+ mph)"}};
       const bool winterNow = QList<int>{11, 12, 1, 2, 3}.contains(QDate::currentDate().month());
       const std::vector<std::tuple<QString, QString, bool>> seasons {

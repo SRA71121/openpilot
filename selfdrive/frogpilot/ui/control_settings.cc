@@ -586,8 +586,9 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     } else if (param == "SmartEcoSagBand") {
       // Smart Eco fork: per-band kW ranges (min / max), one set for summer and one for winter. The car uses whichever
       // set matches the date (winter = November through March); the active set is labeled.
+      // short name, with its speeds on a second line so it's clear which band you're changing
       const std::vector<std::pair<int, QString>> bandNames {
-        {1, "Res 0-20"}, {2, "City 20-40"}, {3, "Cty Hwy 40-55"}, {4, "Hwy 55-70"}, {5, "HS 70+"}};
+        {1, "Res\n(0-20 mph)"}, {2, "City\n(20-40 mph)"}, {3, "Cty Hwy\n(40-55 mph)"}, {4, "Hwy\n(55-70 mph)"}, {5, "HS\n(70+ mph)"}};
       const bool winterNow = QList<int>{11, 12, 1, 2, 3}.contains(QDate::currentDate().month());
       const std::vector<std::tuple<QString, QString, bool>> seasons {
         {"SmartEcoS", tr("Summer ceilings (April - October)"), !winterNow},
@@ -607,7 +608,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         addItem(header);
         smartEcoBandHeaders.push_back(header);
         for (const auto &[i, name] : bandNames) {
-          FrogPilotParamValueControl *bandMin = new FrogPilotParamValueControl(QString("%1%2Min").arg(prefix).arg(i), name + " min",
+          FrogPilotParamValueControl *bandMin = new FrogPilotParamValueControl(QString("%1%2Min").arg(prefix).arg(i), name,
                                                                                "Lower end of the eco range for this speed band.", "",
                                                                                0, 60, std::map<int, QString>(), this, false, " kW", 1, 0.5);
           FrogPilotParamValueControl *bandMax = new FrogPilotParamValueControl(QString("%1%2Max").arg(prefix).arg(i), " max",

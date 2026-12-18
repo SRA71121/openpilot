@@ -91,7 +91,7 @@ class TestPhoneNotify(unittest.TestCase):
     n.add_guide(0, pn.LOAD_TEST, "LOAD STEPS")
     n.update(1, {})
     m = n.due_to_send(1)
-    self.assertEqual((m["title"], m["body"]), ("Battery Load Test Guide", "LOAD STEPS"))
+    self.assertEqual((m["title"], m["body"]), ("12V Load Test Notes", "LOAD STEPS"))
     n.result(1, True)
     self.assertEqual(n.sent, [])
 

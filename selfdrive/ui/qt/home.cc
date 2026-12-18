@@ -151,7 +151,7 @@ void HomeWindow::promptRestTest(bool in_park) {
                              tr("Tonight, charge the 12V with a battery charger.") + "</span><br><br>" +
                              "<span style=\"font-weight:400; font-size:54px; background-color:#FFD000; color:#000000;\">&nbsp;<b style=\"color:#D00000;\">" +
                              tr("DON'T") + "</b> " + tr("plug in the car while the 12V charger is charging.") + "&nbsp;</span>",
-                             tr("Read the Guide"), tr("OK"), false, this);
+                             tr("Read the Notes"), tr("OK"), false, this);
       if (dlg.exec()) {
         battery_guides::show(battery_guides::CHARGING, this);
       }

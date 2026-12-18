@@ -1,6 +1,6 @@
 #pragma once
 
-// Smart Eco fork: the 12V Charging Guide and the Battery Load Test Guide.
+// Smart Eco fork: the 12V Charging Notes and the 12V Load Test Notes.
 // Shown in a scrollable pop-up from Settings, Service, Monthly vehicle check and from the night-before reminder.
 
 #include <QPushButton>
@@ -39,14 +39,14 @@ inline QString warningBlock(bool phone = false) {
 }
 
 inline QString disclaimer(bool phone = false) {
-  return (phone ? QString("<br>") : QString("<span style=\"font-size:36px; color:#9A9A9A;\">")) + "This guide is general information, not professional advice. Always follow the "
-         "instructions from your battery charger's maker and your vehicle's owner's manual; if they differ from this guide, follow "
+  return (phone ? QString("<br>") : QString("<span style=\"font-size:36px; color:#9A9A9A;\">")) + "These notes are general information, not professional advice. Always follow the "
+         "instructions from your battery charger's maker and your vehicle's owner's manual; if they differ from these notes, follow "
          "them. You are responsible for working safely. If you're not sure about any step, have a professional do it." +
          (phone ? QString() : QString("</span>"));
 }
 
 inline QString chargingGuide(bool phone = false) {
-  return heading("12V Charging Guide", phone) + "<br>" + warningBlock(phone) +
+  return heading("12V Charging Notes", phone) + "<br>" + warningBlock(phone) +
          mark("<b>Don't plug in your vehicle's high-voltage charger while the 12V charger is charging the battery.</b>", phone) + "<br><br>" +
          "Plugging in your vehicle's high-voltage charger <b>DOES NOT</b> fully charge the 12V accessory battery. "
          "(That's why you need to charge it with a battery charger before any testing takes place.)<br><br>" +
@@ -55,7 +55,7 @@ inline QString chargingGuide(bool phone = false) {
          "2. Make sure the battery charger is unplugged from the wall and turned off.<br><br>" +
          heading("Before you connect: check for corrosion", phone) +
          "Look at both battery posts and both cable clamps. White, green or blue crust, or dull, pitted metal, means they need cleaning. "
-         "Cleaning means disconnecting the battery, so follow Step 2 of the Battery Load Test Guide to do it safely. "
+         "Cleaning means disconnecting the battery, so follow Step 2 of the 12V Load Test Notes to do it safely. "
          "Clean contact matters: a dirty connection can make a good battery look weak.<br><br>"
          "3. Connect the charger's <b style=\"color:#FF2D2D;\">red</b> clamp to the battery's <b>positive (+)</b> post.<br><br>"
          "4. Connect the charger's <b>black</b> clamp to bare, unpainted metal on the car's frame or engine-bay bracket, "
@@ -69,13 +69,13 @@ inline QString chargingGuide(bool phone = false) {
 }
 
 inline QString loadTestGuide(bool phone = false) {
-  return heading("Battery Load Test Guide", phone) + "<br>" + warningBlock(phone) +
+  return heading("12V Load Test Notes", phone) + "<br>" + warningBlock(phone) +
          heading("Why it can't be tested in the car like a gas car", phone) +
          mark("In an EV, the car's DC-DC converter charges the 12V battery whenever the car is on, including during a test. "
               "That can hide a weak battery, and the test may make the car log faults.", phone) + "<br>"
          "The battery has to come out of the car to be load tested.<br><br>" +
          heading("Step 1: Charge it fully first", phone) +
-         "Follow the 12V Charging Guide the night before. A battery that isn't fully charged can fail a load test even when it's fine.<br><br>" +
+         "Follow the 12V Charging Notes the night before. A battery that isn't fully charged can fail a load test even when it's fine.<br><br>" +
          heading("Step 2: Remove the battery", phone) +
          "1. Take off rings, watches, and metal jewelry.<br><br>"
          "2. Turn the car off, unplug the high-voltage charger, and close the doors. Wait at least 10 minutes so the car's systems go to sleep.<br><br>"
@@ -114,7 +114,7 @@ inline QString loadTestGuide(bool phone = false) {
 
 // Setup steps for Phone notifications (Settings, Service). Shown on the comma only.
 inline QString phoneSetupGuide() {
-  return heading("Phone Notifications: How to Set Up") + "<br>" +
+  return heading("Phone Setup Notes") + "<br>" +
          "<b>1. Get the free ntfy app on your phone.</b><br>"
          "&bull; Android: open the Google Play Store and search <b>ntfy</b>.<br>"
          "&bull; iPhone: open the App Store and search <b>ntfy</b>.<br>"

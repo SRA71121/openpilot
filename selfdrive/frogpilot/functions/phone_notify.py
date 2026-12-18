@@ -27,7 +27,7 @@ ON_SCREEN = "Details are on the comma's screen."
 MAX_BYTES = 3900      # ntfy takes about 4,000 bytes per message; longer guides go out in parts
 
 CHARGING, LOAD_TEST, CODES = "charging", "load_test", "codes"
-GUIDE_NAMES = {CHARGING: "12V Charging Guide", LOAD_TEST: "Battery Load Test Guide", CODES: "Trouble codes"}
+GUIDE_NAMES = {CHARGING: "12V Charging Notes", LOAD_TEST: "12V Load Test Notes", CODES: "Trouble codes"}
 
 # which guide rides along with each 12V reminder (the plain-text guides come from the UI)
 ALERT_GUIDE = {
@@ -68,7 +68,7 @@ def is_manual(key: str) -> bool:
 
 def battery_body(guide_text: str) -> str:
   if guide_text:
-    return "Your car's 12V battery needs your attention. The guide is below.\n\n" + guide_text
+    return "Your car's 12V battery needs your attention. The notes are below.\n\n" + guide_text
   return "Your car's 12V battery needs your attention. " + ON_SCREEN
 
 

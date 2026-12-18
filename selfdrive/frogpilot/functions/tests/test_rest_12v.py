@@ -234,7 +234,7 @@ class TestRest(unittest.TestCase):
     self.assertEqual(res["verdict"], r12.LOAD_TEST)
     self.assertFalse(t.confirm_needed)
     self.assertEqual(r12.status_line(t), "Last: Get it load tested")
-    self.assertIn("Battery Load Test Guide", r12.meaning_line(t))
+    self.assertIn("12V Load Test Notes", r12.meaning_line(t))
     self.assertIsNotNone(t.normal())                   # rows without readings don't break the baseline
 
   def test_warm_test_too_cold(self):

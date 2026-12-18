@@ -1,6 +1,7 @@
 #include "selfdrive/frogpilot/ui/maintenance_settings.h"
 
 #include <algorithm>
+#include <functional>
 
 #include <QColor>
 #include <QDateTime>
@@ -153,6 +154,7 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   };
   groupRow("monthly", tr("Monthly vehicle check"), false);   // fluids, kit, tires, visibility and the 12V battery: always shown
   groupRow("notify", tr("Phone notifications"), false);
+  groupRow("notes", tr("Notes"), false)->setStatus(tr("12V charging, 12V load test, phone setup"), false);   // every Notes page in one place, always shown
 
   auto heading = [&](const QString &group, const QString &text, bool sub = false) {
     QLabel *h = new QLabel(text, this);
@@ -408,22 +410,6 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   addItem(chargedButton);
   refreshLastCharge();
 
-  // Smart Eco fork: saved guides, scrollable
-  chargeGuideButton = new ButtonControl(tr("12V Charging Guide"), tr("READ"),
-    tr("How to fully charge the 12V battery with a battery charger before a test, and again after."));
-  QObject::connect(chargeGuideButton, &ButtonControl::clicked, [this]() { battery_guides::show(battery_guides::CHARGING, this); });
-  addItem(chargeGuideButton);
-
-  loadGuideButton = new ButtonControl(tr("Battery Load Test Guide"), tr("READ"),
-    tr("How to remove the 12V battery safely, get it load tested out of the car, and put it back."));
-  QObject::connect(loadGuideButton, &ButtonControl::clicked, [this]() { battery_guides::show(battery_guides::LOAD_TEST, this); });
-  addItem(loadGuideButton);
-  batteryItems.push_back(newBatteryButton);
-  batteryItems.push_back(restTestButton);
-  batteryItems.push_back(chargedButton);
-  batteryItems.push_back(chargeGuideButton);
-  batteryItems.push_back(loadGuideButton);
-
   MaintRow *load = new MaintRow(tr("12V load test"), "", this);
   addItem(load);
   rows["loadtest"] = load;
@@ -434,12 +420,33 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   QObject::connect(load->addButton(tr("Fail"), false), &QPushButton::clicked, [this]() {
     confirmDone(tr("Log a failed 12V load test today?"), tr("Log it"), "loadtest:fail");
   });
+  // Smart Eco fork: Notes for this section, scrollable (all Notes are also listed together at the bottom of Service)
+  QLabel *battNotesHeading = new QLabel(tr("Notes"), this);
+  battNotesHeading->setStyleSheet("font-size: 46px; font-weight: 600; color: #C8C8C8; padding-top: 20px;");
+  addItem(battNotesHeading);
+  batteryItems.push_back(battNotesHeading);
+
+  chargeGuideButton = new ButtonControl(tr("12V Charging Notes"), tr("READ"),
+    tr("How to fully charge the 12V battery with a battery charger before a test, and again after."));
+  QObject::connect(chargeGuideButton, &ButtonControl::clicked, [this]() { battery_guides::show(battery_guides::CHARGING, this); });
+  addItem(chargeGuideButton);
+
+  loadGuideButton = new ButtonControl(tr("12V Load Test Notes"), tr("READ"),
+    tr("How to remove the 12V battery safely, get it load tested out of the car, and put it back."));
+  QObject::connect(loadGuideButton, &ButtonControl::clicked, [this]() { battery_guides::show(battery_guides::LOAD_TEST, this); });
+  addItem(loadGuideButton);
+  batteryItems.push_back(newBatteryButton);
+  batteryItems.push_back(restTestButton);
+  batteryItems.push_back(chargedButton);
+  batteryItems.push_back(chargeGuideButton);
+  batteryItems.push_back(loadGuideButton);
+
   for (QWidget *w : batteryItems) groups["monthly"].push_back(w);
 
   heading("notify", tr("Phone notifications"));
   // Phone notifications (phone_notifyd): one push per new service reminder, through the free ntfy app
   notifyRow = new MaintRow(tr("Phone notifications"), "PhoneNotify", this, tr("Off"));
-  QObject::connect(notifyRow->addButton(tr("How to Set Up"), false, true), &QPushButton::clicked, [this]() {
+  QObject::connect(notifyRow->addButton(tr("Setup Notes"), false, true), &QPushButton::clicked, [this]() {
     ConfirmationDialog::rich(battery_guides::phoneSetupGuide(), this);
   });
   QObject::connect(notifyRow->addButton(tr("Set Up"), false), &QPushButton::clicked, [this]() {
@@ -463,6 +470,21 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   });
   addItem(notifyRow);
   groups["notify"].push_back(notifyRow);
+
+  // All Notes together (the same pages as in each section, so they're easy to find)
+  heading("notes", tr("Notes"));
+  auto noteButton = [&](const QString &title, const QString &desc, std::function<void()> open) {
+    ButtonControl *b = new ButtonControl(title, tr("READ"), desc);
+    QObject::connect(b, &ButtonControl::clicked, open);
+    addItem(b);
+    groups["notes"].push_back(b);
+  };
+  noteButton(tr("12V Charging Notes"), tr("How to fully charge the 12V battery with a battery charger before a test, and again after."),
+             [this]() { battery_guides::show(battery_guides::CHARGING, this); });
+  noteButton(tr("12V Load Test Notes"), tr("How to remove the 12V battery safely, get it load tested out of the car, and put it back."),
+             [this]() { battery_guides::show(battery_guides::LOAD_TEST, this); });
+  noteButton(tr("Phone Setup Notes"), tr("How to get service reminders and these notes on your phone with the free ntfy app."),
+             [this]() { ConfirmationDialog::rich(battery_guides::phoneSetupGuide(), this); });
 
   timer = new QTimer(this);
   QObject::connect(timer, &QTimer::timeout, this, &FrogPilotMaintenancePanel::refresh);

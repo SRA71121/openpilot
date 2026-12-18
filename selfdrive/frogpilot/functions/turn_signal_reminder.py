@@ -3,12 +3,12 @@
 Shows an amber "Turn signal is still on" banner (plus one soft chime) when the turn signal was left on:
   - 5 s after a lane change finished, or
   - 5 s after a turn, once the wheel is back near straight, or
-  - after ~20 s of signaling above 25 mph with no lane change or turn at all.
+  - after ~10 s of signaling above 25 mph with no lane change or turn at all.
 Quiet when stopped or slow (waiting to turn), and it clears the moment the signal goes off.
 """
 MPH = 0.44704
 AFTER_S = 5.0            # signal still on this long after the lane change / turn is done
-CRUISE_S = 20.0          # signaling this long at speed with nothing happening
+CRUISE_S = 10.0          # signaling this long at speed with nothing happening (Dec 18: was 20)
 CRUISE_SPEED = 25 * MPH
 MOVING_SPEED = 15 * MPH  # after a lane change or turn: remind once moving at a normal pace
 TURN_DEG = 45.0          # steering angle that counts as "turning"

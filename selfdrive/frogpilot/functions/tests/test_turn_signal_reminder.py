@@ -35,7 +35,7 @@ class TestTurnSignalReminder(unittest.TestCase):
 
   def test_cruising_with_signal_left_on(self):
     r = TurnSignalReminder()
-    self.assertFalse(run(r, 19.5, v=40 * MPH))
+    self.assertFalse(run(r, 9.5, v=40 * MPH))
     self.assertTrue(run(r, 0.6, v=40 * MPH))
 
   def test_waiting_at_light_does_not_count(self):

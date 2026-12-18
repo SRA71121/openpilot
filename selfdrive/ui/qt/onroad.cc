@@ -2523,18 +2523,23 @@ void AnnotatedCameraWidget::drawPassingAlert(QPainter &p) {
 }
 
 // Smart Eco fork: soft amber banner with a turn-signal-green arrow pointing the way the signal is blinking
+// Smart Eco fork: driver reminder banners sit across the top of the screen
+static constexpr int REMINDER_TOP = 25;
+static constexpr int REMINDER_H = 240;
+
 void AnnotatedCameraWidget::drawTurnSignalReminder(QPainter &p) {
   const auto cs = (*uiState()->sm)["carState"].getCarState();
   const bool right = cs.getRightBlinker() && !cs.getLeftBlinker();
   p.save();
-  const int bw = std::min(width() - 200, 1300);
-  const QRect r((width() - bw) / 2, height() - 190 - 280, bw, 190);
+  // Dec 18: big, across the very top of the screen (over the speed) so openpilot's own alerts at the bottom stay readable
+  const int bw = std::min(width() - 160, 1700);
+  const QRect r((width() - bw) / 2, REMINDER_TOP, bw, REMINDER_H);
   p.setPen(Qt::NoPen);
   p.setBrush(QColor(0xE0, 0x9A, 0x3A));
-  p.drawRoundedRect(r, 30, 30);
+  p.drawRoundedRect(r, 40, 40);
 
   // arrow, outlined so the green reads on amber
-  const int ax = right ? r.right() - 110 : r.left() + 110;
+  const int ax = right ? r.right() - 130 : r.left() + 130;
   const int ay = r.center().y();
   const int d = right ? 1 : -1;
   QPolygon arrow;
@@ -2547,8 +2552,8 @@ void AnnotatedCameraWidget::drawTurnSignalReminder(QPainter &p) {
   p.drawPolygon(arrow);
 
   p.setPen(QColor(0x1E, 0x1E, 0x1E));
-  p.setFont(InterFont(80, QFont::Bold));
-  p.drawText(r.adjusted(right ? 0 : 120, 0, right ? -120 : 0, 0), Qt::AlignCenter, tr("Turn signal is still on"));
+  p.setFont(InterFont(95, QFont::Bold));
+  p.drawText(r.adjusted(right ? 0 : 140, 0, right ? -140 : 0, 0), Qt::AlignCenter, tr("Turn signal is still on"));
   p.restore();
 }
 
@@ -2556,15 +2561,15 @@ void AnnotatedCameraWidget::drawTurnSignalReminder(QPainter &p) {
 // turn signal banner so both can show at once.
 void AnnotatedCameraWidget::drawHighBeamReminder(QPainter &p) {
   p.save();
-  // Dec 18: bigger, across the middle of the screen (not full screen) so it gets noticed
+  // Dec 18: big, across the very top of the screen (over the speed); below the turn signal banner if both show
   const int bw = std::min(width() - 160, 1700);
-  const int bh = 320;
-  const QRect r((width() - bw) / 2, (height() - bh) / 2, bw, bh);
+  const int top = REMINDER_TOP + (scene.turn_signal_still_on && !scene.passing_alongside ? REMINDER_H + 20 : 0);
+  const QRect r((width() - bw) / 2, top, bw, REMINDER_H);
   p.setPen(Qt::NoPen);
   p.setBrush(QColor(0x2F, 0x6F, 0xDB, 235));
   p.drawRoundedRect(r, 40, 40);
   p.setPen(Qt::white);
-  p.setFont(InterFont(100, QFont::Bold));
+  p.setFont(InterFont(95, QFont::Bold));
   p.drawText(r, Qt::AlignCenter, scene.high_beam_reminder == 1 ? tr("High beams are on") : tr("Turn on automatic high beams"));
   p.restore();
 }

@@ -225,6 +225,7 @@ private:
   void drawPassingAlert(QPainter &p);
   void drawTurnSignalReminder(QPainter &p);
   void drawHighBeamReminder(QPainter &p);
+  void drawSeatbeltWatch(QPainter &p);
   void drawLaneHold(QPainter &p);
   void drawTurnSignals(QPainter &p);
 

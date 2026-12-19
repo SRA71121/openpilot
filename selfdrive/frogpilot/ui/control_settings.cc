@@ -5,6 +5,7 @@
 #include <QJsonObject>
 
 #include "selfdrive/frogpilot/ui/control_settings.h"
+#include "selfdrive/ui/qt/widgets/input.h"
 
 FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPilotListWidget(parent) {
   const std::vector<std::tuple<QString, QString, QString, QString>> controlToggles {
@@ -128,7 +129,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"SmartEcoGlideBand", "Glide Above Set Speed", "How far above your set speed Highway Glide may let the car coast before regen holds it.", ""},
     {"SmartEcoSagBand", "Allowed Slowdown On Climbs", "How far below your set speed the Power Ceiling may let the car slow on a hill before it holds speed anyway.", ""},
 
-    {"DriverReminders", "Driver Reminders", "Everything that reminds you about your driving, in one place: turn signal, high beams, following distance, windshield view and green lights. Each one has its own on/off switch.", "../frogpilot/assets/toggle_icons/icon_light.png"},
+    {"DriverReminders", "Driver Reminders", "Everything that reminds you about your driving, in one place: turn signal, high beams, following distance, windshield view, seatbelts and green lights. Each one has its own on/off switch.", "../frogpilot/assets/toggle_icons/icon_light.png"},
     {"TurnSignalReminder", "Turn Signal Reminder", "Shows an amber \"Turn signal is still on\" banner with a flashing arrow, and one soft chime, when your signal is still on 5 seconds after a lane change or turn, or after about 10 seconds of signaling above 25 mph with no lane change. Quiet when slow or waiting to turn; clears when you cancel the signal.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
     {"HighBeamReminderOn", "High Beam Reminder", "One soft chime and a 5-second banner; it never touches the lights. Day: \"High beams on\" after 3 seconds. Night with automatic high beams on: never. Night with manual high beams: a car close ahead for 3 seconds shows \"Vehicle ahead, high beams on. Please use automatic high beams to avoid blinding other drivers\"; on for 60 seconds with no car ahead (or 3 seconds in Park) shows \"High beams on. Please use automatic high beams\". The comma sees cars ahead in your lane, not oncoming cars. A quick flash-to-pass never counts.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
     {"FollowWarning", "Following Too Close Reminder", "Two steps, whether openpilot is engaged, on Always On Lateral, or off. Yellow: the gap stays under your setting for 2 seconds. Red: the gap drops under the red setting, or you're closing fast enough to hit in under 2.5 seconds. Accelerating hard toward the car ahead skips the wait. Alert only: it never steers, brakes or slows the car. Quiet with your turn signal on.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
@@ -139,6 +140,8 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
 
     {"WindshieldCheck", "Windshield View Check", "Watches the road camera for a fogged or blocked windshield. When the view stays blurry, a yellow warning comes up with one chime, stays on screen until the view clears, and openpilot can't be engaged until then. "
                         "Heavy fog outside can set it off too, since the camera can't tell the difference.\n\nTurn this off if something stuck on the glass in front of the camera (like a bug) keeps setting it off.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
+    {"SeatbeltWatch", "Seatbelt Watch", "Just for fun. If the driver or the front passenger takes their seatbelt off while moving, a red banner calls them out by name, the seat flashes, and the driver camera fills the screen for 10 seconds so they see themselves. Then the road view comes back and the banner stays until the belt clicks in. One chime.\n\nOnly the two front belts are reported by the car. The car can't tell if anyone is in the passenger seat, so the passenger door is the clue: riding alone, it never goes off. Display only; it never touches the car.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
+    {"SeatbeltStyle", "Banner Style", "\"What are you doing, Dave?\" with your names, or \"Skynet has become self-aware\".", ""},
     {"GreenLightAlert", "Green Light Alert", "Get an alert when a traffic light changes from red to green. Follows only this switch.", "../frogpilot/assets/toggle_icons/icon_green_light.png"},
 
     {"SpeedLimitController", "Speed Limit Controller", "Automatically adjust vehicle speed to match speed limits using 'Open Street Map's, 'Navigate On openpilot', or your car's dashboard (TSS2 Toyotas only).", "../assets/offroad/icon_speed_limit.png"},
@@ -586,6 +589,22 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         }
       });
       toggle = followToggle;
+    } else if (param == "SeatbeltWatch") {
+      FrogPilotParamManageControl *seatbeltToggle = new FrogPilotParamManageControl(param, title, desc, icon, this);
+      QObject::connect(seatbeltToggle, &FrogPilotParamManageControl::manageButtonClicked, this, [this]() {
+        subParentOwner = "reminders";
+        subParentToggleClicked();
+        for (auto &[sb_key, sb_toggle] : toggles) {
+          sb_toggle->setVisible(seatbeltWatchKeys.find(sb_key.c_str()) != seatbeltWatchKeys.end());
+        }
+        for (ButtonControl *row : seatbeltNameRows) {
+          row->setVisible(true);
+        }
+      });
+      toggle = seatbeltToggle;
+    } else if (param == "SeatbeltStyle") {
+      std::vector<QString> styleOptions{tr("What are you doing"), tr("Skynet")};
+      toggle = new FrogPilotButtonParamControl(param, title, desc, icon, styleOptions);
     } else if (param == "FollowWarningGap" || param == "FollowWarningRedGap") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 0.5, 2.0, std::map<int, QString>(), this, false, " s", 1, 0.1);
     } else if (param == "FollowWarningSpeed") {
@@ -700,6 +719,34 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     QObject::connect(static_cast<FrogPilotParamManageControl*>(toggle), &FrogPilotParamManageControl::manageButtonClicked, this, [this]() {
       update();
     });
+  }
+
+  // Smart Eco fork: Seatbelt Watch names (typed in, shown on the banner)
+  const std::vector<std::tuple<QString, QString, QString, QString>> seatbeltNames {
+    {"SeatbeltDriverName", tr("Driver Name"), tr("Shown as \"What are you doing, <name>?\" when the driver's belt comes off."), "Dave"},
+    {"SeatbeltPassengerName", tr("Passenger Name"), tr("Shown when the front passenger's belt comes off."), "unknown passenger"},
+  };
+  for (const auto &[key, title, desc, fallback] : seatbeltNames) {
+    ButtonControl *nameRow = new ButtonControl(title, tr("EDIT"), desc);
+    const std::string k = key.toStdString();
+    const QString def = fallback;
+    auto refresh = [this, nameRow, k, def]() {
+      QString cur = QString::fromStdString(params.get(k)).trimmed();
+      nameRow->setValue(cur.isEmpty() ? def : cur);
+    };
+    refresh();
+    QObject::connect(nameRow, &ButtonControl::clicked, [this, k, prompt = title, refresh]() {
+      QString v = InputDialog::getText(prompt, this, tr("Up to 20 characters"), false, 1, QString::fromStdString(params.get(k)));
+      v = v.trimmed().left(20);
+      if (!v.isEmpty()) {
+        params.put(k, v.toStdString());
+        refresh();
+        updateToggles();
+      }
+    });
+    addItem(nameRow);
+    nameRow->setVisible(false);
+    seatbeltNameRows.push_back(nameRow);
   }
 
   QObject::connect(toggles["AlwaysOnLateralMain"], &ToggleControl::toggleFlipped, [this]() {
@@ -902,11 +949,15 @@ void FrogPilotControlsPanel::hideSubToggles() {
   for (QWidget *header : smartEcoBandHeaders) {
     header->setVisible(false);
   }
+  for (ButtonControl *row : seatbeltNameRows) {
+    row->setVisible(false);
+  }
 
   for (auto &[key, toggle] : toggles) {
     bool subToggles = aolKeys.find(key.c_str()) != aolKeys.end() ||
                       smartEcoKeys.find(key.c_str()) != smartEcoKeys.end() ||
                       followWarningKeys.find(key.c_str()) != followWarningKeys.end() ||
+                      seatbeltWatchKeys.find(key.c_str()) != seatbeltWatchKeys.end() ||
                       driverRemindersKeys.find(key.c_str()) != driverRemindersKeys.end() ||
                       conditionalExperimentalKeys.find(key.c_str()) != conditionalExperimentalKeys.end() ||
                       experimentalModeActivationKeys.find(key.c_str()) != experimentalModeActivationKeys.end() ||
@@ -930,6 +981,9 @@ void FrogPilotControlsPanel::hideSubToggles() {
 void FrogPilotControlsPanel::hideSubSubToggles() {
   slcPriorityButton->setVisible(false);
 
+  for (ButtonControl *row : seatbeltNameRows) {
+    row->setVisible(false);
+  }
   const std::set<QString> &backTo = subParentOwner == "reminders" ? driverRemindersKeys : speedLimitControllerKeys;
   subParentOwner.clear();
   for (auto &[key, toggle] : toggles) {

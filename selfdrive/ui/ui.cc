@@ -228,9 +228,9 @@ static void update_state(UIState *s) {
       scene.turn_signal_left = carState.getLeftBlinker();
       scene.turn_signal_right = carState.getRightBlinker();
     }
-    if (scene.driver_camera) {
-      scene.show_driver_camera = carState.getGearShifter() == cereal::CarState::GearShifter::REVERSE;
-    }
+    // FrogPilot reverse camera, or the Smart Eco Seatbelt Watch's first 10 s
+    scene.show_driver_camera = (scene.driver_camera && carState.getGearShifter() == cereal::CarState::GearShifter::REVERSE) ||
+                               scene.seatbelt_cam;
     if (scene.lead_info || scene.pedals_on_ui) {
       scene.acceleration = carState.getAEgo();
     }
@@ -288,6 +288,8 @@ static void update_state(UIState *s) {
     scene.turn_signal_still_on = false;
     scene.high_beam_reminder = 0;
     scene.lane_hold.clear();
+    scene.seatbelt_seats.clear();
+    scene.seatbelt_cam = false;
   } else if (sm.frame - pass_frame >= UI_FREQ / 5) {
     pass_frame = sm.frame;
     Params mem("/dev/shm/params");
@@ -296,6 +298,9 @@ static void update_state(UIState *s) {
     const std::string hb = mem.get("HighBeamReminder");
     scene.high_beam_reminder = hb == "day" ? 1 : hb == "nudge" ? 2 : hb == "lead" ? 3 : 0;
     scene.lane_hold = QString::fromStdString(mem.get("LaneHoldStatus"));
+    const QString sb = QString::fromStdString(mem.get("SeatbeltWatchStatus"));
+    scene.seatbelt_seats = sb.size() > 1 ? sb.left(sb.size() - 1) : QString();
+    scene.seatbelt_cam = sb.endsWith("1");
   }
 
   // Smart Eco fork: smooth the eco bar numbers so they follow the pedal within a few seconds without jumping on every
@@ -474,6 +479,11 @@ void ui_update_frogpilot_params(UIState *s) {
   scene.disable_smoothing_mtsc = params.getBool("DisableMTSCSmoothing");
   scene.disable_smoothing_vtsc = params.getBool("DisableVTSCSmoothing");
   scene.driver_camera = params.getBool("DriverCamera");
+  scene.seatbelt_style = params.getInt("SeatbeltStyle");
+  scene.seatbelt_driver_name = QString::fromStdString(params.get("SeatbeltDriverName")).trimmed();
+  scene.seatbelt_passenger_name = QString::fromStdString(params.get("SeatbeltPassengerName")).trimmed();
+  if (scene.seatbelt_driver_name.isEmpty()) scene.seatbelt_driver_name = "Dave";
+  if (scene.seatbelt_passenger_name.isEmpty()) scene.seatbelt_passenger_name = "unknown passenger";
   scene.experimental_mode_via_screen = params.getBool("ExperimentalModeViaScreen") && params.getBool("ExperimentalModeActivation");
   scene.fahrenheit = params.getBool("Fahrenheit");
 

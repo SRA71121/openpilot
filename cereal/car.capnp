@@ -146,6 +146,7 @@ struct CarEvent @0x9b1657f34caf3ad3 {
     windshieldObstructed @145;
     turnSignalStillOn @146;
     highBeamReminder @147;
+    seatbeltWatch @148;
 
     radarCanErrorDEPRECATED @15;
     communityFeatureDisallowedDEPRECATED @62;

@@ -1136,6 +1136,12 @@ EVENTS: Dict[int, Dict[str, Union[Alert, AlertCallbackType]]] = {
                         Priority.LOWEST, VisualAlert.none, AudibleAlert.prompt, 1.),
   },
 
+  EventName.seatbeltWatch: {
+    # sound only - the banner is drawn by the UI
+    ET.PERMANENT: Alert("", "", AlertStatus.normal, AlertSize.none,
+                        Priority.LOWEST, VisualAlert.none, AudibleAlert.prompt, 1.),
+  },
+
   EventName.greenLightWakeUp: {
     ET.PERMANENT: green_light_wakeup_alert,
   },

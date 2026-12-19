@@ -277,6 +277,10 @@ typedef struct UIScene {
   bool rain_auto = false;
   bool passing_alongside = false;
   QString lane_hold;   // Smart Eco fork: "L12" / "R9" while Lane Hold is holding, else empty
+  QString seatbelt_seats;              // Smart Eco fork: Seatbelt Watch "D" / "P" / "DP" while showing, else empty
+  bool seatbelt_cam = false;           // driver camera up for the first 10 s
+  int seatbelt_style = 0;              // 0 "What are you doing", 1 Skynet
+  QString seatbelt_driver_name, seatbelt_passenger_name;
   int high_beam_reminder = 0;          // Smart Eco fork: 1 day, 2 night nudge, 3 night vehicle ahead
   bool turn_signal_still_on = false;   // Smart Eco fork: amber "Turn signal is still on" banner   // Smart Eco fork: Passing Boost blind-spot emergency (red + yellow banners)
   bool brake_clean = false;

@@ -1653,13 +1653,16 @@ void AnnotatedCameraWidget::updateFrogPilotWidgets(QPainter &p) {
     if (scene.eco_regen_coach && scene.eco_alive && scene.eco_coach_frame > 0 && uiState()->sm->frame - scene.eco_coach_frame < 2 * UI_FREQ) {
       drawRegenCoach(p);
     }
-    if (scene.passing_alongside) {
-      drawPassingAlert(p);
-    } else if (scene.turn_signal_still_on) {
-      drawTurnSignalReminder(p);
-    }
-    if (scene.high_beam_reminder != 0 && !scene.passing_alongside) {
-      drawHighBeamReminder(p);
+    // Seatbelt Watch takes the top spot (drawn below); the turn signal and high beam banners wait until it's gone
+    if (scene.seatbelt_seats.isEmpty()) {
+      if (scene.passing_alongside) {
+        drawPassingAlert(p);
+      } else if (scene.turn_signal_still_on) {
+        drawTurnSignalReminder(p);
+      }
+      if (scene.high_beam_reminder != 0 && !scene.passing_alongside) {
+        drawHighBeamReminder(p);
+      }
     }
     if (scene.lane_hold.size() > 1) {
       drawLaneHold(p);
@@ -1677,6 +1680,9 @@ void AnnotatedCameraWidget::updateFrogPilotWidgets(QPainter &p) {
     if (scene.speed_limit_changed) {
       drawSLCConfirmation(p);
     }
+  }
+  if (!scene.seatbelt_seats.isEmpty() && !fullMapOpen) {
+    drawSeatbeltWatch(p);   // Smart Eco fork: also over the driver camera, so they see themselves with it
   }
 
   bool enableCompass = compass && !hideBottomIcons;
@@ -2589,14 +2595,53 @@ void AnnotatedCameraWidget::drawHighBeamReminder(QPainter &p) {
   p.restore();
 }
 
+// Smart Eco fork: Seatbelt Watch - red banner across the top, the seat line flashing, until the belt clicks in
+void AnnotatedCameraWidget::drawSeatbeltWatch(QPainter &p) {
+  static QElapsedTimer sb_blink;
+  if (!sb_blink.isValid()) sb_blink.start();
+  const bool lit = (sb_blink.elapsed() / 500) % 2 == 0;
+  const bool drv = scene.seatbelt_seats.contains('D'), pas = scene.seatbelt_seats.contains('P');
+  const bool skynet = scene.seatbelt_style == 1;
+
+  QString headline;
+  if (skynet) {
+    headline = tr("Skynet has become self-aware");
+  } else if (drv && pas) {
+    headline = tr("What are you two doing?");
+  } else {
+    headline = tr("What are you doing, %1?").arg(drv ? scene.seatbelt_driver_name : scene.seatbelt_passenger_name);
+  }
+  const QString word = skynet ? tr("UNBUCKLED") : tr("UNPLUGGED");
+  const QString seat = drv && pas ? tr("DRIVER & PASSENGER SEATBELTS %1").arg(word)
+                                  : (drv ? tr("DRIVER SEATBELT %1").arg(word) : tr("PASSENGER SEATBELT %1").arg(word));
+
+  p.save();
+  const int bw = std::min(width() - 160, 1700);
+  const QRect r((width() - bw) / 2, REMINDER_TOP, bw, REMINDER_H);
+  p.setPen(Qt::NoPen);
+  p.setBrush(QColor(0xA3, 0x2D, 0x2D, 240));
+  p.drawRoundedRect(r, 40, 40);
+  p.setPen(Qt::white);
+  p.setFont(InterFont(80, QFont::Bold));
+  p.drawText(QRect(r.x() + 30, r.y() + 22, r.width() - 60, 110), Qt::AlignCenter, headline);
+  p.setPen(lit ? QColor(Qt::white) : QColor(255, 255, 255, 60));
+  p.setFont(InterFont(56, QFont::Bold));
+  p.drawText(QRect(r.x() + 30, r.y() + 135, r.width() - 60, 80), Qt::AlignCenter, seat);
+  p.restore();
+}
+
 // Smart Eco fork: Lane Hold countdown - a slim strip across the top (it stays up for the whole hold, so it's half the
 // height of the reminder banners). Below any reminder banners that are showing.
 void AnnotatedCameraWidget::drawLaneHold(QPainter &p) {
   const bool left = scene.lane_hold.startsWith("L");
   const QString secs = scene.lane_hold.mid(1);
   int top = REMINDER_TOP;
-  if (scene.turn_signal_still_on && !scene.passing_alongside) top += REMINDER_H + 20;
-  if (scene.high_beam_reminder != 0 && !scene.passing_alongside) top += REMINDER_H + 20;
+  if (!scene.seatbelt_seats.isEmpty()) {
+    top += REMINDER_H + 20;
+  } else {
+    if (scene.turn_signal_still_on && !scene.passing_alongside) top += REMINDER_H + 20;
+    if (scene.high_beam_reminder != 0 && !scene.passing_alongside) top += REMINDER_H + 20;
+  }
   p.save();
   const int bw = std::min(width() - 400, 1100);
   const QRect r((width() - bw) / 2, top, bw, 120);

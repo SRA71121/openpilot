@@ -52,7 +52,9 @@ private:
   std::set<QString> qolKeys = {"DisableOnroadUploads", "HigherBitrate", "NavChill", "PauseLateralOnSignal", "ReverseCruise", "SetSpeedOffset"};
   std::set<QString> smartEcoKeys = {"SmartEcoScoreUI", "SmartEcoRegenCoach", "SmartEcoShowScore", "SmartEcoShowMotor", "SmartEcoShowEfficiency", "SmartEcoRegenCurves", "SmartEcoSmoothFollow", "SmartEcoPassingBoost", "SmartEcoPassingBoostKw", "RainAutoWipers", "SmartEcoLimiter", "SmartEcoGlide", "SmartEcoGlideBand", "SmartEcoSagBand"};
   std::set<QString> followWarningKeys = {"FollowWarningGap", "FollowWarningRedGap", "FollowWarningSpeed"};
-  std::set<QString> driverRemindersKeys = {"TurnSignalReminder", "HighBeamReminderOn", "FollowWarning", "WindshieldCheck", "GreenLightAlert"};
+  std::set<QString> driverRemindersKeys = {"TurnSignalReminder", "HighBeamReminderOn", "FollowWarning", "WindshieldCheck", "SeatbeltWatch", "GreenLightAlert"};
+  std::set<QString> seatbeltWatchKeys = {"SeatbeltStyle"};
+  std::vector<ButtonControl*> seatbeltNameRows;
   QString subParentOwner;   // which section a sub-section returns to when closed ("reminders" or the speed limit controller)
   std::vector<FrogPilotDualParamControl*> smartEcoBandRows;
   std::vector<QWidget*> smartEcoBandHeaders;

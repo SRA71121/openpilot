@@ -20,6 +20,7 @@ from openpilot.common.params import Params
 from openpilot.common.realtime import config_realtime_process, Priority, Ratekeeper, DT_CTRL
 from openpilot.selfdrive.frogpilot.functions.turn_signal_reminder import TurnSignalReminder
 from openpilot.selfdrive.frogpilot.functions.high_beam_reminder import HighBeamReminder, lead_close
+from openpilot.selfdrive.frogpilot.functions.seatbelt_watch import SeatbeltWatch
 from openpilot.common.swaglog import cloudlog
 
 from openpilot.selfdrive.boardd.boardd import can_list_to_can_capnp
@@ -237,7 +238,10 @@ class Controls:
     self.ts_reminder_on = True
     self.ts_shown = False
     self.hb_reminder = HighBeamReminder()
+    self.seatbelt_watch = SeatbeltWatch()
+    self.seatbelt_shown = ""
     self.hb_reminder_on = True
+    self.seatbelt_watch_on = False
     self.hb_shown = None
     self.hb_dark = False
     self.hb_dark_frame = 0
@@ -1403,6 +1407,22 @@ class Controls:
       if show:
         self.events.add(EventName.highBeamReminder)   # the chime, once
 
+  def update_seatbelt_watch(self, CS):
+    # Smart Eco fork: Seatbelt Watch joke banner; "D"/"P"/"DP" plus "1" while the driver camera is up, one chime per trigger
+    status = ""
+    if self.seatbelt_watch_on:
+      seats, cam, chime = self.seatbelt_watch.update(DT_CTRL, CS.vEgo, not CS.seatbeltUnlatched,
+                                                     getattr(self.CI.CS, "pass_belt_latched", True),
+                                                     getattr(self.CI.CS, "pass_door_open", False),
+                                                     CS.gearShifter == car.CarState.GearShifter.park)
+      if seats:
+        status = seats + ("1" if cam else "0")
+      if chime:
+        self.events.add(EventName.seatbeltWatch)
+    if status != self.seatbelt_shown:
+      self.seatbelt_shown = status
+      self.params_memory.put("SeatbeltWatchStatus", status)
+
   def step(self):
     start_time = time.monotonic()
 
@@ -1416,6 +1436,7 @@ class Controls:
       self.events.add(EventName.windshieldObstructed)
     self.update_turn_signal_reminder(CS)
     self.update_high_beam_reminder(CS)
+    self.update_seatbelt_watch(CS)
     cloudlog.timestamp("Events updated")
 
     if not self.CP.passive and self.initialized:
@@ -1469,6 +1490,7 @@ class Controls:
     self.follow_warning_enabled = self.params.get_bool("FollowWarning")
     self.ts_reminder_on = self.params.get_bool("TurnSignalReminder")
     self.hb_reminder_on = self.params.get_bool("HighBeamReminderOn")
+    self.seatbelt_watch_on = self.params.get_bool("SeatbeltWatch")
     self.follow_warning_gap = self.params.get_float("FollowWarningGap") or 1.0
     self.follow_warning_red_gap = self.params.get_float("FollowWarningRedGap") or 0.6
     self.follow_warning_speed = (self.params.get_float("FollowWarningSpeed") or 0.0) * CV.MPH_TO_MS

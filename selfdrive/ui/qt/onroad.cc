@@ -815,14 +815,6 @@ void AnnotatedCameraWidget::drawHud(QPainter &p) {
 
   // current speed
   if (!(scene.hide_speed || fullMapOpen || showDriverCamera)) {
-    // Smart Eco fork: thin ring around the speed like the Bolt's dash - green up to 60 mph (97 km/h), yellow above.
-    // The number itself stays white for contrast.
-    p.save();
-    const bool past_eco = std::nearbyint(speed) > (is_metric ? 97 : 60);
-    p.setPen(QPen(past_eco ? QColor(0xEF, 0x9F, 0x27) : QColor(0x4C, 0xAF, 0x50), 6));
-    p.setBrush(Qt::NoBrush);
-    p.drawEllipse(QPoint(rect().center().x(), 192), 172, 172);
-    p.restore();
     p.setFont(InterFont(176, QFont::Bold));
     drawText(p, rect().center().x(), 210, speedStr);
     p.setFont(InterFont(66));

@@ -1655,6 +1655,7 @@ void AnnotatedCameraWidget::updateFrogPilotWidgets(QPainter &p) {
       drawStatusBar(p);
     }
 
+    ecoMotorCx = -1;
     if (scene.smart_eco_score_ui && scene.eco_alive && scene.eco_score >= 0) {
       drawEcoScore(p);
     }
@@ -1979,6 +1980,7 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
     divider();
     // Smart Eco fork: power only - regen is shown by the green regen number, so this never goes negative
     drawPair(QRect(cx0, y, wideW, h), "Motor output", QString("%1 kW").arg(std::max(s.eco_kw_shown, 0.0f), 0, 'f', 1), Qt::white);
+    ecoMotorCx = cx0 + wideW / 2;   // the regen number lines up under this
     cx0 += wideW;
   }
   if (showEff) {
@@ -2078,7 +2080,10 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
       const QFont f = InterFont(62, QFont::ExtraBold);
       const QFontMetrics fm(f);
       QPainterPath path;
-      path.addText(cx + 18, full.center().y() + fm.capHeight() / 2.0, f, QString("%1 kW").arg(qRound(s.eco_regen_kw_shown)));
+      const QString regen_txt = QString("%1 kW").arg(qRound(s.eco_regen_kw_shown));
+      // Dec 18: centered under Motor output when that number is showing, else just right of the center line
+      const int tx = ecoMotorCx > 0 ? ecoMotorCx - fm.horizontalAdvance(regen_txt) / 2 : cx + 18;
+      path.addText(tx, full.center().y() + fm.capHeight() / 2.0, f, regen_txt);
       p.setBrush(Qt::NoBrush);
       p.setPen(QPen(Qt::black, 6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
       p.drawPath(path);

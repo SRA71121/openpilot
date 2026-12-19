@@ -13,6 +13,7 @@ from openpilot.common.numpy_fast import clip
 from openpilot.selfdrive.locationd.models.car_kf import CarKalman, ObservationKind, States
 from openpilot.selfdrive.locationd.models.constants import GENERATED_DIR
 from openpilot.common.swaglog import cloudlog
+from openpilot.selfdrive.frogpilot.functions.steer_ratio_keep import keep_custom_steer_ratio
 
 params_memory = Params("/dev/shm/params")
 
@@ -136,7 +137,9 @@ def main():
 
   steer_ratio_stock = params_reader.get_float("SteerRatioStock")
   if steer_ratio_stock != CP.steerRatio:
-    params_reader.put_float("SteerRatio", CP.steerRatio)
+    # Smart Eco fork: after a factory reset the stock record is missing - keep the driver's own ratio
+    if not keep_custom_steer_ratio(steer_ratio_stock, params_reader.get_float("SteerRatio"), CP.steerRatio):
+      params_reader.put_float("SteerRatio", CP.steerRatio)
     params_reader.put_float("SteerRatioStock", CP.steerRatio)
 
   min_sr, max_sr = 0.5 * CP.steerRatio, 2.0 * CP.steerRatio

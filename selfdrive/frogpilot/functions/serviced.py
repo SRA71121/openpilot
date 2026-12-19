@@ -6,6 +6,8 @@ serviced - Smart Eco fork: one process for the service side (Dec 18 2026), repla
   12V battery monitor  (battery12vd.Battery12V)      every second, while "12V Battery Monitor" is on
   Phone notifications  (phone_notifyd.PhoneNotify)   every 5 seconds, in its own thread so a slow send
                                                      never holds up the other two
+  Settings backup      (settings_backup)             every 10 seconds: Steer Ratio / Friction changes saved
+                                                     to /persist right away so a factory reset keeps them
 
 Each part does exactly what its old process did. If one part hits an error it's logged and that part carries on
 next time; the others aren't affected. Commands nothing on the car.
@@ -20,6 +22,7 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.frogpilot.functions.battery12vd import Battery12V
 from openpilot.selfdrive.frogpilot.functions.maintenanced import Maintenance
 from openpilot.selfdrive.frogpilot.functions.phone_notifyd import PhoneNotify
+from openpilot.selfdrive.frogpilot.functions.settings_backup import SettingsBackup
 
 PHONE_PERIOD_S = 5.0
 MONITOR_CHECK_S = 10.0
@@ -55,6 +58,7 @@ def main():
   threading.Thread(target=phone_thread, args=(stop,), daemon=True, name="phone_notify").start()
 
   maint = Maintenance()
+  backup = SettingsBackup()
   battery = None
   monitor_on = None
   last_check = -1e9
@@ -65,6 +69,7 @@ def main():
       if now - last_check >= MONITOR_CHECK_S:
         last_check = now
         monitor_on = params.get_bool("Battery12VMonitor")
+        safe_step(backup, "settings backup")   # Steer Ratio / Friction changes saved to the reset-proof backup
         if monitor_on and battery is None:
           try:
             battery = Battery12V()

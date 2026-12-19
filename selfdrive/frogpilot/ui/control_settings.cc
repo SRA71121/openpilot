@@ -141,7 +141,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"WindshieldCheck", "Windshield View Check", "Watches the road camera for a fogged or blocked windshield. When the view stays blurry, a yellow warning comes up with one chime, stays on screen until the view clears, and openpilot can't be engaged until then. "
                         "Heavy fog outside can set it off too, since the camera can't tell the difference.\n\nTurn this off if something stuck on the glass in front of the camera (like a bug) keeps setting it off.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
     {"SeatbeltWatch", "Seatbelt Watch", "Just for fun. If the driver or the front passenger is unbuckled once the car is rolling (about 3 mph, Drive or Reverse), a red banner calls them out by name, the seat flashes, and the driver camera fills the screen for 10 seconds so they see themselves. Then the road view comes back and the banner stays until the belt clicks in. One chime.\n\nOnly the two front belts are reported by the car. The car can't tell if anyone is in the passenger seat, so the passenger door is the clue: riding alone, it never goes off. Display only; it never touches the car.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
-    {"SeatbeltStyle", "Banner Style", "What are you doing: \"What are you doing, Dave?\" with your names.\nSkynet: \"Skynet has become self-aware\".\nBored: \"Oh good, this again\" with dots ticking in.\nFlight: \"The captain has turned on the fasten seatbelt sign\" with a buckle clicking together.\n\nBored and Flight fill the whole screen until the belt clicks in; openpilot\'s own alerts still show on top.", ""},
+    {"SeatbeltStyle", "Banner Style", "Dave: \"What are you doing, Dave?\" with your names, top banner and driver camera.\nSkynet: \"Skynet has become self-aware\", top banner and driver camera.\n\nThe rest fill the whole screen until the belt clicks in (openpilot's own alerts still show on top):\nBored: \"Oh good, this again\" with dots ticking in.\nFlight: \"The captain has turned on the fasten seatbelt sign\" with a buckle clicking together.\nAirplane: \"Surely you can't be serious, Dave?\" with your names.\n5th Element: \"Seat. Belt. Seatbelt!\"\nPull Over: \"Self-driving disabled. Pulling over until seatbelt is buckled.\" Just words: nothing changes on the car.", ""},
     {"GreenLightAlert", "Green Light Alert", "Get an alert when a traffic light changes from red to green. Follows only this switch.", "../frogpilot/assets/toggle_icons/icon_green_light.png"},
 
     {"SpeedLimitController", "Speed Limit Controller", "Automatically adjust vehicle speed to match speed limits using 'Open Street Map's, 'Navigate On openpilot', or your car's dashboard (TSS2 Toyotas only).", "../assets/offroad/icon_speed_limit.png"},
@@ -603,8 +603,10 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
       });
       toggle = seatbeltToggle;
     } else if (param == "SeatbeltStyle") {
-      std::vector<QString> styleOptions{tr("What are you doing"), tr("Skynet"), tr("Bored"), tr("Flight")};
-      toggle = new FrogPilotButtonParamControl(param, title, desc, icon, styleOptions);
+      // Smart Eco fork: 7 styles, so a - / + picker that loops (was 4 buttons)
+      std::map<int, QString> styleLabels {{0, tr("Dave")}, {1, tr("Skynet")}, {2, tr("Bored")}, {3, tr("Flight")},
+                                          {4, tr("Airplane")}, {5, tr("5th Element")}, {6, tr("Pull Over")}};
+      toggle = new FrogPilotParamValueControl(param, title, desc, icon, 0, 6, styleLabels, this, true);
     } else if (param == "FollowWarningGap" || param == "FollowWarningRedGap") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 0.5, 2.0, std::map<int, QString>(), this, false, " s", 1, 0.1);
     } else if (param == "FollowWarningSpeed") {

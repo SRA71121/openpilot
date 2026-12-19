@@ -300,7 +300,7 @@ static void update_state(UIState *s) {
     scene.lane_hold = QString::fromStdString(mem.get("LaneHoldStatus"));
     const QString sb = QString::fromStdString(mem.get("SeatbeltWatchStatus"));
     scene.seatbelt_seats = sb.size() > 1 ? sb.left(sb.size() - 1) : QString();
-    scene.seatbelt_cam = sb.endsWith("1") && scene.seatbelt_style < 2;   // Bored / Flight fill the screen instead
+    scene.seatbelt_cam = sb.endsWith("1") && scene.seatbelt_style < 2;   // the full-screen styles (2-6) show no camera
   }
 
   // Smart Eco fork: smooth the eco bar numbers so they follow the pedal within a few seconds without jumping on every

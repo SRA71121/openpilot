@@ -2596,7 +2596,8 @@ void AnnotatedCameraWidget::drawHighBeamReminder(QPainter &p) {
 }
 
 // Smart Eco fork: Seatbelt Watch - red banner across the top, the seat line flashing, until the belt clicks in.
-// Styles: 0 What are you doing, 1 Skynet (top banner); 2 Bored, 3 Flight (whole screen, until buckled).
+// Styles: 0 What are you doing, 1 Skynet (top banner); 2 Bored, 3 Flight, 4 Airplane, 5 Fifth Element, 6 Pull Over
+// (whole screen, until buckled).
 
 static QFont fitFont(const QString &txt, int size, QFont::Weight weight, int max_w) {
   InterFont f(size, weight);
@@ -2686,6 +2687,17 @@ void AnnotatedCameraWidget::drawSeatbeltWatch(QPainter &p) {
     headline = tr("The captain has turned on the fasten seatbelt sign.");
     seat = drv && pas ? tr("EVERYONE, PLEASE FASTEN YOUR SEATBELTS")
                       : (drv ? tr("DRIVER") : tr("PASSENGER")) + tr(", PLEASE FASTEN YOUR SEATBELT");
+  } else if (style == 4) {
+    headline = drv && pas ? tr("Surely you two can't be serious?")
+                          : tr("Surely you can't be serious, %1?").arg(drv ? scene.seatbelt_driver_name : scene.seatbelt_passenger_name);
+    seat = who + " " + tr("UNBUCKLED");
+  } else if (style == 5) {
+    headline = tr("Seat. Belt. Seatbelt!");
+    seat = drv && pas ? tr("EVERYONE, PLEASE FASTEN YOUR SEATBELTS")
+                      : (drv ? tr("DRIVER") : tr("PASSENGER")) + tr(", PLEASE FASTEN YOUR SEATBELT");
+  } else if (style == 6) {
+    headline = tr("Seatbelt unbuckled.");   // just words: the comma never pulls over
+    seat = who + " " + tr("UNBUCKLED");
   } else {
     headline = drv && pas ? tr("What are you two doing?")
                           : tr("What are you doing, %1?").arg(drv ? scene.seatbelt_driver_name : scene.seatbelt_passenger_name);
@@ -2700,7 +2712,18 @@ void AnnotatedCameraWidget::drawSeatbeltWatch(QPainter &p) {
     p.fillRect(r, QColor(0xA3, 0x2D, 0x2D));
     p.setPen(Qt::white);
     int seat_y;
-    if (style == 2) {
+    if (style == 6) {
+      p.setFont(fitFont(headline, 150, QFont::Bold, text_w));
+      p.drawText(QRect(r.x() + 80, r.y() + r.height() * 16 / 100, text_w, 200), Qt::AlignCenter, headline);
+      const QString sub = tr("Self-driving disabled. Pulling over until seatbelt is buckled.");
+      p.setFont(fitFont(sub, 80, QFont::Bold, text_w));
+      p.drawText(QRect(r.x() + 80, r.y() + r.height() * 40 / 100, text_w, 140), Qt::AlignCenter, sub);
+      seat_y = r.y() + r.height() * 64 / 100;
+    } else if (style == 4 || style == 5) {
+      p.setFont(fitFont(headline, 140, QFont::Bold, text_w));
+      p.drawText(QRect(r.x() + 80, r.y() + r.height() * 26 / 100, text_w, 220), Qt::AlignCenter, headline);
+      seat_y = r.y() + r.height() * 58 / 100;
+    } else if (style == 2) {
       const QString full = tr("Oh good, this again......");
       p.setFont(fitFont(full, 150, QFont::Bold, text_w));
       const int base_w = QFontMetrics(p.font()).horizontalAdvance(full);

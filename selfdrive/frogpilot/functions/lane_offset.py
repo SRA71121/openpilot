@@ -36,6 +36,11 @@ POS_TAU = 2.5           # s: smooth the measured lane position (tree shadows mak
 TARGET_RATE = 0.05      # m/s: a tap moves the target gradually
 FADE_RATE = 1.0         # 1/s: fade in/out over about a second
 I_DECAY = 0.2           # 1/s: forget the learned push slowly while it can't see the lines
+# Dec 19: Turn Lane Hold (lane_widen.py) needs a firmer, quicker push - the model pulls toward the wider "center" hard
+STRONG_LAT_ACCEL = 0.6  # m/s^2
+STRONG_PUSH_RATE = 0.5  # m/s^3
+STRONG_POS_TAU = 0.5    # s
+STRONG_FADE_RATE = 4.0  # 1/s: in within ~0.25 s, not a full second
 
 
 def clip(x, lo, hi):
@@ -58,7 +63,7 @@ class LaneOffset:
     self.override = None  # Lane Hold's spot, m (+ = left), while it's holding
 
   def update(self, dt: float, enabled: bool, setting_in: int, v_ego: float, lat_active: bool, steering_pressed: bool,
-             lane_changing: bool, l0: float, r0: float, lp: float, rp: float, override_m=None) -> float:
+             lane_changing: bool, l0: float, r0: float, lp: float, rp: float, override_m=None, strong=False) -> float:
     """Returns the curvature to add to the model's desired curvature (1/m, + = right)."""
     goal = clip(setting_in, -MAX_IN, MAX_IN) * IN_TO_M if enabled else 0.0
     if override_m is not None:
@@ -78,14 +83,14 @@ class LaneOffset:
     ok = (enabled and lat_active and not lane_changing and v_ego > MIN_SPEED and
           lp > MIN_PROB and rp > MIN_PROB and LANE_W[0] < width < LANE_W[1])
 
-    self.w = clip(self.w + (FADE_RATE if ok else -FADE_RATE) * dt, 0.0, 1.0)
+    self.w = clip(self.w + ((STRONG_FADE_RATE if strong else FADE_RATE) if ok else -FADE_RATE) * dt, 0.0, 1.0)
     v = max(v_ego, MIN_SPEED)
-    dk_max = (MAX_LAT_ACCEL + EXTRA_PER_IN * abs(self.target) / IN_TO_M) / v ** 2
+    dk_max = ((STRONG_LAT_ACCEL if strong else MAX_LAT_ACCEL) + EXTRA_PER_IN * abs(self.target) / IN_TO_M) / v ** 2
     want = self.dk
 
     if ok:
       raw = (l0 + r0) / 2.0  # lane center to the right of the car -> car is left of center
-      self.pos = raw if self.pos is None else self.pos + (raw - self.pos) * min(dt / POS_TAU, 1.0)
+      self.pos = raw if self.pos is None else self.pos + (raw - self.pos) * min(dt / (STRONG_POS_TAU if strong else POS_TAU), 1.0)
       err = self.target - self.pos                      # > 0: need to move left
       near = abs(err) < DEADBAND                        # close enough: no active correcting,
       err_p = 0.0 if near else err - DEADBAND * (1 if err > 0 else -1)
@@ -102,6 +107,6 @@ class LaneOffset:
       want = clip(self.dk, -dk_max, dk_max)
 
     # the push itself changes slowly, so it can't flip back and forth
-    rate = PUSH_RATE / v ** 2 * dt
+    rate = (STRONG_PUSH_RATE if strong else PUSH_RATE) / v ** 2 * dt
     self.dk += clip(want - self.dk, -rate, rate)
     return self.dk * self.w

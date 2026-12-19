@@ -552,6 +552,7 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"NightFollowGap", PERSISTENT},
     {"NightGapSeconds", PERSISTENT},
     {"LaneHold", PERSISTENT},
+    {"TurnLaneHold", PERSISTENT},
     {"LaneHoldArm", PERSISTENT},
     {"LaneHoldTime", PERSISTENT},
     {"LaneHoldStatus", CLEAR_ON_MANAGER_START},

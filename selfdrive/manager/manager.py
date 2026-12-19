@@ -252,6 +252,7 @@ def manager_init() -> None:
     ("NightFollowGap", "1"),
     ("NightGapSeconds", "3.0"),
     ("LaneHold", "0"),
+    ("TurnLaneHold", "0"),
     ("LaneHoldArm", "4"),
     ("LaneHoldTime", "15"),
     ("SmartEcoPassingBoostKw", "80"),

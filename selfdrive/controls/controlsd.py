@@ -47,6 +47,7 @@ from openpilot.selfdrive.frogpilot.functions.green_wakeup import GreenWakeGate
 from openpilot.selfdrive.frogpilot.functions.follow_warning import FollowWarning
 from openpilot.selfdrive.frogpilot.functions.lane_offset import LaneOffset
 from openpilot.selfdrive.frogpilot.functions.lane_hold import LaneHold, DEFAULT_ARM_S, DEFAULT_HOLD_S
+from openpilot.selfdrive.frogpilot.functions.lane_widen import LaneWiden, ahead_index
 from openpilot.selfdrive.frogpilot.functions.curve_guard import CurveGuard
 from openpilot.selfdrive.frogpilot.functions.blindspot_guard import BlindSpotGuard
 
@@ -225,6 +226,8 @@ class Controls:
     self.lane_hold_arm_s = DEFAULT_ARM_S
     self.lane_hold_s = DEFAULT_HOLD_S
     self.lane_hold_shown = ""
+    self.lane_widen = LaneWiden()   # Smart Eco fork: Turn Lane Hold (lane_widen.py)
+    self.lane_widen_on = False
     self.curve_guard = CurveGuard()
     self.curve_guard_on = False
     self.curve_guard_dk = 0.0
@@ -1313,6 +1316,7 @@ class Controls:
       self.lane_hold_on = self.params.get_bool("LaneHold")
       self.lane_hold_arm_s = self.params.get_float("LaneHoldArm") or DEFAULT_ARM_S
       self.lane_hold_s = self.params.get_float("LaneHoldTime") or DEFAULT_HOLD_S
+      self.lane_widen_on = self.params.get_bool("TurnLaneHold")
     model_frame = self.sm.recv_frame['modelV2']
     if model_frame == self.lane_offset_model_frame:
       return  # only recompute when the model sends new lane lines (20x a second)
@@ -1335,9 +1339,22 @@ class Controls:
                                                          CS.steeringPressed, lines_ok, pos, lane_changing,
                                                          self.lane_hold_arm_s, self.lane_hold_s)
     self.show_lane_hold(f"{hold_side}{int(hold_left + 0.99)}" if hold_m is not None else "")
+    # Smart Eco fork: Turn Lane Hold - a turn lane opening makes the lane look wider; keep the gap to the line that
+    # stayed put (lane_widen.py). Lane Hold (your own spot) wins if both want the wheel.
+    ai = ahead_index(lines[1].x)
+    widen_lines, widen_m, _ = self.lane_widen.update(dt, self.lane_widen_on and CC.latActive, getattr(self, "hb_dark", False),
+                                                     CS.vEgo, CS.steeringAngleDeg, CS.steeringPressed,
+                                                     CS.leftBlinker or CS.rightBlinker, lane_changing,
+                                                     lines[1].y[0], lines[2].y[0], lines[1].y[ai], lines[2].y[ai],
+                                                     probs[1], probs[2])
+    l0, r0, lp, rp = lines[1].y[0], lines[2].y[0], probs[1], probs[2]
+    strong = False
+    if hold_m is None and widen_lines is not None:
+      l0, r0 = widen_lines
+      lp = rp = max(probs[1], probs[2])   # the stand-in lane is built on the steady line
+      hold_m, strong = widen_m, True
     self.lane_offset_dk = self.lane_offset.update(dt, enabled, self.lane_offset_in, CS.vEgo, CC.latActive, CS.steeringPressed,
-                                                  lane_changing, lines[1].y[0], lines[2].y[0], probs[1], probs[2],
-                                                  override_m=hold_m)
+                                                  lane_changing, l0, r0, lp, rp, override_m=hold_m, strong=strong)
     # Smart Eco fork: curve centering - only in curves, only when a tire gets within 12 in of a line (curve_guard.py)
     # the sharpest curve in the model's plan over the next ~3 s, so curve centering can get ready before the curve
     ahead_k = 0.0
@@ -1392,10 +1409,11 @@ class Controls:
   def update_high_beam_reminder(self, CS):
     # Smart Eco fork: day "High beams on"; night manual: vehicle ahead -> please use automatic, or a 60 s nudge; 5 s, one chime
     show = None
+    # light/dark from the UI's camera light sensor, read once a second (also used by Turn Lane Hold, so always read)
+    if self.sm.frame - self.hb_dark_frame >= 100:
+      self.hb_dark_frame = self.sm.frame
+      self.hb_dark = self.params_memory.get_bool("IsDark")
     if self.hb_reminder_on:
-      if self.sm.frame - self.hb_dark_frame >= 100:   # light/dark from the UI's camera light sensor, read once a second
-        self.hb_dark_frame = self.sm.frame
-        self.hb_dark = self.params_memory.get_bool("IsDark")
       lead = self.sm['radarState'].leadOne
       show = self.hb_reminder.update(DT_CTRL, getattr(self.CI.CS, "high_beams", False), self.hb_dark,
                                      lead_close(lead.status, lead.dRel), CS.vEgo,

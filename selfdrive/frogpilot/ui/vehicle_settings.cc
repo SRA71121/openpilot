@@ -67,6 +67,17 @@ QStringList getCarNames(const QString &carMake) {
   return names;
 }
 
+// Smart Eco fork (Dec 19): settings read only when the car starts (part of the car's setup). Changing one while the
+// car is on: say so once per session - it's the CAR that needs restarting, not the comma.
+static void showCarRestartNote(QWidget *parent) {
+  static bool shown = false;
+  if (shown) {
+    return;
+  }
+  shown = true;
+  FrogPilotConfirmationDialog::toggleAlert("Restart the car for this to take effect.\n\nTurn the car off and back on. Until then it keeps using the old value.", "OK", parent);
+}
+
 FrogPilotVehiclesPanel::FrogPilotVehiclesPanel(SettingsWindow *parent) : FrogPilotListWidget(parent) {
   selectMakeButton = new ButtonControl(tr("Select Make"), tr("SELECT"));
   QObject::connect(selectMakeButton, &ButtonControl::clicked, [this]() {
@@ -202,7 +213,14 @@ FrogPilotVehiclesPanel::FrogPilotVehiclesPanel(SettingsWindow *parent) : FrogPil
     });
   }
 
-  std::set<std::string> rebootKeys = {"BoltEV", "CrosstrekTorque", "GasRegenCmd", "LowerVolt"};
+  // Smart Eco fork: BoltEV is part of the car's setup - the car needs restarting, not the comma
+  QObject::connect(toggles["BoltEV"], &ToggleControl::toggleFlipped, [this]() {
+    if (started) {
+      showCarRestartNote(this);
+    }
+  });
+
+  std::set<std::string> rebootKeys = {"CrosstrekTorque", "GasRegenCmd", "LowerVolt"};
   for (const std::string &key : rebootKeys) {
     QObject::connect(toggles[key], &ToggleControl::toggleFlipped, [this]() {
       if (started) {

@@ -7,6 +7,17 @@
 #include "selfdrive/frogpilot/ui/control_settings.h"
 #include "selfdrive/ui/qt/widgets/input.h"
 
+// Smart Eco fork (Dec 19): settings read only when the car starts (part of the car's setup). Changing one while the
+// car is on: say so once per session - it's the CAR that needs restarting, not the comma.
+static void showCarRestartNote(QWidget *parent) {
+  static bool shown = false;
+  if (shown) {
+    return;
+  }
+  shown = true;
+  FrogPilotConfirmationDialog::toggleAlert("Restart the car for this to take effect.\n\nTurn the car off and back on. Until then it keeps using the old value.", "OK", parent);
+}
+
 FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPilotListWidget(parent) {
   const std::vector<std::tuple<QString, QString, QString, QString>> controlToggles {
     {"AdjustablePersonalities", "Adjustable Personalities", "Use the 'Distance' button on the steering wheel or the onroad UI to switch between openpilot's driving personalities.\n\n1 bar = Aggressive\n2 bars = Standard\n3 bars = Relaxed", "../frogpilot/assets/toggle_icons/icon_distance.png"},
@@ -322,7 +333,13 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 30, 150, std::map<int, QString>(), this, false, " kW", 1, 5);
 
     } else if (param == "SteerCorrection") {
-      toggle = new FrogPilotParamValueControl(param, title, desc, icon, 0.10, 0.50, std::map<int, QString>(), this, false, "", 1, 0.05);
+      FrogPilotParamValueControl *steerCorrection = new FrogPilotParamValueControl(param, title, desc, icon, 0.10, 0.50, std::map<int, QString>(), this, false, "", 1, 0.05);
+      QObject::connect(steerCorrection, &FrogPilotParamValueControl::valueChanged, this, [this]() {
+        if (started) {
+          showCarRestartNote(this);
+        }
+      });
+      toggle = steerCorrection;
 
     } else if (param == "SteeringFriction") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 0.05, 0.20, std::map<int, QString>(), this, false, "", 1, 0.01);

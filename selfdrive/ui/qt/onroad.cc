@@ -1986,13 +1986,8 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
   if (showEff) {
     divider();
     const QString eff = s.eco_eff_shown > 0 ? QString("%1 mi/kWh").arg(s.eco_eff_shown, 0, 'f', 1) : QString("-- mi/kWh");
-    // Smart Eco fork (Dec 18): colored by the mi/kWh itself - 5+ green, 3-5 yellow, 1-3 orange, under 1 red
-    // (the speed ring now does the "past 60 mph" job)
-    const float e = s.eco_eff_shown;
-    const QColor eff_color = e <= 0.0f ? QColor(0xD8, 0xDE, 0xE4) :
-                             e >= 5.0f ? QColor(0x34, 0xC7, 0x59) :
-                             e >= 3.0f ? QColor(0xF2, 0xC9, 0x1F) :
-                             e >= 1.0f ? QColor(0xF0, 0x8A, 0x24) : QColor(0xE5, 0x48, 0x4D);
+    // Smart Eco fork (Dec 18): plain white - less color on screen (the speed ring covers "past 60 mph"); gray while blank
+    const QColor eff_color = s.eco_eff_shown > 0.0f ? QColor(Qt::white) : QColor(0xD8, 0xDE, 0xE4);
     drawPair(QRect(cx0, y, wideW, h), "Efficiency", eff, eff_color);
     cx0 += wideW;
   }

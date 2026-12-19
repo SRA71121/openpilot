@@ -294,7 +294,7 @@ static void update_state(UIState *s) {
     scene.passing_alongside = mem.getBool("PassingAlongside");
     scene.turn_signal_still_on = mem.getBool("TurnSignalStillOn");
     const std::string hb = mem.get("HighBeamReminder");
-    scene.high_beam_reminder = hb == "day" ? 1 : hb == "night" ? 2 : 0;
+    scene.high_beam_reminder = hb == "day" ? 1 : hb == "nudge" ? 2 : hb == "lead" ? 3 : 0;
     scene.lane_hold = QString::fromStdString(mem.get("LaneHoldStatus"));
   }
 

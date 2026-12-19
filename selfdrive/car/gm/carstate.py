@@ -123,6 +123,7 @@ class CarState(CarStateBase):
       ret.leftBlinker = pt_cp.vl["BCMTurnSignals"]["TurnSignals"] == 1
       ret.rightBlinker = pt_cp.vl["BCMTurnSignals"]["TurnSignals"] == 2
       self.high_beams = pt_cp.vl["BCMTurnSignals"]["HighBeamsActive"] == 1   # Smart Eco fork: High Beam Reminder
+      self.auto_high_beams = pt_cp.vl["BCMTurnSignals"]["Intellibeam"] == 1   # automatic high beams switched on (Dec 18 test)
 
       ret.parkingBrake = pt_cp.vl["BCMGeneralPlatformStatus"]["ParkBrakeSwActive"] == 1
     else:
@@ -137,6 +138,7 @@ class CarState(CarStateBase):
       ret.leftBlinker = cam_cp.vl["BCMTurnSignals"]["TurnSignals"] == 1
       ret.rightBlinker = cam_cp.vl["BCMTurnSignals"]["TurnSignals"] == 2
       self.high_beams = cam_cp.vl["BCMTurnSignals"]["HighBeamsActive"] == 1   # Smart Eco fork: High Beam Reminder
+      self.auto_high_beams = cam_cp.vl["BCMTurnSignals"]["Intellibeam"] == 1   # automatic high beams switched on (Dec 18 test)
 
       ret.parkingBrake = cam_cp.vl["BCMGeneralPlatformStatus"]["ParkBrakeSwActive"] == 1
     ret.cruiseState.available = pt_cp.vl["ECMEngineStatus"]["CruiseMainOn"] != 0

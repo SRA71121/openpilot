@@ -2572,8 +2572,20 @@ void AnnotatedCameraWidget::drawHighBeamReminder(QPainter &p) {
   p.setBrush(QColor(0x2F, 0x6F, 0xDB, 235));
   p.drawRoundedRect(r, 40, 40);
   p.setPen(Qt::white);
-  p.setFont(InterFont(95, QFont::Bold));
-  p.drawText(r, Qt::AlignCenter, scene.high_beam_reminder == 1 ? tr("High beams are on") : tr("Turn on automatic high beams"));
+  const int kind = scene.high_beam_reminder;
+  if (kind == 1) {
+    p.setFont(InterFont(95, QFont::Bold));
+    p.drawText(r, Qt::AlignCenter, tr("High beams on"));
+  } else {
+    // two lines: short headline, then the ask in smaller type
+    const QRect top_line(r.x(), r.y() + 22, r.width(), 110);
+    const QRect bottom_line(r.x() + 30, r.y() + 135, r.width() - 60, 80);
+    p.setFont(InterFont(85, QFont::Bold));
+    p.drawText(top_line, Qt::AlignCenter, kind == 3 ? tr("Vehicle ahead · High beams on") : tr("High beams on"));
+    p.setFont(InterFont(52, QFont::Medium));
+    p.drawText(bottom_line, Qt::AlignCenter, kind == 3 ? tr("Please use automatic high beams to avoid blinding other drivers")
+                                                       : tr("Please use automatic high beams"));
+  }
   p.restore();
 }
 

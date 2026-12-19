@@ -1386,7 +1386,7 @@ class Controls:
         self.events.add(EventName.turnSignalStillOn)   # the chime, once
 
   def update_high_beam_reminder(self, CS):
-    # Smart Eco fork: "High beams are on" (day) / "Turn on automatic high beams" (night, car close ahead), 5 s, one chime
+    # Smart Eco fork: day "High beams on"; night manual: vehicle ahead -> please use automatic, or a 60 s nudge; 5 s, one chime
     show = None
     if self.hb_reminder_on:
       if self.sm.frame - self.hb_dark_frame >= 100:   # light/dark from the UI's camera light sensor, read once a second
@@ -1395,7 +1395,8 @@ class Controls:
       lead = self.sm['radarState'].leadOne
       show = self.hb_reminder.update(DT_CTRL, getattr(self.CI.CS, "high_beams", False), self.hb_dark,
                                      lead_close(lead.status, lead.dRel), CS.vEgo,
-                                     parked=CS.gearShifter == car.CarState.GearShifter.park)
+                                     parked=CS.gearShifter == car.CarState.GearShifter.park,
+                                     auto=getattr(self.CI.CS, "auto_high_beams", False))
     if show != self.hb_shown:
       self.hb_shown = show
       self.params_memory.put("HighBeamReminder", show or "")

@@ -141,7 +141,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"WindshieldCheck", "Windshield View Check", "Watches the road camera for a fogged or blocked windshield. When the view stays blurry, a yellow warning comes up with one chime, stays on screen until the view clears, and openpilot can't be engaged until then. "
                         "Heavy fog outside can set it off too, since the camera can't tell the difference.\n\nTurn this off if something stuck on the glass in front of the camera (like a bug) keeps setting it off.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
     {"SeatbeltWatch", "Seatbelt Watch", "Just for fun. If the driver or the front passenger takes their seatbelt off while moving, a red banner calls them out by name, the seat flashes, and the driver camera fills the screen for 10 seconds so they see themselves. Then the road view comes back and the banner stays until the belt clicks in. One chime.\n\nOnly the two front belts are reported by the car. The car can't tell if anyone is in the passenger seat, so the passenger door is the clue: riding alone, it never goes off. Display only; it never touches the car.", "../frogpilot/assets/toggle_icons/icon_custom.png"},
-    {"SeatbeltStyle", "Banner Style", "\"What are you doing, Dave?\" with your names, or \"Skynet has become self-aware\".", ""},
+    {"SeatbeltStyle", "Banner Style", "What are you doing: \"What are you doing, Dave?\" with your names.\nSkynet: \"Skynet has become self-aware\".\nBored: \"Oh good, this again\" with dots ticking in.\nFlight: \"The captain has turned on the seatbelt sign\" with a buckle clicking together.", ""},
     {"GreenLightAlert", "Green Light Alert", "Get an alert when a traffic light changes from red to green. Follows only this switch.", "../frogpilot/assets/toggle_icons/icon_green_light.png"},
 
     {"SpeedLimitController", "Speed Limit Controller", "Automatically adjust vehicle speed to match speed limits using 'Open Street Map's, 'Navigate On openpilot', or your car's dashboard (TSS2 Toyotas only).", "../assets/offroad/icon_speed_limit.png"},
@@ -603,7 +603,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
       });
       toggle = seatbeltToggle;
     } else if (param == "SeatbeltStyle") {
-      std::vector<QString> styleOptions{tr("What are you doing"), tr("Skynet")};
+      std::vector<QString> styleOptions{tr("What are you doing"), tr("Skynet"), tr("Bored"), tr("Flight")};
       toggle = new FrogPilotButtonParamControl(param, title, desc, icon, styleOptions);
     } else if (param == "FollowWarningGap" || param == "FollowWarningRedGap") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 0.5, 2.0, std::map<int, QString>(), this, false, " s", 1, 0.1);

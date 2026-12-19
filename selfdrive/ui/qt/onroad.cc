@@ -2596,8 +2596,7 @@ void AnnotatedCameraWidget::drawHighBeamReminder(QPainter &p) {
 }
 
 // Smart Eco fork: Seatbelt Watch - red banner across the top, the seat line flashing, until the belt clicks in.
-// Styles: 0 What are you doing, 1 Skynet, 2 Bored (dots tick in), 3 Flight attendant (taller, buckle animation).
-static int seatbeltBannerH(int style) { return style == 3 ? 360 : REMINDER_H; }
+// Styles: 0 What are you doing, 1 Skynet (top banner); 2 Bored, 3 Flight (whole screen, until buckled).
 
 static QFont fitFont(const QString &txt, int size, QFont::Weight weight, int max_w) {
   InterFont f(size, weight);
@@ -2684,8 +2683,9 @@ void AnnotatedCameraWidget::drawSeatbeltWatch(QPainter &p) {
     headline = tr("Oh good, this again") + QString((ms / 1000) % 7, '.');   // one more dot each second, up to six
     seat = who + " " + tr("UNBUCKLED");
   } else if (style == 3) {
-    headline = tr("The captain has turned on the seatbelt sign.");
-    seat = (drv && pas ? tr("EVERYONE") : (drv ? tr("DRIVER") : tr("PASSENGER"))) + tr(", RETURN TO YOUR UPRIGHT AND BUCKLED POSITION");
+    headline = tr("The captain has turned on the fasten seatbelt sign.");
+    seat = drv && pas ? tr("EVERYONE, PLEASE FASTEN YOUR SEATBELTS")
+                      : (drv ? tr("DRIVER") : tr("PASSENGER")) + tr(", PLEASE FASTEN YOUR SEATBELT");
   } else {
     headline = drv && pas ? tr("What are you two doing?")
                           : tr("What are you doing, %1?").arg(drv ? scene.seatbelt_driver_name : scene.seatbelt_passenger_name);
@@ -2693,36 +2693,49 @@ void AnnotatedCameraWidget::drawSeatbeltWatch(QPainter &p) {
   }
 
   p.save();
+  if (style >= 2) {
+    // Bored / Flight: the whole screen goes red until the belt clicks in (openpilot's own alerts still draw on top)
+    const QRect r = rect();
+    const int text_w = r.width() - 160;
+    p.fillRect(r, QColor(0xA3, 0x2D, 0x2D));
+    p.setPen(Qt::white);
+    int seat_y;
+    if (style == 2) {
+      const QString full = tr("Oh good, this again......");
+      p.setFont(fitFont(full, 150, QFont::Bold, text_w));
+      const int base_w = QFontMetrics(p.font()).horizontalAdvance(full);
+      p.drawText(QRect(r.x() + (r.width() - base_w) / 2, r.y() + r.height() * 26 / 100, base_w + 20, 220),
+                 Qt::AlignLeft | Qt::AlignVCenter, headline);   // the words stay still while the dots tick in
+      seat_y = r.y() + r.height() * 58 / 100;
+    } else {
+      p.setFont(fitFont(headline, 110, QFont::Bold, text_w));
+      p.drawText(QRect(r.x() + 80, r.y() + r.height() * 12 / 100, text_w, 180), Qt::AlignCenter, headline);
+      // buckle: slides together (0.92 s), holds latched (0.5 s), backs out (0.42 s)
+      const double c = (ms % 1840) / 1840.0 * 110.0;
+      const double k = c < 55 ? (1 - std::cos(M_PI * c / 55)) / 2 : (c < 85 ? 1.0 : 1.0 - (c - 85) / 25);
+      drawBuckle(p, QRect(r.x() + r.width() / 10, r.y() + r.height() * 34 / 100, r.width() * 8 / 10, r.height() * 30 / 100),
+                 k, c >= 55 && c < 85);
+      seat_y = r.y() + r.height() * 70 / 100;
+    }
+    p.setPen(lit ? QColor(Qt::white) : QColor(255, 255, 255, 60));
+    p.setFont(fitFont(seat, 90, QFont::Bold, text_w));
+    p.drawText(QRect(r.x() + 80, seat_y, text_w, 160), Qt::AlignCenter, seat);
+    p.restore();
+    return;
+  }
+
   const int bw = std::min(width() - 160, 1700);
-  const QRect r((width() - bw) / 2, REMINDER_TOP, bw, seatbeltBannerH(style));
+  const QRect r((width() - bw) / 2, REMINDER_TOP, bw, REMINDER_H);
   const int text_w = r.width() - 60;
   p.setPen(Qt::NoPen);
   p.setBrush(QColor(0xA3, 0x2D, 0x2D, 240));
   p.drawRoundedRect(r, 40, 40);
-
   p.setPen(Qt::white);
-  if (style == 2) {
-    // keep the words still while the dots tick in
-    p.setFont(fitFont(tr("Oh good, this again......"), 80, QFont::Bold, text_w));
-    const QRect hl(r.x() + 30, r.y() + 22, text_w, 110);
-    const int base_w = QFontMetrics(p.font()).horizontalAdvance(tr("Oh good, this again......"));
-    p.drawText(QRect(hl.x() + (hl.width() - base_w) / 2, hl.y(), base_w + 10, hl.height()), Qt::AlignLeft | Qt::AlignVCenter, headline);
-  } else {
-    p.setFont(fitFont(headline, 80, QFont::Bold, text_w));
-    p.drawText(QRect(r.x() + 30, r.y() + 22, text_w, 110), Qt::AlignCenter, headline);
-  }
-
-  int seat_y = r.y() + 135;
-  if (style == 3) {
-    // buckle: slides together (0.92 s), holds latched (0.5 s), backs out (0.42 s)
-    const double c = (ms % 1840) / 1840.0 * 110.0;
-    const double k = c < 55 ? (1 - std::cos(M_PI * c / 55)) / 2 : (c < 85 ? 1.0 : 1.0 - (c - 85) / 25);
-    drawBuckle(p, QRect(r.x() + 120, r.y() + 128, r.width() - 240, 130), k, c >= 55 && c < 85);
-    seat_y = r.y() + 262;
-  }
+  p.setFont(fitFont(headline, 80, QFont::Bold, text_w));
+  p.drawText(QRect(r.x() + 30, r.y() + 22, text_w, 110), Qt::AlignCenter, headline);
   p.setPen(lit ? QColor(Qt::white) : QColor(255, 255, 255, 60));
   p.setFont(fitFont(seat, 56, QFont::Bold, text_w));
-  p.drawText(QRect(r.x() + 30, seat_y, text_w, 80), Qt::AlignCenter, seat);
+  p.drawText(QRect(r.x() + 30, r.y() + 135, text_w, 80), Qt::AlignCenter, seat);
   p.restore();
 }
 
@@ -2733,7 +2746,7 @@ void AnnotatedCameraWidget::drawLaneHold(QPainter &p) {
   const QString secs = scene.lane_hold.mid(1);
   int top = REMINDER_TOP;
   if (!scene.seatbelt_seats.isEmpty()) {
-    top += seatbeltBannerH(scene.seatbelt_style) + 20;
+    top += REMINDER_H + 20;
   } else {
     if (scene.turn_signal_still_on && !scene.passing_alongside) top += REMINDER_H + 20;
     if (scene.high_beam_reminder != 0 && !scene.passing_alongside) top += REMINDER_H + 20;

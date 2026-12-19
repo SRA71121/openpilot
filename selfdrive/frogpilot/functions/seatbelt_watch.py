@@ -1,5 +1,6 @@
 """
-Smart Eco fork: Seatbelt Watch - a joke banner (and the driver camera for 10 s) when a front belt is off while moving.
+Smart Eco fork: Seatbelt Watch - a joke banner (and the driver camera for 10 s) when a front belt is off while moving
+(from ~3 mph, any gear but Park). Bored and Flight styles fill the whole screen instead (drawn by the UI).
 Display and one chime only; it never touches the car.
 
   Driver: belt unlatched while moving.
@@ -13,7 +14,7 @@ Display and one chime only; it never touches the car.
 """
 from typing import Tuple
 
-MIN_SPEED = 4.5   # m/s, ~10 mph
+MIN_SPEED = 1.3   # m/s, ~3 mph: catches pulling out of the driveway (Drive or Reverse)
 CAMERA_S = 10.0
 
 

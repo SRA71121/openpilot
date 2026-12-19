@@ -67,6 +67,12 @@ class TestSeatbeltWatch(unittest.TestCase):
     out = run(w, 1, driver_latched=False)                   # driver off again: new chime
     self.assertEqual(sum(c for _, _, c in out), 1)
 
+  def test_starts_at_driveway_speed(self):
+    w = sw.SeatbeltWatch()
+    self.assertEqual(run(w, 2, v_ego=1.0, driver_latched=False)[-1][0], "")   # ~2 mph: not yet
+    self.assertEqual(run(w, 1, v_ego=1.5, driver_latched=False)[-1][0], "D")  # ~3.4 mph: on
+    self.assertEqual(run(w, 5, v_ego=0.0, driver_latched=False)[-1][0], "D")  # stays at a stop until buckled
+
   def test_park_clears(self):
     w = sw.SeatbeltWatch()
     run(w, 1, driver_latched=False)

@@ -48,6 +48,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"SteeringFriction", "Steering Friction", "A small extra push that gets the wheel moving smoothly instead of in steps (turn, stop, hold, turn). "
                          "Raise it if the steering feels choppy or notchy through curves; lower it if the wheel feels twitchy or darty on straights. "
                          "Works with Force Auto Tune on or off: it's the minimum, so a higher learned value still wins.\n\nDefault: 0.12 (stock was 0.05).", ""},
+    {"SteerCorrection", "Steering Correction", "How hard openpilot works to fix a steady miss, like a curve it's under-turning or a steady crosswind. 0.10 = stock. Higher fixes those sooner; too high can feel like the wheel hunts. Raise in small steps. Takes effect the next time you start the car.", ""},
     {"CurveCentering", "Curve Centering", "Keeps the car from drifting wide in curves. When the camera sees a curve coming up (about 3 seconds ahead), "
                        "it eases the car about 6 inches toward the inside of the curve, holds it there through the curve, and eases back once the road straightens. "
                        "If a tire still gets within a foot of a line, it steers back firmer. Only above about 20 mph with both lane lines clearly visible. "
@@ -319,6 +320,9 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
 
     } else if (param == "SmartEcoPassingBoostKw") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 30, 150, std::map<int, QString>(), this, false, " kW", 1, 5);
+
+    } else if (param == "SteerCorrection") {
+      toggle = new FrogPilotParamValueControl(param, title, desc, icon, 0.10, 0.50, std::map<int, QString>(), this, false, "", 1, 0.05);
 
     } else if (param == "SteeringFriction") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 0.05, 0.20, std::map<int, QString>(), this, false, "", 1, 0.01);

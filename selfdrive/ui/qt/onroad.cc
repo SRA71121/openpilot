@@ -7,6 +7,7 @@
 #include <sstream>
 
 #include <QApplication>
+#include <QDateTime>
 #include <QDebug>
 #include <QMouseEvent>
 
@@ -881,10 +882,28 @@ void AnnotatedCameraWidget::drawLaneLines(QPainter &painter, const UIState *s) {
     painter.drawPolygon(scene.lane_line_vertices[i]);
   }
 
-  // road edges (Stephen: same as lane lines - white by day, black at night)
+  // road edges (Stephen: same as lane lines - white by day, black at night). Smart Eco fork: they turn the ECO green
+  // only after 10 seconds straight with your foot on the gas and the ECO score at 9.5 or higher - a hard number to
+  // hold on purpose. Green only, never yellow or red. Letting off the pedal, dropping under 9.5, stopping, or turning
+  // the eco numbers off starts the 10 seconds over and eases them back to plain (about half a second, no flicker).
+  const bool onGas = sm["carState"].getCarState().getGasPressed();
+  const bool inZone = onGas && scene.smart_eco_score_ui && scene.eco_alive && !scene.eco_stopped && scene.eco_score_shown >= 9.5f;
+  static qint64 zoneSinceMs = -1;
+  const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+  if (!inZone) {
+    zoneSinceMs = -1;
+  } else if (zoneSinceMs < 0) {
+    zoneSinceMs = nowMs;
+  }
+  const float edgeGoal = (zoneSinceMs >= 0 && nowMs - zoneSinceMs >= 10000) ? 1.0f : 0.0f;
+  static float edgeGreen = 0.0f;
+  edgeGreen += std::clamp(edgeGoal - edgeGreen, -0.04f, 0.04f);   // ~0.5 s from plain to full green at 20 fps
+  const float edgeR = lineShade + (0x4C / 255.0f - lineShade) * edgeGreen;
+  const float edgeG = lineShade + (0xC3 / 255.0f - lineShade) * edgeGreen;
+  const float edgeB = lineShade + (0x6A / 255.0f - lineShade) * edgeGreen;
   for (int i = 0; i < std::size(scene.road_edge_vertices); ++i) {
     if (true) {
-      painter.setBrush(QColor::fromRgbF(lineShade, lineShade, lineShade, std::clamp<float>(1.0 - scene.road_edge_stds[i], 0.0, 1.0)));
+      painter.setBrush(QColor::fromRgbF(edgeR, edgeG, edgeB, std::clamp<float>(1.0 - scene.road_edge_stds[i], 0.0, 1.0)));
     } else if (currentHolidayTheme != 0) {
       painter.setBrush(std::get<3>(holidayThemeConfiguration[currentHolidayTheme]).begin()->second);
     } else if (customColors != 0) {
@@ -1945,13 +1964,15 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
   const float score = stopped ? 0.0f : std::max(s.eco_score_shown, 0.0f);
   const QColor scoreColor = stopped ? QColor(0xB0, 0xB8, 0xC0) : ecoScoreColor(score);
 
-  auto drawPair = [&](const QRect &r, const QString &label, const QString &value, const QColor &valueColor) {
+  // unit (optional): drawn in white right after the colored number, e.g. "5.1" colored + " mi/kWh" white
+  auto drawPair = [&](const QRect &r, const QString &label, const QString &value, const QColor &valueColor, const QString &unit = QString()) {
     p.setFont(InterFont(42, QFont::DemiBold));
     const int lw = QFontMetrics(p.font()).horizontalAdvance(label);
     p.setFont(InterFont(62, QFont::Bold));
     const int vw = QFontMetrics(p.font()).horizontalAdvance(value);
+    const int uw = unit.isEmpty() ? 0 : QFontMetrics(InterFont(42, QFont::DemiBold)).horizontalAdvance(unit);
     const int gap = 22;
-    int cx = r.x() + (r.width() - (lw + gap + vw)) / 2;
+    int cx = r.x() + (r.width() - (lw + gap + vw + uw)) / 2;
     // dark outline all the way around the text so it reads over any background, bright or dark
     p.setPen(QColor(0, 0, 0, 200));
     for (int dx = -2; dx <= 2; dx += 2) {
@@ -1961,6 +1982,10 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
         p.drawText(QRect(cx + dx, r.y() + dy, lw, r.height()), Qt::AlignVCenter | Qt::AlignLeft, label);
         p.setFont(InterFont(62, QFont::Bold));
         p.drawText(QRect(cx + lw + gap + dx, r.y() + dy, vw, r.height()), Qt::AlignVCenter | Qt::AlignLeft, value);
+        if (uw) {
+          p.setFont(InterFont(42, QFont::DemiBold));
+          p.drawText(QRect(cx + lw + gap + vw + dx, r.y() + dy, uw, r.height()), Qt::AlignVCenter | Qt::AlignLeft, unit);
+        }
       }
     }
     p.setPen(dim);
@@ -1969,6 +1994,11 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
     p.setPen(valueColor);
     p.setFont(InterFont(62, QFont::Bold));
     p.drawText(QRect(cx + lw + gap, r.y(), vw, r.height()), Qt::AlignVCenter | Qt::AlignLeft, value);
+    if (uw) {
+      p.setPen(Qt::white);
+      p.setFont(InterFont(42, QFont::DemiBold));
+      p.drawText(QRect(cx + lw + gap + vw, r.y(), uw, r.height()), Qt::AlignVCenter | Qt::AlignLeft, unit);
+    }
   };
 
   const QString scoreText = QString::number(score, 'f', 1);
@@ -1992,11 +2022,10 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
   }
   if (showEff) {
     divider();
-    const QString eff = s.eco_eff_shown > 0 ? QString("%1 mi/kWh").arg(s.eco_eff_shown, 0, 'f', 1) : QString("-- mi/kWh");
-    // Smart Eco fork: green up to 60 mph, amber above - Stephen's logs show efficiency falling off hard past 60
-    const float speed_mph = (*uiState()->sm)["carState"].getCarState().getVEgo() * 2.23694f;
-    const QColor eff_color = speed_mph > 60.0f ? QColor(0xE0, 0x9A, 0x3A) : QColor(0x34, 0xC7, 0x59);
-    drawPair(QRect(cx0, y, wideW, h), "Efficiency", eff, eff_color);
+    const QString eff = s.eco_eff_shown > 0 ? QString::number(s.eco_eff_shown, 'f', 1) : QString("--");
+    // Smart Eco fork: only the number is colored, and it takes the ECO score's color, so a poor number lines up with
+    // how hard you're pushing (not with your speed). Label and "mi/kWh" stay white.
+    drawPair(QRect(cx0, y, wideW, h), "Efficiency", eff, scoreColor, " mi/kWh");
     cx0 += wideW;
   }
 

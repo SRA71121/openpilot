@@ -1,0 +1,57 @@
+# Use-at-your-own-risk startup notice (Dec 20, 2026), parked for later. Apply with: git apply selfdrive/frogpilot/templates/startup_notice.patch
+diff --git a/selfdrive/controls/lib/events.py b/selfdrive/controls/lib/events.py
+index 6d47165..9cd00ee 100644
+--- a/selfdrive/controls/lib/events.py
++++ b/selfdrive/controls/lib/events.py
+@@ -257,7 +257,12 @@ def startup_master_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubM
+   if "REPLAY" in os.environ:
+     branch = "replay"
+ 
+-  return StartupAlert("FrogPilot for Chevy Bolt EV", "-- Limited Edition --", alert_status=AlertStatus.frogpilot)
++  # Smart Eco fork: use-at-your-own-risk notice (bright yellow, black text, wrapped; drawn specially in onroad.cc)
++  return Alert("Use at your own risk",
++               "Built and tested only for 2022\u201323 Chevy Bolt EV. Provided as is. "
++               "By using it, you accept all responsibility. The developer is not liable.",
++               AlertStatus.userPrompt, AlertSize.mid,
++               Priority.LOWER, VisualAlert.none, AudibleAlert.none, 10.)
+ 
+ def below_engage_speed_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int) -> Alert:
+   return NoEntryAlert(f"Drive above {get_display_speed(CP.minEnableSpeed, metric)} to engage")
+diff --git a/selfdrive/ui/qt/onroad.cc b/selfdrive/ui/qt/onroad.cc
+index 979b8da..3bddd51 100644
+--- a/selfdrive/ui/qt/onroad.cc
++++ b/selfdrive/ui/qt/onroad.cc
+@@ -360,6 +360,8 @@ void OnroadAlerts::paintEvent(QPaintEvent *event) {
+     alertBg = QColor(0x2E, 0x8B, 0x3C, 0xf1);  // "Light turned green" in green, not blue
+   } else if (alert.type.startsWith("windshieldObstructed")) {
+     alertBg = QColor(0xFF, 0xD0, 0x00, 0xf1);  // bright yellow; text gets a black outline below
++  } else if (alert.type.startsWith("startupMaster/")) {
++    alertBg = QColor(0xFF, 0xD6, 0x0A, 0xf8);  // use-at-your-own-risk notice: bright yellow, black text below
+   } else if (alert.type.startsWith("followingTooClose/")) {
+     alertBg = QColor(0x4A, 0x41, 0x2A, 0xf1);  // step 1 only: Pantone 448 C, deliberately unpleasant so the habit fades (red step unchanged)
+   } else if (alert.type.startsWith("reverseGear")) {
+@@ -390,6 +392,24 @@ void OnroadAlerts::paintEvent(QPaintEvent *event) {
+   if (alert.size == cereal::ControlsState::AlertSize::SMALL) {
+     p.setFont(InterFont(74, QFont::DemiBold));
+     p.drawText(r, Qt::AlignCenter, alert.text1);
++  } else if (alert.size == cereal::ControlsState::AlertSize::MID && alert.type.startsWith("startupMaster/")) {
++    // Smart Eco fork: use-at-your-own-risk notice - black text, warning triangle, the fine print wraps to two lines
++    const QColor ink(0x11, 0x11, 0x11);
++    const QFont title_font = InterFont(88, QFont::Bold);
++    const int title_w = QFontMetrics(title_font).horizontalAdvance(alert.text1);
++    const int tri = 84, gap = 30;
++    const int x0 = (width() - (tri + gap + title_w)) / 2;
++    const int ty = r.y() + 34;
++    QPolygonF triangle({QPointF(x0 + tri / 2.0, ty), QPointF(x0 + tri, ty + tri * 0.9), QPointF(x0, ty + tri * 0.9)});
++    p.setPen(QPen(ink, 9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
++    p.setBrush(Qt::NoBrush);
++    p.drawPolygon(triangle);
++    p.setFont(InterFont(54, QFont::Bold));
++    p.drawText(QRect(x0, ty + 14, tri, (int)(tri * 0.9) - 6), Qt::AlignCenter, "!");
++    p.setFont(title_font);
++    p.drawText(QRect(x0 + tri + gap, ty - 22, title_w + 10, 130), Qt::AlignLeft | Qt::AlignVCenter, alert.text1);
++    p.setFont(InterFont(56));
++    p.drawText(QRect(r.x() + 60, r.y() + 150, r.width() - 120, r.height() - 165), Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, alert.text2);
+   } else if (alert.size == cereal::ControlsState::AlertSize::MID && alert.type.startsWith("windshieldObstructed")) {
+     // Smart Eco fork: white text with a black outline so it reads on the bright yellow
+     auto outlined = [&](const QString &text, const QFont &font, int baseline_y) {

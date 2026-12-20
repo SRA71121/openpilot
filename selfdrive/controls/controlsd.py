@@ -46,7 +46,7 @@ from openpilot.selfdrive.frogpilot.functions.green_light import GreenLightGate
 from openpilot.selfdrive.frogpilot.functions.green_wakeup import GreenWakeGate
 from openpilot.selfdrive.frogpilot.functions.follow_warning import FollowWarning
 from openpilot.selfdrive.frogpilot.functions.lane_offset import LaneOffset
-from openpilot.selfdrive.frogpilot.functions.lane_hold import LaneHold, DEFAULT_ARM_S, DEFAULT_HOLD_S
+from openpilot.selfdrive.frogpilot.functions.lane_hold import LaneHold, ARMING, DEFAULT_ARM_S, DEFAULT_HOLD_S
 from openpilot.selfdrive.frogpilot.functions.lane_widen import LaneWiden, ahead_index
 from openpilot.selfdrive.frogpilot.functions.curve_guard import CurveGuard
 from openpilot.selfdrive.frogpilot.functions.blindspot_guard import BlindSpotGuard
@@ -225,7 +225,6 @@ class Controls:
     self.lane_hold_on = False
     self.lane_hold_arm_s = DEFAULT_ARM_S
     self.lane_hold_s = DEFAULT_HOLD_S
-    self.lane_hold_shown = ""
     self.lane_widen = LaneWiden()   # Smart Eco fork: Turn Lane Hold (lane_widen.py)
     self.lane_widen_on = False
     self.curve_guard = CurveGuard()
@@ -1296,11 +1295,13 @@ class Controls:
     fpcs_send.frogpilotCarControl = self.FPCC
     self.pm.send('frogpilotCarControl', fpcs_send)
 
-  def show_lane_hold(self, text):
-    # countdown for the screen ("L12"), written only when it changes (about once a second while holding)
-    if text != self.lane_hold_shown:
-      self.lane_hold_shown = text
-      self.params_memory.put("LaneHoldStatus", text)
+  def set_lane_hold_state(self, state=0, offset=0.0, time_left=0.0, steady_line=0, lane_width=0.0):
+    # Smart Eco fork: Lane Hold / Turn Lane Hold state for the screen (strip + held-spot path) and the drive log
+    self.FPCC.laneHoldState = state
+    self.FPCC.laneHoldOffset = float(offset)
+    self.FPCC.laneHoldTimeLeft = float(time_left)
+    self.FPCC.laneHoldSteadyLine = steady_line
+    self.FPCC.laneHoldLaneWidth = float(lane_width)
 
   def update_lane_offset(self, CS, CC, model_v2):
     # Smart Eco fork: nudge where the car sits in the lane (see lane_offset.py). Off and Centered = stock.
@@ -1325,7 +1326,7 @@ class Controls:
     lines, probs = model_v2.laneLines, model_v2.laneLineProbs
     if len(lines) < 3 or len(probs) < 3 or not len(lines[1].y):
       self.lane_hold.update(dt, False, CS.vEgo, CS.steeringAngleDeg, CS.steeringPressed, False, None, False)
-      self.show_lane_hold("")
+      self.set_lane_hold_state()
       self.lane_offset_dk = self.lane_offset.update(dt, False, 0, CS.vEgo, False, False, False, 0., 0., 0., 0.)
       self.curve_guard_dk = self.curve_guard.update(dt, False, CS.vEgo, False, False, False, 0., 0., 0., 0., 0.)
       self.bsm_guard_dk = self.bsm_guard.update(dt, False, CS.vEgo, False, False, False, False, False, 0., 0., 0., 0.)
@@ -1335,10 +1336,9 @@ class Controls:
     # Smart Eco fork: Lane Hold - where you steered the car and held it (lane_hold.py)
     lines_ok = probs[1] > 0.6 and probs[2] > 0.6
     pos = (lines[1].y[0] + lines[2].y[0]) / 2.0 if lines_ok else None
-    hold_m, hold_side, hold_left = self.lane_hold.update(dt, self.lane_hold_on and CC.latActive, CS.vEgo, CS.steeringAngleDeg,
+    hold_m, _, hold_left = self.lane_hold.update(dt, self.lane_hold_on and CC.latActive, CS.vEgo, CS.steeringAngleDeg,
                                                          CS.steeringPressed, lines_ok, pos, lane_changing,
                                                          self.lane_hold_arm_s, self.lane_hold_s)
-    self.show_lane_hold(f"{hold_side}{int(hold_left + 0.99)}" if hold_m is not None else "")
     # Smart Eco fork: Turn Lane Hold - a turn lane opening makes the lane look wider; keep the gap to the line that
     # stayed put (lane_widen.py). Lane Hold (your own spot) wins if both want the wheel.
     ai = ahead_index(lines[1].x)
@@ -1349,10 +1349,17 @@ class Controls:
                                                      probs[1], probs[2])
     l0, r0, lp, rp = lines[1].y[0], lines[2].y[0], probs[1], probs[2]
     strong = False
-    if hold_m is None and widen_lines is not None:
+    if hold_m is not None:
+      self.set_lane_hold_state(2, hold_m, hold_left)
+    elif widen_lines is not None:
       l0, r0 = widen_lines
       lp = rp = max(probs[1], probs[2])   # the stand-in lane is built on the steady line
       hold_m, strong = widen_m, True
+      self.set_lane_hold_state(3, widen_m, 0.0, 1 if self.lane_widen.side == "R" else 2, self.lane_widen.base_w)
+    elif self.lane_hold.state == ARMING:
+      self.set_lane_hold_state(1, self.lane_hold.anchor, self.lane_hold.arm_left)
+    else:
+      self.set_lane_hold_state()
     self.lane_offset_dk = self.lane_offset.update(dt, enabled, self.lane_offset_in, CS.vEgo, CC.latActive, CS.steeringPressed,
                                                   lane_changing, l0, r0, lp, rp, override_m=hold_m, strong=strong)
     # Smart Eco fork: curve centering - only in curves, only when a tire gets within 12 in of a line (curve_guard.py)

@@ -11,6 +11,13 @@ $Cxx.namespace("cereal");
 struct FrogPilotCarControl @0x81c2f05a394cf4af {
   alwaysOnLateral @0 :Bool;
   speedLimitChanged @1 :Bool;
+
+  # Smart Eco fork: Lane Hold / Turn Lane Hold, logged every frame so the drive log shows where the car was held
+  laneHoldState @2 :UInt8;        # 0 none, 1 Lane Hold arming, 2 Lane Hold holding, 3 Turn Lane Hold holding
+  laneHoldOffset @3 :Float32;     # held spot, m, + = left of the lane center (the stand-in lane's center for Turn Lane Hold)
+  laneHoldTimeLeft @4 :Float32;   # s: until it engages (arming) or until it eases back (holding); 0 for Turn Lane Hold
+  laneHoldSteadyLine @5 :UInt8;   # Turn Lane Hold only: the line it built the stand-in lane on, 1 left, 2 right
+  laneHoldLaneWidth @6 :Float32;  # Turn Lane Hold only: stand-in lane width, m
 }
 
 struct FrogPilotDeviceState @0xaedffd8f31e7b55d {

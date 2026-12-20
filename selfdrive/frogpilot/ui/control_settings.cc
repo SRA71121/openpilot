@@ -5,6 +5,7 @@
 #include <QJsonObject>
 
 #include "selfdrive/frogpilot/ui/control_settings.h"
+#include "selfdrive/frogpilot/ui/feature_readmes.h"
 #include "selfdrive/ui/qt/widgets/input.h"
 
 // Smart Eco fork (Dec 19): settings read only when the car starts (part of the car's setup). Changing one while the
@@ -717,6 +718,21 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     } else if (param == "CurveSensitivity" || param == "TurnAggressiveness") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 1, 200, std::map<int, QString>(), this, false, "%");
 
+    } else if (param == "LaneHold" || param == "TurnLaneHold" || param == "SmartEcoLimiter") {
+      // Smart Eco fork: these get a README button next to the switch
+      const feature_readmes::Readme r = param == "LaneHold" ? feature_readmes::LANE_HOLD :
+                                        param == "TurnLaneHold" ? feature_readmes::TURN_LANE_HOLD : feature_readmes::POWER_CEILING;
+      toggle = new feature_readmes::ReadmeParamControl(param, title, desc, icon, r, this);
+      if (param == "SmartEcoLimiter") {
+        // the first time Power Ceiling is turned on, ask them to read the README before their first drive
+        QObject::connect(toggle, &ToggleControl::toggleFlipped, [this](bool on) {
+          if (!on || params.getBool("PowerCeilingReadmeRead")) return;
+          if (ConfirmationDialog::confirm(tr("Before your first drive with Power Ceiling, please read the Power Ceiling README "
+                                             "to understand how it works and how to set it for your car."), tr("Read Now"), this)) {
+            feature_readmes::show(feature_readmes::POWER_CEILING, this);
+          }
+        });
+      }
     } else {
       toggle = new ParamControl(param, title, desc, icon, this);
     }

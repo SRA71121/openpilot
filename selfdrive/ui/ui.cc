@@ -132,6 +132,34 @@ void update_model(UIState *s,
   for (int i = 4; i <= 5; i++) {
     update_line_data(s, lane_lines[i], scene.blind_spot_path ? (i == 4 ? scene.lane_width_left : scene.lane_width_right) / 2.0f : 0, 0, &scene.track_adjacent_vertices[i], max_idx);
   }
+
+  // Smart Eco fork: Lane Hold / Turn Lane Hold held-spot path. Built from the lane lines (y + = right in this frame):
+  // Lane Hold = lane center shifted by the held spot; Turn Lane Hold = the stand-in lane on the line that stayed put.
+  scene.lane_hold_vertices.clear();
+  if (scene.lane_hold_state != 0 && lane_lines.size() >= 3) {
+    const auto lx = lane_lines[1].getX(), ly = lane_lines[1].getY(), lz = lane_lines[1].getZ();
+    const auto ry = lane_lines[2].getY(), rz = lane_lines[2].getZ();
+    const float half_w = 0.35f;
+    QPolygonF left_pts, right_pts;
+    for (int i = 0; i <= std::min<int>(max_idx, std::min<int>(lx.size(), ry.size()) - 1); i++) {
+      if (lx[i] < 0) continue;
+      float c;
+      if (scene.lane_hold_state == 3) {
+        c = scene.lane_hold_steady_line == 1 ? ly[i] + scene.lane_hold_lane_width / 2.0f : ry[i] - scene.lane_hold_lane_width / 2.0f;
+      } else {
+        c = (ly[i] + ry[i]) / 2.0f;
+      }
+      c -= scene.lane_hold_offset;   // + offset = left of center = smaller y
+      const float z = (lz[i] + rz[i]) / 2.0f;
+      QPointF l_pt, r_pt;
+      if (calib_frame_to_full_frame(s, lx[i], c - half_w, z, &l_pt) && calib_frame_to_full_frame(s, lx[i], c + half_w, z, &r_pt)) {
+        if (left_pts.size() && l_pt.y() > left_pts.back().y()) continue;   // don't fold over at a hill crest
+        left_pts.push_back(l_pt);
+        right_pts.push_front(r_pt);
+      }
+    }
+    scene.lane_hold_vertices = left_pts + right_pts;
+  }
 }
 
 void update_dmonitoring(UIState *s, const cereal::DriverStateV2::Reader &driverstate, float dm_fade_state, bool is_rhd) {
@@ -259,6 +287,11 @@ static void update_state(UIState *s) {
     if (scene.speed_limit_controller) {
       scene.speed_limit_changed = frogpilotCarControl.getSpeedLimitChanged();
     }
+    scene.lane_hold_state = frogpilotCarControl.getLaneHoldState();
+    scene.lane_hold_offset = frogpilotCarControl.getLaneHoldOffset();
+    scene.lane_hold_left = frogpilotCarControl.getLaneHoldTimeLeft();
+    scene.lane_hold_steady_line = frogpilotCarControl.getLaneHoldSteadyLine();
+    scene.lane_hold_lane_width = frogpilotCarControl.getLaneHoldLaneWidth();
   }
   if (sm.updated("smartEcoState")) {
     auto eco = sm["smartEcoState"].getSmartEcoState();
@@ -287,7 +320,7 @@ static void update_state(UIState *s) {
     scene.passing_alongside = false;
     scene.turn_signal_still_on = false;
     scene.high_beam_reminder = 0;
-    scene.lane_hold.clear();
+    scene.lane_hold_state = 0;
     scene.seatbelt_seats.clear();
     scene.seatbelt_cam = false;
   } else if (sm.frame - pass_frame >= UI_FREQ / 5) {
@@ -297,7 +330,6 @@ static void update_state(UIState *s) {
     scene.turn_signal_still_on = mem.getBool("TurnSignalStillOn");
     const std::string hb = mem.get("HighBeamReminder");
     scene.high_beam_reminder = hb == "day" ? 1 : hb == "nudge" ? 2 : hb == "lead" ? 3 : 0;
-    scene.lane_hold = QString::fromStdString(mem.get("LaneHoldStatus"));
     const QString sb = QString::fromStdString(mem.get("SeatbeltWatchStatus"));
     scene.seatbelt_seats = sb.size() > 1 ? sb.left(sb.size() - 1) : QString();
     scene.seatbelt_cam = sb.endsWith("1") && scene.seatbelt_style < 2;   // the full-screen styles (2-6) show no camera

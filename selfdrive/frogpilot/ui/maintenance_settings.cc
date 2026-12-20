@@ -14,6 +14,7 @@
 #include <QVBoxLayout>
 
 #include "selfdrive/frogpilot/ui/battery_guides.h"
+#include "selfdrive/frogpilot/ui/feature_readmes.h"
 #include "selfdrive/ui/qt/widgets/input.h"
 
 static const QString CHOICE_STYLE = R"(
@@ -154,7 +155,7 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   };
   groupRow("monthly", tr("Monthly vehicle check"), false);   // fluids, kit, tires, visibility and the 12V battery: always shown
   groupRow("notify", tr("Phone notifications"), false);
-  groupRow("notes", tr("Notes"), false)->setStatus(tr("12V charging, 12V load test, phone setup"), false);   // every Notes page in one place, always shown
+  groupRow("notes", tr("Notes"), false)->setStatus(tr("Feature READMEs, 12V charging, 12V load test, phone setup"), false);   // every Notes page in one place, always shown
 
   auto heading = [&](const QString &group, const QString &text, bool sub = false) {
     QLabel *h = new QLabel(text, this);
@@ -479,6 +480,24 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
     addItem(b);
     groups["notes"].push_back(b);
   };
+  // Smart Eco fork: every feature README (the same pages as the README buttons next to each setting)
+  QLabel *readmeHeading = new QLabel(tr("Feature READMEs"), this);
+  readmeHeading->setStyleSheet("font-size: 54px; font-weight: 600; color: white; padding-top: 30px;");
+  addItem(readmeHeading);
+  groups["notes"].push_back(readmeHeading);
+  const std::vector<std::pair<feature_readmes::Readme, QString>> readmes {
+    {feature_readmes::LANE_HOLD, tr("Steer the car over yourself and it holds that spot for a while.")},
+    {feature_readmes::TURN_LANE_HOLD, tr("Keeps the car from sliding over when a turn lane opens beside you.")},
+    {feature_readmes::POWER_CEILING, tr("Limits motor power by speed band for smoother, more efficient driving.")},
+  };
+  for (const auto &[r, desc] : readmes) {
+    const feature_readmes::Readme rr = r;
+    noteButton(feature_readmes::title(rr), desc, [this, rr]() { feature_readmes::show(rr, this); });
+  }
+  QLabel *notesHeading = new QLabel(tr("Battery and phone notes"), this);
+  notesHeading->setStyleSheet("font-size: 54px; font-weight: 600; color: white; padding-top: 30px;");
+  addItem(notesHeading);
+  groups["notes"].push_back(notesHeading);
   noteButton(tr("12V Charging Notes"), tr("How to fully charge the 12V battery with a battery charger before a test, and again after."),
              [this]() { battery_guides::show(battery_guides::CHARGING, this); });
   noteButton(tr("12V Load Test Notes"), tr("How to remove the 12V battery safely, get it load tested out of the car, and put it back."),

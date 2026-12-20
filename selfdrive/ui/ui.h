@@ -276,7 +276,13 @@ typedef struct UIScene {
   bool rain_mode = false;
   bool rain_auto = false;
   bool passing_alongside = false;
-  QString lane_hold;   // Smart Eco fork: "L12" / "R9" while Lane Hold is holding, else empty
+  // Smart Eco fork: Lane Hold / Turn Lane Hold (from frogpilotCarControl): 0 none, 1 arming, 2 holding, 3 turn lane
+  int lane_hold_state = 0;
+  float lane_hold_offset = 0;      // held spot, m, + = left of lane center
+  float lane_hold_left = 0;        // s until it engages (arming) or eases back (holding)
+  int lane_hold_steady_line = 0;   // Turn Lane Hold: 1 left line, 2 right line
+  float lane_hold_lane_width = 0;  // Turn Lane Hold: stand-in lane width, m
+  QPolygonF lane_hold_vertices;    // the held-spot path drawn over the road
   QString seatbelt_seats;              // Smart Eco fork: Seatbelt Watch "D" / "P" / "DP" while showing, else empty
   bool seatbelt_cam = false;           // driver camera up for the first 10 s
   int seatbelt_style = 0;              // 0 "What are you doing", 1 Skynet

@@ -28,6 +28,27 @@ class TestLaneHold(unittest.TestCase):
     self.assertAlmostEqual(out[2], 5.0, delta=0.2)
     self.assertIsNone(run(h, 5.2, steering_pressed=False)[0])   # time's up: back to center
 
+  def test_short_hands_on_dropouts_keep_counting(self):
+    # Dec 19 2:39: holding steady, the hands-on-wheel signal dropped out for 0.1-0.4 s every second or two
+    h = lh.LaneHold()
+    out = None
+    for _ in range(4):                       # 3.6 s: on 0.6 s, off 0.3 s, repeated
+      run(h, 0.6)
+      out = run(h, 0.3, steering_pressed=False)
+      self.assertIsNone(out[0])
+    self.assertEqual(h.state, lh.ARMING)     # the dropouts didn't restart it
+    self.assertAlmostEqual(h.arm_left, 0.4, delta=0.1)
+    self.assertIsNotNone(run(h, 0.5)[0])     # past 4 s of steady holding: it takes over
+
+  def test_a_real_let_go_while_arming_cancels(self):
+    h = lh.LaneHold()
+    run(h, 3.0)
+    self.assertAlmostEqual(h.arm_left, 1.0, delta=0.1)
+    run(h, 0.6, steering_pressed=False)     # half a second or more off the wheel
+    self.assertEqual(h.state, lh.IDLE)
+    self.assertIsNone(run(h, 3.0)[0])        # starts over from zero
+    self.assertIsNotNone(run(h, 1.1)[0])
+
   def test_right_side(self):
     h = lh.LaneHold()
     self.assertEqual(run(h, 4.2, pos=-0.4)[1], "R")

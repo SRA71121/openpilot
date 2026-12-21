@@ -44,8 +44,8 @@ void ScreenRecorder::applyColor() {
 }
 
 void ScreenRecorder::paintEvent(QPaintEvent *event) {
-  // Smart Eco fork: the record button is a frog eye - red eye by day, teal eye in a blue ring at night (both oval pupils).
-  // While recording, the outer ring flashes white/black like before.
+  // Smart Eco fork: the record button is a frog eye - red eye by day, teal eye at night, both full size with oval pupils.
+  // While recording, a thin edge flashes white/black.
   QPainter p(this);
   p.setRenderHint(QPainter::Antialiasing);
 
@@ -76,12 +76,8 @@ void ScreenRecorder::paintEvent(QPaintEvent *event) {
       p.setPen(Qt::NoPen);
     }
   } else {
-    // dark base, electric blue ring (flashes while recording), big glossy black eye
-    p.setBrush(QColor(20, 20, 20, 230));
-    p.drawEllipse(full);
-    p.setBrush(recording ? recording_color : QColor(0x1F, 0x6B, 0xFF));
-    p.drawEllipse(c, R * 0.84, R * 0.84);
-    ri = R * 0.68;
+    // teal eye, same full size as the day eye (no ring)
+    ri = R * 0.97;
     QRadialGradient eye(c, ri);  // teal eye with the same wide oval pupil as the day eye
     eye.setColorAt(0.0, QColor(40, 150, 170));
     eye.setColorAt(0.75, QColor(15, 90, 110));
@@ -90,6 +86,12 @@ void ScreenRecorder::paintEvent(QPaintEvent *event) {
     p.drawEllipse(c, ri, ri);
     p.setBrush(QColor(3, 3, 5));
     p.drawEllipse(c, ri * 0.42, ri * 0.70);
+    if (recording) {
+      p.setBrush(Qt::NoBrush);
+      p.setPen(QPen(recording_color, 7));
+      p.drawEllipse(c, R - 4, R - 4);
+      p.setPen(Qt::NoPen);
+    }
   }
   // glints
   p.setBrush(QColor(255, 255, 255, 230));
@@ -97,7 +99,7 @@ void ScreenRecorder::paintEvent(QPaintEvent *event) {
   p.setBrush(QColor(255, 255, 255, 140));
   p.drawEllipse(QPointF(c.x() + ri * 0.40, c.y() + ri * 0.42), ri * 0.07, ri * 0.07);
 
-  // eyelid (blink): slides up from the bottom. Day: see-through gold-veined membrane like the red-eyed tree frog.
+  // eyelid (blink): slides up from the bottom. Day: see-through green tree-frog lid with darker green veins.
   // Night: dark blue lid to match the dart frog.
   if (lid > 0.01f) {
     QPainterPath eyeClip;
@@ -108,12 +110,12 @@ void ScreenRecorder::paintEvent(QPaintEvent *event) {
     const QRectF lidRect(c.x() - ri * 1.4, top, ri * 2.8, ri * 2.4);
     p.setPen(Qt::NoPen);
     if (!night) {
-      p.setBrush(QColor(236, 206, 120, 165));
+      p.setBrush(QColor(93, 187, 70, 185));
       p.drawEllipse(lidRect);
       QPainterPath lidClip;
       lidClip.addEllipse(lidRect);
       p.setClipPath(lidClip, Qt::IntersectClip);
-      p.setPen(QPen(QColor(196, 150, 40, 200), 2.0));
+      p.setPen(QPen(QColor(47, 125, 42, 210), 2.0));
       p.setBrush(Qt::NoBrush);
       for (int k = -3; k <= 3; k++) {  // fine veins
         QPainterPath vein;

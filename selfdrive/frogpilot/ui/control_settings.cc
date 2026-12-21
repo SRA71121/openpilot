@@ -69,9 +69,9 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
                            "Centered means right between the lane lines. Works above about 20 mph when both lane lines are clearly visible; otherwise the car steers as normal.\n\n"
                            "Turn this off to hide the arrows. The position you set stays. Hidden and set to Centered, steering is stock.", ""},
     {"TurnLaneHold", "Turn Lane Hold", "When a turn lane opens beside you, the lane suddenly looks wider and openpilot can slide toward the new middle (or into the turn lane). This keeps the car the same distance from the line that stayed put until the lane is normal again. Kicks in within half a second (a quarter second at night). Lets go the moment you signal or steer, on a curve, or after 15 seconds. Straight roads above about 20 mph.", "../frogpilot/assets/toggle_icons/icon_lateral_tune.png"},
-    {"LaneHold", "Lane Hold", "For cyclists, people walking or parked cars: steer the car over yourself and hold it there. After Hold After, the car keeps that spot for Hold For, with a countdown at the top of the screen, then eases back to center. Above 20 mph on straight roads only. Moving the wheel again, a curve, slowing under 20 mph or losing the lane lines ends it right away. Up to about 3 ft either way, past the line included: where you hold it is your call.", ""},
-    {"LaneHoldArm", "Hold After", "How long you hold the car in its new spot before Lane Hold takes over.", ""},
-    {"LaneHoldTime", "Hold For", "How long Lane Hold keeps the car there before easing back to center.", ""},
+    {"LaneHold", "Lane Keep", "For cyclists, people walking or parked cars: steer the car over yourself and hold it there. After Hold After, the car keeps that spot for Hold For, with a countdown at the top of the screen, then eases back to center. Above 20 mph on straight roads only. Moving the wheel again, a curve, slowing under 20 mph or losing the lane lines ends it right away. Up to about 3 ft either way, past the line included: where you hold it is your call.", ""},
+    {"LaneHoldArm", "Hold After", "How long you hold the car in its new spot before Lane Keep takes over.", ""},
+    {"LaneHoldTime", "Hold For", "How long Lane Keep keeps the car there before easing back to center.", ""},
 
     {"LongitudinalTune", "Longitudinal Tuning", "Modify openpilot's acceleration and braking behavior.", "../frogpilot/assets/toggle_icons/icon_longitudinal_tune.png"},
     {"AccelerationProfile", "Acceleration Profile", "Change the acceleration rate to be either sporty or eco-friendly.\n\nEco: slow, gentle acceleration (about 20 seconds to 30 mph, about a minute to 60). Braking is not affected. Press the gas to merge faster.", ""},
@@ -718,11 +718,9 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     } else if (param == "CurveSensitivity" || param == "TurnAggressiveness") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 1, 200, std::map<int, QString>(), this, false, "%");
 
-    } else if (param == "LaneHold" || param == "TurnLaneHold" || param == "SmartEcoLimiter") {
-      // Smart Eco fork: these get a README button next to the switch
-      const feature_readmes::Readme r = param == "LaneHold" ? feature_readmes::LANE_HOLD :
-                                        param == "TurnLaneHold" ? feature_readmes::TURN_LANE_HOLD : feature_readmes::POWER_CEILING;
-      toggle = new feature_readmes::ReadmeParamControl(param, title, desc, icon, r, this);
+    } else if (feature_readmes::forParam(param) != feature_readmes::README_COUNT) {
+      // Smart Eco fork: plain switches with a README button next to them
+      toggle = new feature_readmes::ReadmeParamControl(param, title, desc, icon, feature_readmes::forParam(param), this);
       if (param == "SmartEcoLimiter") {
         // the first time Power Ceiling is turned on, ask them to read the README before their first drive
         QObject::connect(toggle, &ToggleControl::toggleFlipped, [this](bool on) {

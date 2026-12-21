@@ -485,14 +485,9 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   readmeHeading->setStyleSheet("font-size: 54px; font-weight: 600; color: white; padding-top: 30px;");
   addItem(readmeHeading);
   groups["notes"].push_back(readmeHeading);
-  const std::vector<std::pair<feature_readmes::Readme, QString>> readmes {
-    {feature_readmes::LANE_HOLD, tr("Steer the car over yourself and it holds that spot for a while.")},
-    {feature_readmes::TURN_LANE_HOLD, tr("Keeps the car from sliding over when a turn lane opens beside you.")},
-    {feature_readmes::POWER_CEILING, tr("Limits motor power by speed band for smoother, more efficient driving.")},
-  };
-  for (const auto &[r, desc] : readmes) {
-    const feature_readmes::Readme rr = r;
-    noteButton(feature_readmes::title(rr), desc, [this, rr]() { feature_readmes::show(rr, this); });
+  for (int i = 0; i < feature_readmes::README_COUNT; i++) {
+    const feature_readmes::Readme rr = static_cast<feature_readmes::Readme>(i);
+    noteButton(feature_readmes::title(rr), "", [this, rr]() { feature_readmes::show(rr, this); });
   }
   QLabel *notesHeading = new QLabel(tr("Battery and phone notes"), this);
   notesHeading->setStyleSheet("font-size: 54px; font-weight: 600; color: white; padding-top: 30px;");

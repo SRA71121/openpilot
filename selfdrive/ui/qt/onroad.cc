@@ -2830,9 +2830,9 @@ void AnnotatedCameraWidget::drawLaneHold(QPainter &p) {
   const QString arrow = left ? "\u25C0" : "\u25B6";
   QString text;
   if (state == 1) {
-    text = QString("%1  %2 %3\u2026").arg(arrow).arg(tr("Lane hold in")).arg(std::max(secs, 1));
+    text = QString("%1  %2 %3\u2026").arg(arrow).arg(tr("Lane keep in")).arg(std::max(secs, 1));
   } else if (state == 2) {
-    text = QString("%1  %2 \u00B7 %3 s").arg(arrow).arg(tr("Lane hold")).arg(secs);
+    text = QString("%1  %2 \u00B7 %3 s").arg(arrow).arg(tr("Lane keep")).arg(secs);
   } else {
     text = tr("Turn lane hold");
   }

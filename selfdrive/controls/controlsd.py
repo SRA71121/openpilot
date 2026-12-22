@@ -47,7 +47,7 @@ from openpilot.selfdrive.frogpilot.functions.green_wakeup import GreenWakeGate
 from openpilot.selfdrive.frogpilot.functions.follow_warning import FollowWarning
 from openpilot.selfdrive.frogpilot.functions.lane_offset import LaneOffset
 from openpilot.selfdrive.frogpilot.functions.lane_hold import LaneHold, ARMING, DEFAULT_ARM_S, DEFAULT_HOLD_S
-from openpilot.selfdrive.frogpilot.functions.lane_widen import GAP_MAX_S, LaneWiden, ahead_index
+from openpilot.selfdrive.frogpilot.functions.lane_widen import GAP_MAX_S, MAX_HOLD_S, LaneWiden, ahead_index
 from openpilot.selfdrive.frogpilot.functions.curve_guard import CurveGuard
 from openpilot.selfdrive.frogpilot.functions.blindspot_guard import BlindSpotGuard
 
@@ -1369,7 +1369,8 @@ class Controls:
         self.set_lane_hold_state(4, widen_m, max(GAP_MAX_S - self.lane_widen.held, 0.0), 0, self.lane_widen.base_w, l0)
       else:
         lp = rp = max(probs[1], probs[2])   # the stand-in lane is built on the steady line
-        self.set_lane_hold_state(3, widen_m, 0.0, 1 if self.lane_widen.side == "R" else 2, self.lane_widen.base_w)
+        self.set_lane_hold_state(3, widen_m, max(MAX_HOLD_S - self.lane_widen.held, 0.0), 1 if self.lane_widen.side == "R" else 2,
+                                 self.lane_widen.base_w)
     elif self.lane_hold.state == ARMING:
       self.set_lane_hold_state(1, self.lane_hold.anchor, self.lane_hold.arm_left)
     else:

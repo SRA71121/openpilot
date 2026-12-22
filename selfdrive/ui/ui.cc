@@ -133,8 +133,9 @@ void update_model(UIState *s,
     update_line_data(s, lane_lines[i], scene.blind_spot_path ? (i == 4 ? scene.lane_width_left : scene.lane_width_right) / 2.0f : 0, 0, &scene.track_adjacent_vertices[i], max_idx);
   }
 
-  // Smart Eco fork: Lane Hold / Turn Lane Hold held-spot path. Built from the lane lines (y + = right in this frame):
-  // Lane Hold = lane center shifted by the held spot; Turn Lane Hold = the stand-in lane on the line that stayed put.
+  // Smart Eco fork: Move Over / Ghost Lane held-spot path. Built from the lane lines (y + = right in this frame):
+  // Move Over = lane center shifted by the held spot; Ghost Lane = the stand-in lane (on the line that stayed put, or the
+  // remembered lane carried straight ahead), with its ghost lines drawn faint and dashed.
   scene.lane_hold_vertices.clear();
   scene.lane_gap_lines[0].clear();
   scene.lane_gap_lines[1].clear();
@@ -146,7 +147,7 @@ void update_model(UIState *s,
     for (int i = 0; i <= std::min<int>(max_idx, std::min<int>(lx.size(), ry.size()) - 1); i++) {
       if (lx[i] < 0) continue;
       float c;
-      if (scene.lane_hold_state == 4) {   // Line Gap Hold: the stand-in lane runs straight ahead
+      if (scene.lane_hold_state == 4) {   // Ghost Lane through a paint gap: the stand-in lane runs straight ahead
         c = scene.lane_hold_gap_left + scene.lane_hold_lane_width / 2.0f;
       } else if (scene.lane_hold_state == 3) {
         c = scene.lane_hold_steady_line == 1 ? ly[i] + scene.lane_hold_lane_width / 2.0f : ry[i] - scene.lane_hold_lane_width / 2.0f;
@@ -156,9 +157,10 @@ void update_model(UIState *s,
       c -= scene.lane_hold_offset;   // + offset = left of center = smaller y
       const float z = (lz[i] + rz[i]) / 2.0f;
       QPointF l_pt, r_pt;
-      if (scene.lane_hold_state == 4) {
+      if (scene.lane_hold_state >= 3) {   // Ghost Lane: the ghost lines, faint and dashed
         QPointF gl, gr;
-        const float gy = scene.lane_hold_gap_left;
+        float gy = scene.lane_hold_gap_left;
+        if (scene.lane_hold_state == 3) gy = scene.lane_hold_steady_line == 1 ? ly[i] : ry[i] - scene.lane_hold_lane_width;
         if (calib_frame_to_full_frame(s, lx[i], gy, z, &gl) && calib_frame_to_full_frame(s, lx[i], gy + scene.lane_hold_lane_width, z, &gr)) {
           scene.lane_gap_lines[0].push_back(gl);
           scene.lane_gap_lines[1].push_back(gr);

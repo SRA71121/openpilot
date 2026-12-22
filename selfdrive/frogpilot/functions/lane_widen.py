@@ -20,6 +20,12 @@ straight ahead as stand-in lines and the car is held where it was, for up to 5 s
   - one line still good -> follow it, the other is the good one plus the normal lane width;
   - both gone -> the remembered lines, moved by how far the car itself has moved sideways (from the yaw rate).
 Lets go on a signal, a wheel touch, a lane change, steering past 10 degrees, or after 5 s. Same switch as Turn Lane Hold.
+
+Dec 21 (later): both are now one feature, Ghost Lane. From the same night's logs: all 9 "turn lane" holds between 8:34 and
+8:37 were intersections, where the line pulling away was faint (0.2-0.6) - far-side paint, not a turn lane. Now only a
+clearly seen line pulling away (>= 0.7) counts as a turn lane; a faint one is treated as a gap. And the remembered lane
+stops updating the moment the lane starts reading wider, so the hold keeps the spot from before the drift (on 8:34:16 it
+had followed ~2 ft of drift before kicking in).
 """
 import math
 from typing import Optional, Tuple
@@ -42,6 +48,8 @@ GAP_CONFIRM_S = 0.25   # a line must be missing this long first (night flicker)
 GAP_MEMORY_S = 1.0     # the trusted lane must be this fresh
 JUMP_M = 0.6           # m: one line moving this much more than the other in a moment = it grabbed the wrong line
 GAP_BACK_S = 0.3       # paint back this long before letting go
+TURN_LANE_PROB = 0.7   # a real turn lane's line pulling away is clearly seen; fainter = far-side paint at an intersection
+FREEZE_W = 0.25        # m: lane reading this much wider than remembered -> stop updating the memory (drift starting)
 
 IDLE, HOLDING, GAP = 0, 1, 2
 
@@ -133,6 +141,8 @@ class LaneWiden:
     if w_near < NORMAL_MAX and w_ahead < NORMAL_MAX and not (bad_l or bad_r):
       self.since_good = 0.0
       self.gap_confirm = 0.0
+      if self.near is not None and w_near - (self.near[1] - self.near[0]) > FREEZE_W:
+        return None, None, ""   # starting to read wider: keep the memory from before the drift
       # normal lane: keep remembering it
       k = min(dt / BASE_TAU, 1.0)
       self.near = (_ema(self.near[0] if self.near else None, l0, k), _ema(self.near[1] if self.near else None, r0, k))
@@ -152,9 +162,15 @@ class LaneWiden:
         continue
       shift = (dl + dr) / 2.0
       if shift > GROW_MIN * 0.25 and lp >= MIN_PROB:
-        side = "R"   # opened on the right: the left line is the one to follow
+        if rp >= TURN_LANE_PROB:
+          side = "R"   # opened on the right: the left line is the one to follow
+        else:
+          bad_r = True  # the line pulling away is faint: far-side paint at an intersection -> gap
       elif shift < -GROW_MIN * 0.25 and rp >= MIN_PROB:
-        side = "L"
+        if lp >= TURN_LANE_PROB:
+          side = "L"
+        else:
+          bad_l = True
       if side:
         break
 

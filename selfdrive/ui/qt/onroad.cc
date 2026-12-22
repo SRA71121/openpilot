@@ -1045,8 +1045,8 @@ void AnnotatedCameraWidget::drawLaneLines(QPainter &painter, const UIState *s) {
   painter.setBrush(pe);
   painter.drawPath(path);
 
-  // Smart Eco fork: Lane Hold / Turn Lane Hold - where the car is being held, over the model's own path.
-  // Faint and dashed while Lane Hold is counting down, solid once it (or Turn Lane Hold) has the wheel.
+  // Smart Eco fork: Move Over / Ghost Lane - where the car is being held, over the model's own path.
+  // Faint and dashed while Move Over is counting down, solid once it (or Ghost Lane) has the wheel.
   if (scene.lane_hold_state != 0 && scene.lane_hold_vertices.size() > 2) {
     const bool arming = scene.lane_hold_state == 1;
     QLinearGradient hold_bg(0, height(), 0, 0);
@@ -1060,8 +1060,8 @@ void AnnotatedCameraWidget::drawLaneLines(QPainter &painter, const UIState *s) {
     painter.setPen(Qt::NoPen);
   }
 
-  // Smart Eco fork: Line Gap Hold - the lane it trusted, carried straight through the paint gap, faint and dashed
-  if (scene.lane_hold_state == 4) {
+  // Smart Eco fork: Ghost Lane - the lane it trusted, drawn as faint dashed ghost lines while it holds
+  if (scene.lane_hold_state >= 3) {
     QPen gap_pen(QColor(232, 232, 232, 115), 6, Qt::DashLine);
     painter.setPen(gap_pen);
     painter.setBrush(Qt::NoBrush);
@@ -2822,7 +2822,7 @@ void AnnotatedCameraWidget::drawSeatbeltWatch(QPainter &p) {
   p.restore();
 }
 
-// Smart Eco fork: Lane Hold countdown - a slim strip across the top (it stays up for the whole hold, so it's half the
+// Smart Eco fork: Move Over / Ghost Lane countdown - a slim strip across the top (it stays up for the whole hold, so it's half the
 // height of the reminder banners). Below any reminder banners that are showing.
 void AnnotatedCameraWidget::drawLaneHold(QPainter &p) {
   const int state = scene.lane_hold_state;
@@ -2841,13 +2841,11 @@ void AnnotatedCameraWidget::drawLaneHold(QPainter &p) {
   const QString arrow = left ? "\u25C0" : "\u25B6";
   QString text;
   if (state == 1) {
-    text = QString("%1  %2 %3\u2026").arg(arrow).arg(tr("Lane keep in")).arg(std::max(secs, 1));
+    text = QString("%1  %2 %3\u2026").arg(arrow).arg(tr("Move over in")).arg(std::max(secs, 1));
   } else if (state == 2) {
-    text = QString("%1  %2 \u00B7 %3 s").arg(arrow).arg(tr("Lane keep")).arg(secs);
-  } else if (state == 4) {
-    text = QString("%1 \u00B7 %2 s").arg(tr("Line gap hold")).arg(std::max(secs, 1));
+    text = QString("%1  %2 \u00B7 %3 s").arg(arrow).arg(tr("Move over")).arg(secs);
   } else {
-    text = tr("Turn lane hold");
+    text = QString("%1 \u00B7 %2 s").arg(tr("Ghost lane")).arg(std::max(secs, 1));
   }
   if (state == 1) {   // counting down: faded strip with a dashed edge
     QPen dash(QColor(0x9F, 0xB3, 0xC8), 4, Qt::DashLine);

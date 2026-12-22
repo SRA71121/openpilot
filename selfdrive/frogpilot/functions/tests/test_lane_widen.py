@@ -25,7 +25,7 @@ class TestLaneWiden(unittest.TestCase):
   def test_right_turn_lane_holds_left_line(self):
     w = lw.LaneWiden()
     normal(w)
-    out = [step(w, -1.8, 3.0, rp=0.4) for _ in range(12)]   # right line jumps out (faint), 0.6 s
+    out = [step(w, -1.8, 3.0, rp=0.8) for _ in range(12)]   # right line pulls away (clear paint), 0.6 s
     self.assertIsNone(out[0][0])                            # not instantly
     lines, pos0, side = out[-1]
     self.assertEqual(side, "R")
@@ -36,7 +36,7 @@ class TestLaneWiden(unittest.TestCase):
   def test_left_turn_lane_holds_right_line(self):
     w = lw.LaneWiden()
     normal(w)
-    out = [step(w, -3.2, 1.8, lp=0.4) for _ in range(12)]
+    out = [step(w, -3.2, 1.8, lp=0.8) for _ in range(12)]
     self.assertEqual(out[-1][2], "L")
 
   def test_night_is_quicker(self):
@@ -173,6 +173,27 @@ class TestLineGapHold(unittest.TestCase):
     w = lw.LaneWiden()
     out = [step(w, 0.0, 0.0, lp=0.1, rp=0.1) for _ in range(100)]   # never saw a trusted lane
     self.assertTrue(all(o[0] is None for o in out))
+
+  def test_faint_far_paint_at_intersection_is_a_gap_not_a_turn_lane(self):
+    # Dec 21, 8:34-8:37: all 9 "turn lane" holds were intersections, the line pulling away at 0.2-0.6
+    w = lw.LaneWiden()
+    normal(w)
+    out = [step(w, -1.8, 3.4, rp=0.45, night=True) for _ in range(10)]
+    lines, pos0, side = out[-1]
+    self.assertEqual(side, "G")
+    self.assertAlmostEqual(lines[0], -1.8, places=1)            # still holds off the line that stayed put
+    self.assertAlmostEqual(lines[1] - lines[0], 3.6, places=1)
+
+  def test_holds_the_spot_from_before_the_drift(self):
+    # Dec 21, 8:34:14-16: the lane read wider over ~2 s while the car slid; the hold kept the slid spot
+    w = lw.LaneWiden()
+    normal(w)                                                  # car centered: pos 0
+    for i in range(30):                                        # 1.5 s: right line pulls away and the car slides right
+      g = i / 30.0
+      step(w, -1.8 - 0.3 * g, 1.8 + 0.6 * g, rp=0.9)
+    out = [step(w, -2.1, 3.2, rp=0.9) for _ in range(12)]
+    self.assertEqual(out[-1][2], "R")
+    self.assertAlmostEqual(out[-1][1], 0.0, delta=0.1)        # spot from before the drift, not the slid one
 
 
 if __name__ == "__main__":

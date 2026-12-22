@@ -35,8 +35,8 @@ inline QString mark(const QString &html) {
 
 inline QString name(Readme r) {
   switch (r) {
-    case LANE_HOLD: return QObject::tr("Lane Keep");
-    case TURN_LANE_HOLD: return QObject::tr("Turn Lane Hold");
+    case LANE_HOLD: return QObject::tr("Move Over");
+    case TURN_LANE_HOLD: return QObject::tr("Ghost Lane");
     case POWER_CEILING: return QObject::tr("Power Ceiling");
     case SMART_ECO: return QObject::tr("Smart Eco Cruise");
     case ECO_BAR: return QObject::tr("Eco Bar");
@@ -93,51 +93,51 @@ inline QString footer() {
 }
 
 inline QString laneHold() {
-  return "<b style=\"font-size:60px; color:#FFFFFF;\">Lane Keep README</b><br>" +
+  return "<b style=\"font-size:60px; color:#FFFFFF;\">Move Over README</b><br>" +
          h("What it does") +
-         "For cyclists, people walking, parked cars or odd traffic. You steer the car over in the lane yourself and hold it "
-         "there. After a few seconds the car takes over and keeps that spot for a while, then eases back to the center.<br>" +
+         "For cyclists, people walking, parked cars or traffic edging into your lane. You steer the car over in the lane yourself "
+         "and hold it there. After a few seconds the car takes over and keeps that spot while you pass, then eases back to the "
+         "center.<br>" +
          h("How to turn it on") +
-         "Settings, Controls, Lateral Tuning, Lane Keep. Set <b>Hold After</b> (how long you hold the spot before it takes over) "
+         "Settings, Controls, Lateral Tuning, Move Over. Set <b>Hold After</b> (how long you hold the spot before it takes over) "
          "and <b>Hold For</b> (how long it keeps the spot).<br>" +
          h("How to use it") +
          "1. Above 20 mph on a straight road, steer the car over to where you want it and keep it there.<br>"
-         "2. A faded strip at the top counts down: <b>Lane keep in 3…</b> A faint blue path shows the spot.<br>"
-         "3. When the count ends, the strip turns solid and counts down the hold: <b>Lane keep · 12 s</b>. The solid blue path "
+         "2. A faded strip at the top counts down: <b>Move over in 3…</b> A faint blue path shows the spot.<br>"
+         "3. When the count ends, the strip turns solid and counts down the hold: <b>Move over · 12 s</b>. The solid blue path "
          "is where the car is being held. You can relax your hands on the wheel.<br>"
          "4. When the time runs out, the car eases back to the center by itself.<br>" +
          h("Things to know") +
          "&bull; Moving the wheel again, a curve, dropping under 20 mph, losing the lane lines or a lane change ends it right away.<br>"
          "&bull; It holds up to about 3 ft either way, past the line included. Where you put the car is your call.<br>"
-         "&bull; The green path is where the driving model wants to go. The blue path is where Lane Keep is holding the car.<br>"
+         "&bull; The green path is where the driving model wants to go. The blue path is where Move Over is holding the car.<br>"
          "&bull; Each hold is saved in the drive log: when it started, how far from center, and for how long.<br>" +
          footer();
 }
 
 inline QString turnLaneHold() {
-  return "<b style=\"font-size:60px; color:#FFFFFF;\">Turn Lane Hold README</b><br>" +
+  return "<b style=\"font-size:60px; color:#FFFFFF;\">Ghost Lane README</b><br>" +
          h("What it does") +
-         "When a turn lane opens beside you, the lane suddenly looks wider and openpilot can slide toward the new middle or into "
-         "the turn lane. Turn Lane Hold keeps the car the same distance from the line that stayed put until the lane is normal again.<br>" +
+         "When the lane lines can't be trusted, openpilot can hunt sideways toward whatever lane it guesses. Ghost Lane draws faint "
+         "dashed ghost lines where your lane was and keeps the car in it instead. It covers:<br>"
+         "&bull; Gaps in the paint, worn or faint lines, and the dark.<br>"
+         "&bull; The far side of an intersection, where faint paint makes the lane look much wider.<br>"
+         "&bull; A turn lane opening beside you: it keeps the same distance from the line that stayed put.<br>"
+         "&bull; openpilot grabbing a line in the next lane.<br>" +
          h("How to turn it on") +
-         "Settings, Controls, Lateral Tuning, Turn Lane Hold.<br>" +
+         "Settings, Controls, Lateral Tuning, Ghost Lane.<br>" +
          h("How to use it") +
          "Nothing to do. It works by itself on straight roads above about 20 mph. While it's working, the top of the screen shows "
-         "<b>Turn lane hold</b> and a blue path shows where the car is being kept.<br>" +
+         "<b>Ghost lane</b> with a countdown, the ghost lines show as faint dashed lines, and a blue path shows where the car is "
+         "being kept.<br>" +
          h("Things to know") +
-         "&bull; It kicks in within half a second (a quarter second at night).<br>"
-         "&bull; It lets go the moment you signal or steer, on a curve, or after 15 seconds.<br>"
-         "&bull; Want the turn lane? Signal or steer into it, and it lets go.<br>"
-         "&bull; It isn't the same as <b>Lane Keep</b>, where you choose the spot yourself.<br>" +
-         h("Line Gap Hold") +
-         "Part of the same switch. Where the paint has gaps (intersections, worn or missing lines), a line can drop out, or "
-         "openpilot can grab a line in the next lane, and the car starts hunting sideways. Instead, the lane it trusted a moment "
-         "ago is carried straight ahead and the car is held where it was.<br>"
-         "&bull; The stand-in lines show on screen as faint dashed lines, with <b>Line gap hold</b> and a countdown at the top.<br>"
-         "&bull; If one line is still there, it follows that one; if both are gone, it carries the lane straight ahead.<br>"
-         "&bull; It holds for up to 5 seconds, or until real paint is back.<br>"
-         "&bull; It lets go the moment you signal or steer, on a curve, or when time is up. If it still can't hold, the paint "
-         "gap was longer than it can bridge.<br>" +
+         "&bull; It holds where the car was before the lines went bad, not where it had started to drift.<br>"
+         "&bull; Up to 5 seconds through a gap, up to 15 seconds beside a turn lane, or until real paint is back.<br>"
+         "&bull; It lets go the moment you signal or steer, on a curve, or when time is up. Want the turn lane? Signal or steer "
+         "into it.<br>"
+         "&bull; If it still can't hold, the gap in the paint was longer than it can bridge.<br>"
+         "&bull; It can't help on snow-covered roads: with no lane to remember, there's nothing to hold.<br>"
+         "&bull; It isn't the same as <b>Move Over</b>, where you choose the spot yourself.<br>" +
          footer();
 }
 

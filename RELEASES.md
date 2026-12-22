@@ -1,3 +1,12 @@
+Smart Eco Cruise (Dec 21, 2026)
+========================
+* Ghost Lane (was Turn Lane Hold): when lane lines vanish, go faint or jump, dashed ghost lines keep you in your lane up to 10 s
+* Move Over (was Lane Keep): now holds your spot after you let go, instead of sliding back to center
+* Turn Signal Reminder: quiet while slowing or stopped in a turn lane; 15 s before it reminds you at speed
+* Green lines in two stages: road edges after 10 s at ECO 9.5+, your lane lines after 10 more
+* Green Light Alert: just the chime, no follow-up line
+* Only install updates that say smart-eco-cruise. First boot after an update compiles for 10-20 minutes.
+
 Version 0.9.6 (2024-02-27)
 ========================
 * New driving model

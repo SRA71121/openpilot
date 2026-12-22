@@ -1060,6 +1060,17 @@ void AnnotatedCameraWidget::drawLaneLines(QPainter &painter, const UIState *s) {
     painter.setPen(Qt::NoPen);
   }
 
+  // Smart Eco fork: Line Gap Hold - the lane it trusted, carried straight through the paint gap, faint and dashed
+  if (scene.lane_hold_state == 4) {
+    QPen gap_pen(QColor(232, 232, 232, 115), 6, Qt::DashLine);
+    painter.setPen(gap_pen);
+    painter.setBrush(Qt::NoBrush);
+    for (const QPolygonF &line : scene.lane_gap_lines) {
+      if (line.size() > 1) painter.drawPolyline(line);
+    }
+    painter.setPen(Qt::NoPen);
+  }
+
   // Paint blindspot path
   if (scene.blind_spot_path) {
     QLinearGradient bs(0, height(), 0, 0);
@@ -2833,6 +2844,8 @@ void AnnotatedCameraWidget::drawLaneHold(QPainter &p) {
     text = QString("%1  %2 %3\u2026").arg(arrow).arg(tr("Lane keep in")).arg(std::max(secs, 1));
   } else if (state == 2) {
     text = QString("%1  %2 \u00B7 %3 s").arg(arrow).arg(tr("Lane keep")).arg(secs);
+  } else if (state == 4) {
+    text = QString("%1 \u00B7 %2 s").arg(tr("Line gap hold")).arg(std::max(secs, 1));
   } else {
     text = tr("Turn lane hold");
   }

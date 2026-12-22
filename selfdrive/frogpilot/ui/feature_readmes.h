@@ -129,6 +129,15 @@ inline QString turnLaneHold() {
          "&bull; It lets go the moment you signal or steer, on a curve, or after 15 seconds.<br>"
          "&bull; Want the turn lane? Signal or steer into it, and it lets go.<br>"
          "&bull; It isn't the same as <b>Lane Keep</b>, where you choose the spot yourself.<br>" +
+         h("Line Gap Hold") +
+         "Part of the same switch. Where the paint has gaps (intersections, worn or missing lines), a line can drop out, or "
+         "openpilot can grab a line in the next lane, and the car starts hunting sideways. Instead, the lane it trusted a moment "
+         "ago is carried straight ahead and the car is held where it was.<br>"
+         "&bull; The stand-in lines show on screen as faint dashed lines, with <b>Line gap hold</b> and a countdown at the top.<br>"
+         "&bull; If one line is still there, it follows that one; if both are gone, it carries the lane straight ahead.<br>"
+         "&bull; It holds for up to 5 seconds, or until real paint is back.<br>"
+         "&bull; It lets go the moment you signal or steer, on a curve, or when time is up. If it still can't hold, the paint "
+         "gap was longer than it can bridge.<br>" +
          footer();
 }
 
@@ -268,10 +277,13 @@ inline QString otherReadme(Readme r) {
       "&bull; Expect to steer yourself when pulling away from a stop.<br>");
     case TURN_SIGNAL_REMINDER: return page(r,
       "Shows an amber \"Turn signal is still on\" banner with a flashing arrow, and one soft chime, when your signal is still on 5 "
-      "seconds after a lane change or turn, or after about 10 seconds of signaling above 25 mph with no lane change.",
+      "seconds after a lane change or turn, or after about 15 seconds of signaling above 25 mph with no lane change.",
       rem + "Turn Signal Reminder.",
       "Cancel your signal and the banner clears.",
-      "&bull; It stays quiet when you're going slow or waiting to turn.<br>");
+      "&bull; Slowing down, braking or stopped with the signal on counts as waiting to turn, so it stays quiet, even right "
+      "after moving into a turn lane.<br>"
+      "&bull; It only counts again once you're back up to speed.<br>"
+      "&bull; Switching the signal off, even for a second, starts it over, so lane after lane in traffic won't set it off.<br>");
     case HIGH_BEAM_REMINDER: return page(r,
       "One soft chime and a 5-second banner when your high beams may be bothering someone. It never touches the lights.",
       rem + "High Beam Reminder.",

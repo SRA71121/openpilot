@@ -136,6 +136,8 @@ void update_model(UIState *s,
   // Smart Eco fork: Lane Hold / Turn Lane Hold held-spot path. Built from the lane lines (y + = right in this frame):
   // Lane Hold = lane center shifted by the held spot; Turn Lane Hold = the stand-in lane on the line that stayed put.
   scene.lane_hold_vertices.clear();
+  scene.lane_gap_lines[0].clear();
+  scene.lane_gap_lines[1].clear();
   if (scene.lane_hold_state != 0 && lane_lines.size() >= 3) {
     const auto lx = lane_lines[1].getX(), ly = lane_lines[1].getY(), lz = lane_lines[1].getZ();
     const auto ry = lane_lines[2].getY(), rz = lane_lines[2].getZ();
@@ -144,7 +146,9 @@ void update_model(UIState *s,
     for (int i = 0; i <= std::min<int>(max_idx, std::min<int>(lx.size(), ry.size()) - 1); i++) {
       if (lx[i] < 0) continue;
       float c;
-      if (scene.lane_hold_state == 3) {
+      if (scene.lane_hold_state == 4) {   // Line Gap Hold: the stand-in lane runs straight ahead
+        c = scene.lane_hold_gap_left + scene.lane_hold_lane_width / 2.0f;
+      } else if (scene.lane_hold_state == 3) {
         c = scene.lane_hold_steady_line == 1 ? ly[i] + scene.lane_hold_lane_width / 2.0f : ry[i] - scene.lane_hold_lane_width / 2.0f;
       } else {
         c = (ly[i] + ry[i]) / 2.0f;
@@ -152,6 +156,14 @@ void update_model(UIState *s,
       c -= scene.lane_hold_offset;   // + offset = left of center = smaller y
       const float z = (lz[i] + rz[i]) / 2.0f;
       QPointF l_pt, r_pt;
+      if (scene.lane_hold_state == 4) {
+        QPointF gl, gr;
+        const float gy = scene.lane_hold_gap_left;
+        if (calib_frame_to_full_frame(s, lx[i], gy, z, &gl) && calib_frame_to_full_frame(s, lx[i], gy + scene.lane_hold_lane_width, z, &gr)) {
+          scene.lane_gap_lines[0].push_back(gl);
+          scene.lane_gap_lines[1].push_back(gr);
+        }
+      }
       if (calib_frame_to_full_frame(s, lx[i], c - half_w, z, &l_pt) && calib_frame_to_full_frame(s, lx[i], c + half_w, z, &r_pt)) {
         if (left_pts.size() && l_pt.y() > left_pts.back().y()) continue;   // don't fold over at a hill crest
         left_pts.push_back(l_pt);
@@ -292,6 +304,7 @@ static void update_state(UIState *s) {
     scene.lane_hold_left = frogpilotCarControl.getLaneHoldTimeLeft();
     scene.lane_hold_steady_line = frogpilotCarControl.getLaneHoldSteadyLine();
     scene.lane_hold_lane_width = frogpilotCarControl.getLaneHoldLaneWidth();
+    scene.lane_hold_gap_left = frogpilotCarControl.getLaneHoldGapLeftLine();
   }
   if (sm.updated("smartEcoState")) {
     auto eco = sm["smartEcoState"].getSmartEcoState();

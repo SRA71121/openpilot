@@ -47,7 +47,7 @@ from openpilot.selfdrive.frogpilot.functions.green_wakeup import GreenWakeGate
 from openpilot.selfdrive.frogpilot.functions.follow_warning import FollowWarning
 from openpilot.selfdrive.frogpilot.functions.lane_offset import LaneOffset
 from openpilot.selfdrive.frogpilot.functions.lane_hold import LaneHold, ARMING, DEFAULT_ARM_S, DEFAULT_HOLD_S
-from openpilot.selfdrive.frogpilot.functions.lane_widen import LaneWiden, ahead_index
+from openpilot.selfdrive.frogpilot.functions.lane_widen import GAP_MAX_S, LaneWiden, ahead_index
 from openpilot.selfdrive.frogpilot.functions.curve_guard import CurveGuard
 from openpilot.selfdrive.frogpilot.functions.blindspot_guard import BlindSpotGuard
 
@@ -1295,13 +1295,22 @@ class Controls:
     fpcs_send.frogpilotCarControl = self.FPCC
     self.pm.send('frogpilotCarControl', fpcs_send)
 
-  def set_lane_hold_state(self, state=0, offset=0.0, time_left=0.0, steady_line=0, lane_width=0.0):
-    # Smart Eco fork: Lane Hold / Turn Lane Hold state for the screen (strip + held-spot path) and the drive log
+  def set_lane_hold_state(self, state=0, offset=0.0, time_left=0.0, steady_line=0, lane_width=0.0, gap_left=0.0):
+    # Smart Eco fork: Lane Hold / Turn Lane Hold / Line Gap Hold state for the screen (strip + held-spot path) and the drive log
     self.FPCC.laneHoldState = state
     self.FPCC.laneHoldOffset = float(offset)
     self.FPCC.laneHoldTimeLeft = float(time_left)
     self.FPCC.laneHoldSteadyLine = steady_line
     self.FPCC.laneHoldLaneWidth = float(lane_width)
+    self.FPCC.laneHoldGapLeftLine = float(gap_left)
+
+  def yaw_rate(self):
+    # rad/s, + = turning right (same sign as openpilot curvature); 0 if the location filter isn't giving one
+    try:
+      v = self.sm['liveLocationKalman'].angularVelocityCalibrated.value
+      return float(v[2]) if len(v) > 2 else 0.0
+    except Exception:
+      return 0.0
 
   def update_lane_offset(self, CS, CC, model_v2):
     # Smart Eco fork: nudge where the car sits in the lane (see lane_offset.py). Off and Centered = stock.
@@ -1346,22 +1355,28 @@ class Controls:
                                                      CS.vEgo, CS.steeringAngleDeg, CS.steeringPressed,
                                                      CS.leftBlinker or CS.rightBlinker, lane_changing,
                                                      lines[1].y[0], lines[2].y[0], lines[1].y[ai], lines[2].y[ai],
-                                                     probs[1], probs[2])
+                                                     probs[1], probs[2], self.yaw_rate())
     l0, r0, lp, rp = lines[1].y[0], lines[2].y[0], probs[1], probs[2]
-    strong = False
+    strong = seed = False
     if hold_m is not None:
+      strong = seed = True   # Dec 21: the gentle Lane Position push lost to the model the moment the driver let go
       self.set_lane_hold_state(2, hold_m, hold_left)
     elif widen_lines is not None:
       l0, r0 = widen_lines
-      lp = rp = max(probs[1], probs[2])   # the stand-in lane is built on the steady line
       hold_m, strong = widen_m, True
-      self.set_lane_hold_state(3, widen_m, 0.0, 1 if self.lane_widen.side == "R" else 2, self.lane_widen.base_w)
+      if self.lane_widen.side == "G":   # Line Gap Hold: stand-in lines carried straight through the paint gap
+        lp = rp = 1.0
+        self.set_lane_hold_state(4, widen_m, max(GAP_MAX_S - self.lane_widen.held, 0.0), 0, self.lane_widen.base_w, l0)
+      else:
+        lp = rp = max(probs[1], probs[2])   # the stand-in lane is built on the steady line
+        self.set_lane_hold_state(3, widen_m, 0.0, 1 if self.lane_widen.side == "R" else 2, self.lane_widen.base_w)
     elif self.lane_hold.state == ARMING:
       self.set_lane_hold_state(1, self.lane_hold.anchor, self.lane_hold.arm_left)
     else:
       self.set_lane_hold_state()
     self.lane_offset_dk = self.lane_offset.update(dt, enabled, self.lane_offset_in, CS.vEgo, CC.latActive, CS.steeringPressed,
-                                                  lane_changing, l0, r0, lp, rp, override_m=hold_m, strong=strong)
+                                                  lane_changing, l0, r0, lp, rp, override_m=hold_m, strong=strong,
+                                                  seed_dk=-model_v2.action.desiredCurvature if seed else None)
     # Smart Eco fork: curve centering - only in curves, only when a tire gets within 12 in of a line (curve_guard.py)
     # the sharpest curve in the model's plan over the next ~3 s, so curve centering can get ready before the curve
     ahead_k = 0.0
@@ -1406,7 +1421,8 @@ class Controls:
     if self.ts_reminder_on:
       lc_state = self.sm['modelV2'].meta.laneChangeState
       lc_active = lc_state in (LaneChangeState.laneChangeStarting, LaneChangeState.laneChangeFinishing)
-      show = self.ts_reminder.update(DT_CTRL, CS.leftBlinker or CS.rightBlinker, CS.vEgo, CS.steeringAngleDeg, lc_active)
+      show = self.ts_reminder.update(DT_CTRL, CS.leftBlinker or CS.rightBlinker, CS.vEgo, CS.steeringAngleDeg, lc_active,
+                                     CS.aEgo, CS.brakePressed)
     if show != self.ts_shown:
       self.ts_shown = show
       self.params_memory.put_bool("TurnSignalStillOn", show)

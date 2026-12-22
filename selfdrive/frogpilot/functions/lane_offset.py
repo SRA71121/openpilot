@@ -18,6 +18,10 @@ Model frame: y is positive to the RIGHT, and openpilot curvature is positive to 
 
 Dec 18: Lane Hold (lane_hold.py) can hand this a held spot (override_m, up to ~3 ft). The target snaps to that spot
 so there's no pull toward center when the hold starts, then eases back at the usual slow rate when it ends.
+
+Dec 21: Lane Keep still slid back to center the moment Stephen let go: the push started from zero and built up over
+seconds while the model pulled back right away. Now it uses the firm push and starts already pushing as hard as the
+model is pulling at that moment (seed_dk = minus the model's own curvature), so letting go doesn't move the car.
 """
 IN_TO_M = 0.0254
 MAX_IN = 10
@@ -63,12 +67,19 @@ class LaneOffset:
     self.override = None  # Lane Hold's spot, m (+ = left), while it's holding
 
   def update(self, dt: float, enabled: bool, setting_in: int, v_ego: float, lat_active: bool, steering_pressed: bool,
-             lane_changing: bool, l0: float, r0: float, lp: float, rp: float, override_m=None, strong=False) -> float:
+             lane_changing: bool, l0: float, r0: float, lp: float, rp: float, override_m=None, strong=False,
+             seed_dk=None) -> float:
     """Returns the curvature to add to the model's desired curvature (1/m, + = right)."""
     goal = clip(setting_in, -MAX_IN, MAX_IN) * IN_TO_M if enabled else 0.0
     if override_m is not None:
       if self.override is None:
         self.target = override_m   # Lane Hold just took over: hold right where the driver put it
+        self.pos = None
+        if seed_dk is not None:    # start already pushing as hard as the model pulls back
+          v = max(v_ego, MIN_SPEED)
+          cap = ((STRONG_LAT_ACCEL if strong else MAX_LAT_ACCEL) + EXTRA_PER_IN * abs(override_m) / IN_TO_M) / v ** 2
+          self.dk = self.i = clip(seed_dk, -cap, cap)
+          self.w = 1.0
       self.override = override_m
       goal = override_m
       enabled = True

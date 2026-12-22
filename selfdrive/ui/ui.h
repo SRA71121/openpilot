@@ -283,6 +283,8 @@ typedef struct UIScene {
   int lane_hold_steady_line = 0;   // Turn Lane Hold: 1 left line, 2 right line
   float lane_hold_lane_width = 0;  // Turn Lane Hold: stand-in lane width, m
   QPolygonF lane_hold_vertices;    // the held-spot path drawn over the road
+  float lane_hold_gap_left = 0;    // Line Gap Hold: stand-in left line, m (+ = right)
+  QPolygonF lane_gap_lines[2];     // Line Gap Hold: the stand-in lines, drawn faint and dashed
   QString seatbelt_seats;              // Smart Eco fork: Seatbelt Watch "D" / "P" / "DP" while showing, else empty
   bool seatbelt_cam = false;           // driver camera up for the first 10 s
   int seatbelt_style = 0;              // 0 "What are you doing", 1 Skynet

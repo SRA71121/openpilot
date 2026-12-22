@@ -68,5 +68,27 @@ class TestLaneOffset(unittest.TestCase):
     self.assertLess(dk, 0.0)  # wants to go left -> negative (left) curvature
 
 
+def simulate_hold(strong, seconds=4.0, v=25.0, start_left=0.6, seed=False):
+  """Dec 21: Lane Keep took over at 0.6 m left, the driver let go, the model pulls back toward its own spot."""
+  lo = LaneOffset()
+  y_left, heading = start_left, 0.0
+  look = v * 1.5
+  for _ in range(int(seconds / DT)):
+    l0, r0 = -1.6 + y_left, 1.6 + y_left
+    k_model_left = 2.0 * (-0.066 - y_left) / look ** 2 - 2.0 * heading / look
+    dk = lo.update(DT, False, 0, v, True, False, False, l0, r0, 0.9, 0.9, override_m=start_left, strong=strong,
+                   seed_dk=k_model_left if seed else None)   # model curvature (+ right) = -k_model_left; seed = minus that
+    heading += v * (k_model_left - dk) * DT
+    y_left += v * heading * DT
+  return y_left
+
+
+class TestLaneKeepHold(unittest.TestCase):
+  def test_holds_the_spot_after_letting_go(self):
+    self.assertLess(simulate_hold(False), 0.3)                 # the old gentle push: back near center within 4 s
+    for secs in (1, 2, 4, 8, 15):                              # firm push that starts at the model's pull: stays put
+      self.assertAlmostEqual(simulate_hold(True, seconds=secs, seed=True), 0.6, delta=0.12)
+
+
 if __name__ == "__main__":
   unittest.main()

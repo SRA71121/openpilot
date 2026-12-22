@@ -13,11 +13,12 @@ struct FrogPilotCarControl @0x81c2f05a394cf4af {
   speedLimitChanged @1 :Bool;
 
   # Smart Eco fork: Lane Hold / Turn Lane Hold, logged every frame so the drive log shows where the car was held
-  laneHoldState @2 :UInt8;        # 0 none, 1 Lane Hold arming, 2 Lane Hold holding, 3 Turn Lane Hold holding
+  laneHoldState @2 :UInt8;        # 0 none, 1 Lane Hold arming, 2 Lane Hold holding, 3 Turn Lane Hold holding, 4 Line Gap Hold
   laneHoldOffset @3 :Float32;     # held spot, m, + = left of the lane center (the stand-in lane's center for Turn Lane Hold)
   laneHoldTimeLeft @4 :Float32;   # s: until it engages (arming) or until it eases back (holding); 0 for Turn Lane Hold
   laneHoldSteadyLine @5 :UInt8;   # Turn Lane Hold only: the line it built the stand-in lane on, 1 left, 2 right
-  laneHoldLaneWidth @6 :Float32;  # Turn Lane Hold only: stand-in lane width, m
+  laneHoldLaneWidth @6 :Float32;  # Turn Lane Hold / Line Gap Hold: stand-in lane width, m
+  laneHoldGapLeftLine @7 :Float32;  # Line Gap Hold only: stand-in left line, m from the car (+ = right); right = left + width
 }
 
 struct FrogPilotDeviceState @0xaedffd8f31e7b55d {

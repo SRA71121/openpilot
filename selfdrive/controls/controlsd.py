@@ -43,7 +43,6 @@ from openpilot.selfdrive.frogpilot.functions.frogpilot_functions import CRUISING
 
 from openpilot.selfdrive.frogpilot.functions.speed_limit_controller import SpeedLimitController
 from openpilot.selfdrive.frogpilot.functions.green_light import GreenLightGate
-from openpilot.selfdrive.frogpilot.functions.green_wakeup import GreenWakeGate
 from openpilot.selfdrive.frogpilot.functions.follow_warning import FollowWarning
 from openpilot.selfdrive.frogpilot.functions.lane_offset import LaneOffset
 from openpilot.selfdrive.frogpilot.functions.lane_hold import LaneHold, ARMING, DEFAULT_ARM_S, DEFAULT_HOLD_S
@@ -207,7 +206,6 @@ class Controls:
     self.random_event_triggered = False
     self.stopped_for_light_previously = False
     self.green_light_gate = GreenLightGate()
-    self.green_wake_gate = GreenWakeGate()
     self.lead_departed_shown = False
     # Smart Eco fork: Brake Clean Mode (all slowing on the friction brakes while openpilot drives) - 30 min max
     self.frogpilot_variables.brake_clean = False
@@ -729,9 +727,8 @@ class Controls:
       if green_light:
         self.events.add(EventName.greenLight)
 
-      # Smart Eco fork: still on the brake 3 s after the green chime -> louder wake-up nudge
-      if self.green_wake_gate.update(DT_CTRL, green_light, CS.standstill, CS.brakePressed, CS.vEgo):
-        self.events.add(EventName.greenLightWakeUp)
+      # Smart Eco fork: the louder wake-up follow-up line was dropped Dec 21 - the comma can't see the light itself, so
+      # a far-off light or cross traffic clearing at a wide intersection set it off while the driver was paying attention.
 
     # Smart Eco fork: 12V banner once per drive, ~8 s after start (after battery12vd records the last park)
     if not self.battery_banner_checked and self.sm.frame * DT_CTRL >= 8.0:

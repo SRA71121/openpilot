@@ -869,9 +869,34 @@ void AnnotatedCameraWidget::drawLaneLines(QPainter &painter, const UIState *s) {
 
   // lanelines (Stephen: white by day, black at night; fades with the model's confidence like stock)
   const float lineShade = scene.night_mode ? 0.0 : 1.0;
+  // Smart Eco fork: green lines, earned in two stages (Dec 20-21). With your foot on the gas and the ECO score at 9.5 or
+  // higher: after 10 seconds straight the road edges turn the ECO green, after 10 more the two lines of your own lane do
+  // too. Green only, never yellow or red. Letting off the pedal, dropping under 9.5, stopping, or turning the eco numbers
+  // off sends both straight back to plain (about half a second, no flicker) and the 20 seconds start over.
+  const bool onGas = sm["carState"].getCarState().getGasPressed();
+  const bool inZone = onGas && scene.smart_eco_score_ui && scene.eco_alive && !scene.eco_stopped && scene.eco_score_shown >= 9.5f;
+  static qint64 zoneSinceMs = -1;
+  const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+  if (!inZone) {
+    zoneSinceMs = -1;
+  } else if (zoneSinceMs < 0) {
+    zoneSinceMs = nowMs;
+  }
+  const qint64 zoneMs = zoneSinceMs >= 0 ? nowMs - zoneSinceMs : -1;
+  static float edgeGreen = 0.0f, laneGreen = 0.0f;
+  edgeGreen += std::clamp((zoneMs >= 10000 ? 1.0f : 0.0f) - edgeGreen, -0.04f, 0.04f);   // ~0.5 s fade at 20 fps
+  laneGreen += std::clamp((zoneMs >= 20000 ? 1.0f : 0.0f) - laneGreen, -0.04f, 0.04f);
+  auto greened = [&](float g) {
+    return std::array<float, 3>{lineShade + (0x4C / 255.0f - lineShade) * g, lineShade + (0xC3 / 255.0f - lineShade) * g,
+                                lineShade + (0x6A / 255.0f - lineShade) * g};
+  };
+  const auto laneRGB = greened(laneGreen);
+
   for (int i = 0; i < std::size(scene.lane_line_vertices); ++i) {
     if (true) {
-      painter.setBrush(QColor::fromRgbF(lineShade, lineShade, lineShade, std::clamp<float>(scene.lane_line_probs[i], 0.0, 0.7)));
+      const bool ownLane = i == 1 || i == 2;   // the two lines of your own lane go green in stage two
+      painter.setBrush(ownLane ? QColor::fromRgbF(laneRGB[0], laneRGB[1], laneRGB[2], std::clamp<float>(scene.lane_line_probs[i], 0.0, 0.7))
+                               : QColor::fromRgbF(lineShade, lineShade, lineShade, std::clamp<float>(scene.lane_line_probs[i], 0.0, 0.7)));
     } else if (currentHolidayTheme != 0) {
       painter.setBrush(std::get<3>(holidayThemeConfiguration[currentHolidayTheme]).begin()->second);
     } else if (customColors != 0) {
@@ -882,28 +907,10 @@ void AnnotatedCameraWidget::drawLaneLines(QPainter &painter, const UIState *s) {
     painter.drawPolygon(scene.lane_line_vertices[i]);
   }
 
-  // road edges (Stephen: same as lane lines - white by day, black at night). Smart Eco fork: they turn the ECO green
-  // only after 10 seconds straight with your foot on the gas and the ECO score at 9.5 or higher - a hard number to
-  // hold on purpose. Green only, never yellow or red. Letting off the pedal, dropping under 9.5, stopping, or turning
-  // the eco numbers off starts the 10 seconds over and eases them back to plain (about half a second, no flicker).
-  const bool onGas = sm["carState"].getCarState().getGasPressed();
-  const bool inZone = onGas && scene.smart_eco_score_ui && scene.eco_alive && !scene.eco_stopped && scene.eco_score_shown >= 9.5f;
-  static qint64 zoneSinceMs = -1;
-  const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-  if (!inZone) {
-    zoneSinceMs = -1;
-  } else if (zoneSinceMs < 0) {
-    zoneSinceMs = nowMs;
-  }
-  const float edgeGoal = (zoneSinceMs >= 0 && nowMs - zoneSinceMs >= 10000) ? 1.0f : 0.0f;
-  static float edgeGreen = 0.0f;
-  edgeGreen += std::clamp(edgeGoal - edgeGreen, -0.04f, 0.04f);   // ~0.5 s from plain to full green at 20 fps
-  const float edgeR = lineShade + (0x4C / 255.0f - lineShade) * edgeGreen;
-  const float edgeG = lineShade + (0xC3 / 255.0f - lineShade) * edgeGreen;
-  const float edgeB = lineShade + (0x6A / 255.0f - lineShade) * edgeGreen;
+  const auto edgeRGB = greened(edgeGreen);
   for (int i = 0; i < std::size(scene.road_edge_vertices); ++i) {
     if (true) {
-      painter.setBrush(QColor::fromRgbF(edgeR, edgeG, edgeB, std::clamp<float>(1.0 - scene.road_edge_stds[i], 0.0, 1.0)));
+      painter.setBrush(QColor::fromRgbF(edgeRGB[0], edgeRGB[1], edgeRGB[2], std::clamp<float>(1.0 - scene.road_edge_stds[i], 0.0, 1.0)));
     } else if (currentHolidayTheme != 0) {
       painter.setBrush(std::get<3>(holidayThemeConfiguration[currentHolidayTheme]).begin()->second);
     } else if (customColors != 0) {
@@ -2826,6 +2833,7 @@ void AnnotatedCameraWidget::drawSeatbeltWatch(QPainter &p) {
 // height of the reminder banners). Below any reminder banners that are showing.
 void AnnotatedCameraWidget::drawLaneHold(QPainter &p) {
   const int state = scene.lane_hold_state;
+  if (state >= 3) return;   // Ghost Lane: no strip, the dashed ghost lines on the road say it's working (Dec 21)
   const bool left = scene.lane_hold_offset > 0;
   const int secs = (int)std::ceil(std::max(scene.lane_hold_left, 0.0f));
   int top = REMINDER_TOP;

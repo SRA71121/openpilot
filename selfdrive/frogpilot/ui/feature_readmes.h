@@ -127,9 +127,9 @@ inline QString turnLaneHold() {
          h("How to turn it on") +
          "Settings, Controls, Lateral Tuning, Ghost Lane.<br>" +
          h("How to use it") +
-         "Nothing to do. It works by itself on straight roads above about 20 mph. While it's working, the top of the screen shows "
-         "<b>Ghost lane</b> with a countdown, the ghost lines show as faint dashed lines, and a blue path shows where the car is "
-         "being kept.<br>" +
+         "Nothing to do. It works by itself on straight roads above about 20 mph. While it's working, the ghost lines show on the "
+         "road as faint dashed lines and a blue path shows where the car is being kept. There's no banner: the ghost lines are "
+         "the sign it's working.<br>" +
          h("Things to know") +
          "&bull; It holds where the car was before the lines went bad, not where it had started to drift.<br>"
          "&bull; Up to 10 seconds through a gap, up to 15 seconds beside a turn lane, or until real paint is back.<br>"
@@ -195,8 +195,9 @@ inline QString otherReadme(Readme r) {
       eco + "Show Eco Bar. The Eco Bar switches below it pick which numbers show.",
       "Glance at it, don't watch it. The ECO score compares the motor power you're using with what your speed needs: 10 means you're "
       "using only what's needed, and hard acceleration pulls it down. The efficiency number takes the same color as the ECO score.<br>"
-      "When you hold an ECO score of 9.5 or better with your foot on the gas for 10 seconds straight, the road edges turn green. "
-      "Any slip turns them back.",
+      "Green lines are earned in two stages. Hold an ECO score of 9.5 or better with your foot on the gas for 10 seconds "
+      "straight and the road edges turn green; keep it up 10 more seconds and the two lines of your own lane turn green too. "
+      "Letting off the pedal, pushing too hard, or stopping sends both straight back, and you earn them again from the start.",
       "&bull; Motor output is the motor only, not heat, A/C or the 12V system.<br>"
       "&bull; The ECO score is a running average, so it reacts over a few seconds, not instantly.<br>");
     case REGEN_COACH: return page(r,

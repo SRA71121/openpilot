@@ -132,7 +132,7 @@ inline QString turnLaneHold() {
          "being kept.<br>" +
          h("Things to know") +
          "&bull; It holds where the car was before the lines went bad, not where it had started to drift.<br>"
-         "&bull; Up to 5 seconds through a gap, up to 15 seconds beside a turn lane, or until real paint is back.<br>"
+         "&bull; Up to 10 seconds through a gap, up to 15 seconds beside a turn lane, or until real paint is back.<br>"
          "&bull; It lets go the moment you signal or steer, on a curve, or when time is up. Want the turn lane? Signal or steer "
          "into it.<br>"
          "&bull; If it still can't hold, the gap in the paint was longer than it can bridge.<br>"

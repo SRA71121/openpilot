@@ -144,10 +144,10 @@ class TestLineGapHold(unittest.TestCase):
     self.assertAlmostEqual(out[-1][0][1], 1.9, places=1)       # follows the line that stayed put
     self.assertAlmostEqual(out[-1][0][0], 1.9 - 3.6, places=1)
 
-  def test_ends_after_5_s(self):
+  def test_ends_after_10_s(self):
     w = lw.LaneWiden()
     normal(w)
-    out = [step(w, 0.0, 0.0, lp=0.1, rp=0.1) for _ in range(int(6.0 / DT))]
+    out = [step(w, 0.0, 0.0, lp=0.1, rp=0.1) for _ in range(int(11.0 / DT))]
     held = [o[2] == "G" for o in out]
     self.assertTrue(any(held))
     self.assertFalse(held[-1])

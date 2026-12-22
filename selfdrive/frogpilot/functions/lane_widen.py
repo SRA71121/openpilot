@@ -16,10 +16,10 @@ steady line is lost, the road bends (judged from the lines, not the wheel), or a
 Dec 21: Line Gap Hold. Stephen's Dec 21 night drive (8:33-8:36 PM, 9:05 PM): where the paint has gaps, a line drops out
 (or the model grabs a line in the next lane) and openpilot hunts sideways toward whatever lane it guesses. Now, when a
 line goes missing or jumps more than ~2 ft while the other stays put, the lane it trusted a moment ago is carried
-straight ahead as stand-in lines and the car is held where it was, for up to 5 s or until real paint is back:
+straight ahead as stand-in lines and the car is held where it was, for up to 10 s (was 5) or until real paint is back:
   - one line still good -> follow it, the other is the good one plus the normal lane width;
   - both gone -> the remembered lines, moved by how far the car itself has moved sideways (from the yaw rate).
-Lets go on a signal, a wheel touch, a lane change, steering past 10 degrees, or after 5 s. Same switch as Turn Lane Hold.
+Lets go on a signal, a wheel touch, a lane change, steering past 10 degrees, or after 10 s. Same switch as Turn Lane Hold.
 
 Dec 21 (later): both are now one feature, Ghost Lane. From the same night's logs: all 9 "turn lane" holds between 8:34 and
 8:37 were intersections, where the line pulling away was faint (0.2-0.6) - far-side paint, not a turn lane. Now only a
@@ -43,7 +43,7 @@ CONFIRM_NIGHT_S = 0.25
 MAX_HOLD_S = 15.0
 BASE_TAU = 1.0         # s: how quickly the remembered lane follows the real one while normal
 AHEAD_M = 15.0         # m: look this far ahead to notice the lane widening before the car gets there
-GAP_MAX_S = 5.0        # Line Gap Hold: carry the last trusted lane at most this long
+GAP_MAX_S = 10.0       # Ghost Lane through a gap: carry the last trusted lane at most this long (Dec 21: 5 -> 10 s)
 GAP_CONFIRM_S = 0.25   # a line must be missing this long first (night flicker)
 GAP_MEMORY_S = 1.0     # the trusted lane must be this fresh
 JUMP_M = 0.6           # m: one line moving this much more than the other in a moment = it grabbed the wrong line

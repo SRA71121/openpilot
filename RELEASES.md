@@ -1,3 +1,12 @@
+Smart Eco Cruise (Dec 25, 2026)
+========================
+* Move Over: starts back to center as soon as the time is up, about 6 inches a second (was hanging on, then 2)
+* Move Over: easier to hold over on purpose. Steering around something quickly, braking, or steering back does nothing
+* Move Over: won't start with the turn signal on or coming out of a turn, and follows gentle bends while holding
+* Move Over: Hold For default is 8 s (your saved setting stays); Hold After can go up to 10 s
+* Ghost Lane: not fixed yet. Leave it off for now.
+* Only install updates that say smart-eco-cruise. First boot after an update compiles for 10-20 minutes.
+
 Smart Eco Cruise (Dec 21, 2026)
 ========================
 * Ghost Lane (was Turn Lane Hold): when lane lines vanish, go faint or jump, dashed ghost lines keep you in your lane up to 10 s

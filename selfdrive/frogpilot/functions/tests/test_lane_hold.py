@@ -24,9 +24,9 @@ class TestLaneHold(unittest.TestCase):
     target, side, left = run(h, 0.2)
     self.assertAlmostEqual(target, 0.5, places=2)
     self.assertEqual(side, "L")
-    out = run(h, 10.0, steering_pressed=False)
-    self.assertAlmostEqual(out[2], 5.0, delta=0.2)
-    self.assertIsNone(run(h, 5.2, steering_pressed=False)[0])   # time's up: back to center
+    out = run(h, 5.0, steering_pressed=False)
+    self.assertAlmostEqual(out[2], 3.0, delta=0.2)
+    self.assertIsNone(run(h, 3.2, steering_pressed=False)[0])   # time's up: back to center
 
   def test_short_hands_on_dropouts_keep_counting(self):
     # Dec 19 2:39: holding steady, the hands-on-wheel signal dropped out for 0.1-0.4 s every second or two
@@ -94,6 +94,143 @@ class TestLaneHold(unittest.TestCase):
       lo.update(DT, False, 0, 20.0, True, False, False, -1.75, 1.75, 0.9, 0.9)
     self.assertLess(abs(lo.target), 0.03)
     self.assertLess(lo.w, 0.01)
+
+  def test_not_with_signal_or_right_after_a_turn(self):
+    # Dec 22, 10:08: signaled left turn, still steering and off center on the way out -> it locked in
+    h = lh.LaneHold()
+    run(h, 3.0, blinker=True, steer_angle_deg=120.0)
+    self.assertIsNone(run(h, 12.0)[0])                           # never let go of the wheel since the turn: stays off
+    self.assertEqual(h.state, lh.IDLE)
+    run(h, 0.6, steering_pressed=False)                          # relaxed the wheel
+    self.assertIsNotNone(run(h, 4.2)[0])                         # now it works as normal
+    self.assertIsNone(run(lh.LaneHold(), 8.0, blinker=True)[0])  # signal on: never
+
+  def test_unsignaled_turn_blocks_too_and_waits(self):
+    h = lh.LaneHold()
+    run(h, 1.0, steer_angle_deg=-90.0)
+    run(h, 0.6, steering_pressed=False)
+    self.assertIsNone(run(h, 3.0)[0])
+    self.assertEqual(h.state, lh.IDLE)                           # still inside the 4 s wait
+
+  def test_easing_only_when_pushing_away_from_center(self):
+    h = lh.LaneHold()
+    run(h, 1.9, pos=0.3, torque=2.0)
+    self.assertFalse(h.easing)                                   # under 2 s: wheel stays as firm as always
+    run(h, 0.3, pos=0.3, torque=2.0)
+    self.assertTrue(h.easing)
+    run(h, 0.05, pos=0.3, torque=-2.0)
+    self.assertFalse(h.easing)                                   # steering back: firm again right away
+    for kw in (dict(pos=0.3, torque=-2.0), dict(pos=0.12, torque=2.0), dict(torque=2.0, blinker=True),
+               dict(torque=2.0, steer_angle_deg=20.0), dict(torque=2.0, steering_pressed=False), dict(torque=2.0, enabled=False)):
+      h = lh.LaneHold()
+      run(h, 3.0, **kw)
+      self.assertFalse(h.easing, kw)
+
+  def test_steering_around_something_never_engages(self):
+    for arm in (2.0, 3.0, 5.0):
+      h = lh.LaneHold()
+      for k in range(int(6 / DT)):                               # over for 1.8 s, straight back, relaxed
+        t = k * DT
+        pos = min(t / 0.8, 1.0) * 0.6 if t < 1.8 else max(0.6 - (t - 1.8) * 0.6, 0.0)
+        tq = 2.5 if t < 1.8 else (-2.5 if t < 2.6 else 0.0)
+        out = h.update(DT, True, 40 * MPH, 2.0, abs(tq) > 1.0, True, pos, False, arm, 8.0, False, tq)
+        self.assertIsNone(out[0])
+        self.assertFalse(h.easing)
+
+  def test_slowing_down_blocks_it_but_does_not_drop_a_hold(self):
+    h = lh.LaneHold()
+    self.assertIsNone(run(h, 8.0, torque=2.0, slowing=True)[0])
+    self.assertFalse(h.easing)
+    self.assertIsNone(run(h, 5.9, torque=2.0)[0])                # 2 s wait, then the full 4 s
+    self.assertIsNotNone(run(h, 0.3, torque=2.0)[0])
+    self.assertIsNotNone(run(h, 1.0, steering_pressed=False, slowing=True)[0])
+
+  def test_steering_back_restarts_the_count(self):
+    h = lh.LaneHold()
+    run(h, 3.5, torque=2.0)
+    run(h, 0.3, torque=-2.0)
+    self.assertIsNone(run(h, 3.5, torque=2.0)[0])
+
+  def test_road_curvature(self):
+    xs = [192.0 * (i / 32) ** 2 for i in range(33)]
+    for k in (0.0, 0.002, -0.002):
+      left = [-1.75 + 0.03 * x + 0.5 * k * x * x for x in xs]
+      right = [y + 3.5 for y in left]
+      self.assertAlmostEqual(lh.road_curvature(xs, left, right), k, places=6)
+
+
+def drive(start, v, hold_s=4.0, after_s=25.0, model_t=1.5, road_k=0.0, lines_after=True):
+  """Car + model that pulls back to center; Move Over holds `start`, then lets go. Returns positions after the hold."""
+  lo, y, head, look, out = LaneOffset(), start, 0.0, v * model_t, []
+  for n in range(int((hold_s + after_s) / DT)):
+    on = n * DT < hold_s
+    pull = 2.0 * (-0.066 - y) / look ** 2 - 2.0 * head / look
+    p = 0.9 if on or lines_after else 0.0
+    dk = lo.update(DT, False, 0, v, True, False, False, -1.75 + y, 1.75 + y, p, p, override_m=start if on else None,
+                   strong=on, seed_dk=pull if on else None)
+    head += v * (pull - dk) * DT
+    y += v * head * DT
+    if not on:
+      out.append(y)
+  return out, lo
+
+
+class TestReturn(unittest.TestCase):
+  def test_starts_back_right_away_and_smoothly(self):
+    for v in (13.4, 20.0, 25.0, 31.0):
+      for start in (0.3, 0.5, 0.9, -0.9):
+        for model_t in (1.5, 2.5):
+          for lines in (True, False):
+            out, lo = drive(start, v, model_t=model_t, lines_after=lines)
+            s = 1.0 if start > 0 else -1.0
+            pos = [p * s for p in out]
+            first = next(i * DT for i, p in enumerate(pos) if p < abs(start) - 0.1)
+            back = next(i * DT for i, p in enumerate(pos) if p < 0.12)
+            self.assertLess(first, 3.6)
+            self.assertLess(back, abs(start) / 0.1524 + 5.0)
+            self.assertGreater(min(pos), -0.25)                 # doesn't swing past center
+            vel = [(b - a) / DT for a, b in zip(out, out[1:])]
+            acc = [abs(b - a) / DT for a, b in zip(vel, vel[1:])]
+            self.assertLess(max(abs(x) for x in vel), 0.35)
+            self.assertLess(max(acc), 0.5)                      # gentle
+            self.assertEqual(lo.dk, 0.0)                        # and nothing left over
+
+  def test_steering_over_cancels_the_pull_then_lets_go(self):
+    lo = LaneOffset()
+    v, want = 20.0, -0.4 / 20.0 ** 2
+    for _ in range(20):
+      dk = lo.update(DT, False, 0, v, True, True, False, -1.4, 2.1, 0.9, 0.9, ease_dk=want)
+    self.assertAlmostEqual(dk, want)
+    prev = dk
+    for _ in range(25):
+      dk = lo.update(DT, False, 0, v, True, False, False, -1.4, 2.1, 0.9, 0.9)
+      self.assertLessEqual(abs(dk), abs(prev) + 1e-12)
+      prev = dk
+    self.assertEqual(dk, 0.0)
+    big = [lo.update(DT, False, 0, v, True, True, False, -1.4, 2.1, 0.9, 0.9, ease_dk=-1.0) for _ in range(60)][-1]
+    self.assertLessEqual(abs(big) * v ** 2, 0.6 + 1e-9)          # capped
+
+  def test_easing_into_the_hold_has_no_jump(self):
+    lo, v, k = LaneOffset(), 20.0, -0.4 / 20.0 ** 2
+    for _ in range(40):
+      a = lo.update(DT, False, 0, v, True, True, False, -1.25, 2.25, 0.9, 0.9, ease_dk=k)
+    b = lo.update(DT, False, 0, v, True, True, False, -1.25, 2.25, 0.9, 0.9, override_m=0.5, strong=True, seed_dk=k)
+    self.assertLess(abs(b - a) * v ** 2, 0.05)
+    lo = LaneOffset()                                            # as in the car: eased by 70%, then the hold takes the rest
+    for _ in range(40):
+      a = lo.update(DT, False, 0, v, True, True, False, -1.25, 2.25, 0.9, 0.9, ease_dk=lh.EASE_FRACTION * k)
+    for _ in range(10):
+      b = lo.update(DT, False, 0, v, True, True, False, -1.25, 2.25, 0.9, 0.9, override_m=0.5, strong=True, seed_dk=k)
+      self.assertLess(abs(b - a) * v ** 2, 0.03)
+      a = b
+    self.assertAlmostEqual(b, k, delta=0.02 / v ** 2)
+
+  def test_ghost_lane_release_is_unchanged(self):
+    lo = LaneOffset()
+    for _ in range(40):
+      lo.update(DT, False, 0, 20.0, True, False, False, -1.4, 2.1, 0.9, 0.9, override_m=0.5, strong=True)
+    lo.update(DT, False, 0, 20.0, True, False, False, -1.4, 2.1, 0.9, 0.9)
+    self.assertIsNone(lo.ret)
 
 
 if __name__ == "__main__":

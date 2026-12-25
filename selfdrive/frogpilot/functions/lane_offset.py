@@ -22,6 +22,11 @@ so there's no pull toward center when the hold starts, then eases back at the us
 Dec 21: Lane Keep still slid back to center the moment Stephen let go: the push started from zero and built up over
 seconds while the model pulled back right away. Now it uses the firm push and starts already pushing as hard as the
 model is pulling at that moment (seed_dk = minus the model's own curvature), so letting go doesn't move the car.
+
+Dec 25: when Move Over ended, that firm push was let go 10x slower than it was built and the learned part barely faded, so
+the car sat there 4-6 s and took up to 20 s to get back. Now the push itself is handed back in a straight ramp, timed for
+about 6 in a second, and it no longer depends on seeing the lines. ease_dk: while the driver steers over on purpose, cancel the
+model's pull back to center.
 """
 IN_TO_M = 0.0254
 MAX_IN = 10
@@ -44,6 +49,9 @@ I_DECAY = 0.2           # 1/s: forget the learned push slowly while it can't see
 STRONG_LAT_ACCEL = 0.6  # m/s^2
 STRONG_PUSH_RATE = 0.5  # m/s^3
 STRONG_POS_TAU = 0.5    # s
+RETURN_RATE = 6.0 * IN_TO_M  # m/s: Move Over easing back to center (was 2 in/s)
+RETURN_MIN_S = 1.0      # never hand the push back quicker than this
+EASE_PUSH_RATE = 1.0    # m/s^3: how fast it eases off when the driver steers over
 STRONG_FADE_RATE = 4.0  # 1/s: in within ~0.25 s, not a full second
 
 
@@ -64,21 +72,62 @@ class LaneOffset:
     self.i = 0.0        # learned curvature, 1/m
     self.w = 0.0        # fade weight 0..1
     self.dk = 0.0       # last output, 1/m (+ = right)
+    self.seeded = False   # the current hold is Move Over's (not Ghost Lane's)
+    self.i_before = 0.0   # the learned push from before Move Over
+    self.easing = False
+    self.ret = None       # handing the push back: [from, to, seconds in, seconds total, target from, target to]
     self.override = None  # Lane Hold's spot, m (+ = left), while it's holding
 
   def update(self, dt: float, enabled: bool, setting_in: int, v_ego: float, lat_active: bool, steering_pressed: bool,
              lane_changing: bool, l0: float, r0: float, lp: float, rp: float, override_m=None, strong=False,
-             seed_dk=None) -> float:
+             seed_dk=None, ease_dk=None) -> float:
     """Returns the curvature to add to the model's desired curvature (1/m, + = right)."""
     goal = clip(setting_in, -MAX_IN, MAX_IN) * IN_TO_M if enabled else 0.0
+    was_move_over, was_easing = self.override is not None and self.seeded, self.easing
+    self.easing = ease_dk is not None and override_m is None and lat_active and v_ego > MIN_SPEED
+    if (override_m is not None or self.easing) and not (was_move_over or was_easing or self.ret):
+      self.i_before = self.i if enabled else 0.0
+    if override_m is None and not self.easing and (was_move_over or was_easing):
+      # Move Over just ended (or the driver came back without finishing it): hand the push back over a set time
+      secs = max(abs(self.target - goal) / RETURN_RATE, RETURN_MIN_S) if was_move_over else RETURN_MIN_S
+      self.ret = [self.dk * self.w, self.i_before, 0.0, secs, self.target, goal]
+      self.override, self.seeded, self.w = None, False, 1.0
+    if self.easing:
+      self.ret, self.override = None, None
+      v = max(v_ego, MIN_SPEED)
+      cap = STRONG_LAT_ACCEL / v ** 2
+      if not was_easing:
+        self.dk *= self.w
+      rate = EASE_PUSH_RATE / v ** 2 * dt
+      self.dk += clip(clip(ease_dk, -cap, cap) - self.dk, -rate, rate)
+      self.i, self.w, self.pos = self.dk, 1.0, None
+      return self.dk
     if override_m is not None:
+      self.ret = None
+    if self.ret:
+      if not lat_active or v_ego <= MIN_SPEED or lane_changing:
+        self.ret[3] = min(self.ret[3], self.ret[2] + RETURN_MIN_S)   # no reason to keep pushing: finish within a second
+      self.ret[2] += dt
+      f = min(self.ret[2] / self.ret[3], 1.0)
+      self.dk = self.i = self.ret[0] + (self.ret[1] - self.ret[0]) * f
+      self.target = self.ret[4] + (self.ret[5] - self.ret[4]) * f
+      if f >= 1.0:
+        self.ret = None
+        self.pos = None
+        if not enabled:
+          self.target = self.dk = self.i = self.w = 0.0
+      return self.dk * self.w
+    if override_m is not None:
+      self.seeded = seed_dk is not None
       if self.override is None:
         self.target = override_m   # Lane Hold just took over: hold right where the driver put it
         self.pos = None
         if seed_dk is not None:    # start already pushing as hard as the model pulls back
           v = max(v_ego, MIN_SPEED)
           cap = ((STRONG_LAT_ACCEL if strong else MAX_LAT_ACCEL) + EXTRA_PER_IN * abs(override_m) / IN_TO_M) / v ** 2
-          self.dk = self.i = clip(seed_dk, -cap, cap)
+          self.i = clip(seed_dk, -cap, cap)
+          if not was_easing:       # already easing off: build the rest of the push up from there, no jump
+            self.dk = self.i
           self.w = 1.0
       self.override = override_m
       goal = override_m

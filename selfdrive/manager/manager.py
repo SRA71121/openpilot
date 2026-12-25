@@ -254,7 +254,7 @@ def manager_init() -> None:
     ("LaneHold", "0"),
     ("TurnLaneHold", "0"),
     ("LaneHoldArm", "4"),
-    ("LaneHoldTime", "15"),
+    ("LaneHoldTime", "8"),
     ("SmartEcoPassingBoostKw", "80"),
     ("LatJerkLookahead", "2.0"),
     ("SteeringFriction", "0.12"),

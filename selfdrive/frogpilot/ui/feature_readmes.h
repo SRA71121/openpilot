@@ -102,13 +102,17 @@ inline QString laneHold() {
          "Settings, Controls, Lateral Tuning, Move Over. Set <b>Hold After</b> (how long you hold the spot before it takes over) "
          "and <b>Hold For</b> (how long it keeps the spot).<br>" +
          h("How to use it") +
-         "1. Above 20 mph on a straight road, steer the car over to where you want it and keep it there.<br>"
+         "1. Above 20 mph on a straight road, steer the car over to where you want it and keep it there. "
+         "While you steer over, the wheel feels normal for the first 2 seconds, then the car eases off most of its pull toward center so it's easier to hold.<br>"
          "2. A faded strip at the top counts down: <b>Move over in 3…</b> A faint blue path shows the spot.<br>"
-         "3. When the count ends, the strip turns solid and counts down the hold: <b>Move over · 12 s</b>. The solid blue path "
+         "3. When the count ends, the strip turns solid and counts down the hold: <b>Move over · 8 s</b>. The solid blue path "
          "is where the car is being held. You can relax your hands on the wheel.<br>"
-         "4. When the time runs out, the car eases back to the center by itself.<br>" +
+         "4. When the time runs out, the car eases back to the center by itself, about 6 inches a second.<br>" +
          h("Things to know") +
          "&bull; Moving the wheel again, a curve, dropping under 20 mph, losing the lane lines or a lane change ends it right away.<br>"
+         "&bull; It won't start with your turn signal on or coming out of a turn. Relax the wheel for a moment after the turn first.<br>"
+         "&bull; Steering around something won't set it off: braking, slowing down hard, or steering back toward center cancels it.<br>"
+         "&bull; If it ever starts when you didn't mean it to, raise Hold After.<br>"
          "&bull; It holds up to about 3 ft either way, past the line included. Where you put the car is your call.<br>"
          "&bull; The green path is where the driving model wants to go. The blue path is where Move Over is holding the car.<br>"
          "&bull; Each hold is saved in the drive log: when it started, how far from center, and for how long.<br>" +

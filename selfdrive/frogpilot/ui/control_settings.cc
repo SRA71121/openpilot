@@ -69,9 +69,9 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
                            "Centered means right between the lane lines. Works above about 20 mph when both lane lines are clearly visible; otherwise the car steers as normal.\n\n"
                            "Turn this off to hide the arrows. The position you set stays. Hidden and set to Centered, steering is stock.", ""},
     {"TurnLaneHold", "Ghost Lane", "When the lane lines can't be trusted (paint gaps, faint or worn lines, the far side of an intersection, a turn lane opening), the car draws faint dashed ghost lines where your lane was and keeps you in it instead of hunting sideways. Up to 10 seconds through a gap, up to 15 seconds beside a turn lane, or until real paint is back. Lets go the moment you signal or steer, on a curve, or when time is up. Straight roads above about 20 mph. Can't help on snow-covered roads.", "../frogpilot/assets/toggle_icons/icon_lateral_tune.png"},
-    {"LaneHold", "Move Over", "For cyclists, people walking, parked cars or traffic edging into your lane: steer the car over yourself and hold it there. After Hold After, the car keeps that spot for Hold For, with a countdown at the top of the screen, then eases back to center once you're past. Above 20 mph on straight roads only. Moving the wheel again, a curve, slowing under 20 mph or losing the lane lines ends it right away. Up to about 3 ft either way, past the line included: where you hold it is your call.", ""},
+    {"LaneHold", "Move Over", "For cyclists, people walking, parked cars or traffic edging into your lane: steer the car over yourself and hold it there. After Hold After, the car keeps that spot for Hold For, with a countdown at the top of the screen, then eases back to center once you're past. Above 20 mph on straight roads only. Moving the wheel again, a curve, slowing under 20 mph or losing the lane lines ends it right away. Won't start with the turn signal on or coming out of a turn. Up to about 3 ft either way, past the line included: where you hold it is your call.", ""},
     {"LaneHoldArm", "Hold After", "How long you hold the car in its new spot before Move Over takes over.", ""},
-    {"LaneHoldTime", "Hold For", "How long Move Over keeps the car there before easing back to center.", ""},
+    {"LaneHoldTime", "Hold For", "How long Move Over keeps the car there before easing back to center.\n\nDefault: 8 s.", ""},
 
     {"LongitudinalTune", "Longitudinal Tuning", "Modify openpilot's acceleration and braking behavior.", "../frogpilot/assets/toggle_icons/icon_longitudinal_tune.png"},
     {"AccelerationProfile", "Acceleration Profile", "Change the acceleration rate to be either sporty or eco-friendly.\n\nEco: slow, gentle acceleration (about 20 seconds to 30 mph, about a minute to 60). Braking is not affected. Press the gas to merge faster.", ""},
@@ -378,7 +378,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 15, 90, std::map<int, QString>(), this, false, " s");
 
     } else if (param == "LaneHoldArm") {
-      toggle = new FrogPilotParamValueControl(param, title, desc, icon, 2, 6, std::map<int, QString>(), this, false, " s");
+      toggle = new FrogPilotParamValueControl(param, title, desc, icon, 2, 10, std::map<int, QString>(), this, false, " s");
     } else if (param == "LaneHoldTime") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 5, 30, std::map<int, QString>(), this, false, " s");
     } else if (param == "NightGapSeconds") {

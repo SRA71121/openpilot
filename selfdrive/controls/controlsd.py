@@ -45,7 +45,7 @@ from openpilot.selfdrive.frogpilot.functions.speed_limit_controller import Speed
 from openpilot.selfdrive.frogpilot.functions.green_light import GreenLightGate
 from openpilot.selfdrive.frogpilot.functions.follow_warning import FollowWarning
 from openpilot.selfdrive.frogpilot.functions.lane_offset import LaneOffset
-from openpilot.selfdrive.frogpilot.functions.lane_hold import LaneHold, ARMING, DEFAULT_ARM_S, DEFAULT_HOLD_S
+from openpilot.selfdrive.frogpilot.functions.lane_hold import LaneHold, ARMING, DEFAULT_ARM_S, DEFAULT_HOLD_S, EASE_FRACTION, SLOW_ACCEL, road_curvature
 from openpilot.selfdrive.frogpilot.functions.lane_widen import GAP_MAX_S, MAX_HOLD_S, LaneWiden, ahead_index
 from openpilot.selfdrive.frogpilot.functions.curve_guard import CurveGuard
 from openpilot.selfdrive.frogpilot.functions.blindspot_guard import BlindSpotGuard
@@ -221,6 +221,7 @@ class Controls:
     self.lane_offset_frame = 0
     self.lane_hold = LaneHold()   # Smart Eco fork: Lane Hold (lane_hold.py)
     self.lane_hold_on = False
+    self.center_pull = 0.0   # 1/m, how hard the model is steering back toward the lane center (Move Over)
     self.lane_hold_arm_s = DEFAULT_ARM_S
     self.lane_hold_s = DEFAULT_HOLD_S
     self.lane_widen = LaneWiden()   # Smart Eco fork: Turn Lane Hold (lane_widen.py)
@@ -1344,7 +1345,18 @@ class Controls:
     pos = (lines[1].y[0] + lines[2].y[0]) / 2.0 if lines_ok else None
     hold_m, _, hold_left = self.lane_hold.update(dt, self.lane_hold_on and CC.latActive, CS.vEgo, CS.steeringAngleDeg,
                                                          CS.steeringPressed, lines_ok, pos, lane_changing,
-                                                         self.lane_hold_arm_s, self.lane_hold_s)
+                                                         self.lane_hold_arm_s, self.lane_hold_s,
+                                                         CS.leftBlinker or CS.rightBlinker, CS.steeringTorque,
+                                                         CS.brakePressed or CS.aEgo < SLOW_ACCEL)
+    # the model's pull toward center = its steering minus what the road itself needs. Smoothed a little: line flicker.
+    pull = 0.0
+    if self.lane_hold_on and lines_ok:
+      pull = model_v2.action.desiredCurvature - road_curvature(lines[1].x, lines[1].y, lines[2].y)
+    self.center_pull += (pull - self.center_pull) * min(dt / 0.3, 1.0)
+    # only ever cancels a pull back toward center, never pushes further out
+    ease_dk = None
+    if self.lane_hold.easing and pos is not None:
+      ease_dk = EASE_FRACTION * (min(-self.center_pull, 0.0) if pos > 0 else max(-self.center_pull, 0.0))
     # Smart Eco fork: Turn Lane Hold - a turn lane opening makes the lane look wider; keep the gap to the line that
     # stayed put (lane_widen.py). Lane Hold (your own spot) wins if both want the wheel.
     ai = ahead_index(lines[1].x)
@@ -1374,7 +1386,7 @@ class Controls:
       self.set_lane_hold_state()
     self.lane_offset_dk = self.lane_offset.update(dt, enabled, self.lane_offset_in, CS.vEgo, CC.latActive, CS.steeringPressed,
                                                   lane_changing, l0, r0, lp, rp, override_m=hold_m, strong=strong,
-                                                  seed_dk=-model_v2.action.desiredCurvature if seed else None)
+                                                  seed_dk=-self.center_pull if seed else None, ease_dk=ease_dk)
     # Smart Eco fork: curve centering - only in curves, only when a tire gets within 12 in of a line (curve_guard.py)
     # the sharpest curve in the model's plan over the next ~3 s, so curve centering can get ready before the curve
     ahead_k = 0.0

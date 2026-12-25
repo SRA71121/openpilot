@@ -33,6 +33,11 @@ import os
 from collections import deque
 from typing import Dict, List, Optional
 
+try:
+  from openpilot.selfdrive.frogpilot.functions import battery_type as bt
+except ImportError:
+  import battery_type as bt   # run directly by the tests
+
 DATA_PATH = "/data/smart_eco/12v_rest.json"
 
 # 1 min and 15 min are for the curve only: GM keeps charging the 12V for at least 10 minutes after shutoff
@@ -44,12 +49,14 @@ HOLD_S = 6 * 3600.0                 # comma stays awake this long after shutoff 
 AVG_S = 20.0                        # each point is the average of this many seconds
 ON_AVG_S = 60.0                     # "car on" point: last minute before shutoff
 SETTLE_S = 20 * 60.0                # pre-sleep charging (10+ min) and its wind-down: charge detection starts after this
-CHARGING_V = 13.8
-RISE_V = 0.05                       # sustained climb above the lowest resting reading = charged
-RISE_HOLD_S = 10.0
+CHARGING_V = 13.8                   # charging, whatever the battery was resting at
+# Dec 25: a climb of 0.05 V over the lowest single reading used to count as charging, so a one-second dip (a computer waking
+# up) ended a test on a healthy battery. Now it goes by 20-second averages and needs a real charging voltage.
+REAL_CHARGE_S = 60.0                # at a charging voltage (battery_type.py) for this long
+CLIMB_V = 0.15                      # or a weak, slow charge: this far above where it was resting 20 min after shutoff
+CLIMB_S = 5 * 60.0                  # ... for this long (coming back from a load only gets it back to where it was)
+CHARGE_END_S = 60.0                 # back down this long = the charging stopped
 PLUGGED_S = 60 * 60.0               # charging still going after this long = plugged in, not the car's own top-off
-STEP_DOWN_V = 0.15                  # the DC-DC switching off shows as a quick drop of at least this much ...
-STEP_WINDOW_S = 30.0                # ... within this many seconds
 SELF_HEAT_C = 8.0                   # idle comma runs about this much warmer than the cabin
 WARM_C = 0.0                        # warm-day confirm test needs 32 F or warmer
 BASELINE_TESTS = 3
@@ -58,8 +65,6 @@ WATCH_DECAY_V = 0.08                # 30 min -> 4 h decay this far over normal -
 MONTH_S = 30 * 86400.0
 TWICE_MONTH_S = 15 * 86400.0       # after something looked low
 WEEK_S = 7 * 86400.0                # after a reading low enough to put starting the car at risk
-CRITICAL_BELOW_WARN_V = 0.30        # 11.9 V at the default 12.2 V warning: ~1/4 charge on an AGM, little reserve
-                                    # for the car's ~44-48 A startup draw
 ARM_PARKED_S = 30 * 60.0            # started within this long of parking: count from the shutoff
 SAME_TEMP_C = 3.0                   # "about the same temperature" (~5 F) for the cold-to-cold check
 WATCH_WAIT_S = 7 * 86400.0          # no warm-day test within a week of a Watch -> load test
@@ -67,8 +72,8 @@ MAX_RESULTS = 200
 
 IDLE, ARMED, RUNNING = "idle", "armed", "running"
 MONTHLY, WARM = "monthly", "warm"
-BASELINE, HEALTHY, WATCH, COLD_NOT_WEAK, LOAD_TEST, THROWN_OUT = \
-  "baseline", "healthy", "watch", "cold_not_weak", "load_test", "thrown_out"
+BASELINE, HEALTHY, WATCH, COLD_NOT_WEAK, LOAD_TEST, THROWN_OUT, CHECK_TYPE = \
+  "baseline", "healthy", "watch", "cold_not_weak", "load_test", "thrown_out", "check_type"
 VALID = (BASELINE, HEALTHY, WATCH, COLD_NOT_WEAK, LOAD_TEST)
 GOOD = (BASELINE, HEALTHY, COLD_NOT_WEAK)
 
@@ -91,6 +96,9 @@ class RestTest:
     self.odo_mi: Optional[float] = d.get("odo_mi")   # odometer when the test started (set by the daemon)
     self.start_outside_c: Optional[float] = d.get("start_outside_c")   # the car's outside temperature at shutoff
     self.installed_t: float = 0.0
+    self.kind: Optional[int] = d.get("battery_type")   # battery_type.LEAD / LITHIUM; None until first set
+    self.type_t: float = d.get("type_t") or 0.0        # results before the type was changed don't count
+    self._undo: Optional[tuple] = None                 # what to put back if the type is switched right back
     # runtime only
     self._started: Optional[bool] = None
     self._on = deque()
@@ -100,10 +108,35 @@ class RestTest:
     self._explicit_warm = False
     self._last_t: Optional[float] = None
     self._win = deque()
-    self._rest_min: Optional[float] = None
-    self._rise_since: Optional[float] = None
+    self._rest_ref: Optional[float] = None     # where it was resting when charge detection started
+    self._high_since: Optional[float] = None
+    self._climb_since: Optional[float] = None
     self._charge_since: Optional[float] = None
-    self._charge_win = deque()
+    self._charge_peak = 0.0
+    self._down_since: Optional[float] = None
+
+  @property
+  def spec(self):
+    return bt.SPECS[self.kind if self.kind is not None else bt.LEAD]
+
+  def set_type(self, t: float, kind: int, warn_v: float) -> Optional[float]:
+    """Battery Type switch. Returns the low-warning voltage to use from now on, or None if nothing changed."""
+    if self.kind is None:          # first run with the switch: nothing really changed
+      self.kind = kind
+      return self.spec.warn if kind != bt.LEAD else None
+    if kind == self.kind:
+      return None
+    old = (self.kind, self.type_t, warn_v, self.confirm_needed, self.watch_t, t)
+    if self._undo and self._undo[0] == kind and t - self._undo[5] <= bt.UNDO_S:
+      self.kind, self.type_t, warn, self.confirm_needed, self.watch_t, _ = self._undo
+      self._undo = None
+      return warn
+    if self.state != IDLE:
+      self.cancel()                # a test can't be judged half by one battery's numbers
+    self.kind, self.type_t = kind, t
+    self.confirm_needed, self.watch_t = False, None
+    self._undo = old
+    return self.spec.warn
 
   # --- driver actions ------------------------------------------------------------
   def arm(self, mode: str) -> None:
@@ -136,9 +169,8 @@ class RestTest:
     self.park_t, self.on_v, self.points, self.odo_mi = None, None, {}, None
     self.start_outside_c = None
     self._win.clear()
-    self._rest_min, self._rise_since = None, None
-    self._charge_since = None
-    self._charge_win.clear()
+    self._rest_ref = self._high_since = self._climb_since = None
+    self._charge_since, self._charge_peak, self._down_since = None, 0.0, None
 
   def hold_wanted(self, t: float) -> bool:
     """Keep the comma awake past its normal shutdown timer?"""
@@ -187,23 +219,22 @@ class RestTest:
 
   def _running(self, t: float, volts: float, temp_c: Optional[float], warn_v: float) -> Optional[dict]:
     rest = t - self.park_t
-    if self._charge_since is not None:
-      return self._charging(t, volts, warn_v)
-    if rest > SETTLE_S:
-      if volts >= CHARGING_V:
-        return self._start_charge(t, volts)
-      if self._rest_min is None or volts < self._rest_min:
-        self._rest_min, self._rise_since = volts, None
-      elif volts > self._rest_min + RISE_V:
-        self._rise_since = self._rise_since if self._rise_since is not None else t
-        if t - self._rise_since >= RISE_HOLD_S:
-          return self._start_charge(t, volts)
-      else:
-        self._rise_since = None
-
     self._win.append((t, volts, temp_c))
     while self._win and t - self._win[0][0] > AVG_S:
       self._win.popleft()
+    if self._charge_since is not None:
+      return self._charging(t, volts, warn_v)
+    if rest > SETTLE_S:
+      avg = self._avg()
+      if avg is not None:
+        if self._rest_ref is None:
+          self._rest_ref = avg
+        self._high_since = self._since(self._high_since, avg >= CHARGING_V or (avg >= self.spec.charge_v and avg > self._rest_ref + CLIMB_V), t)
+        self._climb_since = self._since(self._climb_since, avg > self._rest_ref + CLIMB_V, t)
+        if self._high_since is not None and t - self._high_since >= REAL_CHARGE_S:
+          return self._start_charge(self._high_since, avg)
+        if self._climb_since is not None and t - self._climb_since >= CLIMB_S:
+          return self._start_charge(self._climb_since, avg)
     for name, at in POINTS:
       if name not in self.points and rest >= at:
         vs = [v for _, v, _ in self._win]
@@ -217,30 +248,44 @@ class RestTest:
   # --- the 12V got charged mid-test --------------------------------------------------
   # Plugged in: the charger keeps the DC-DC running for hours. The car's own top-off (GM's Enhanced Battery
   # Support Mode, when it decides the 12V is low) runs a while and stops, which shows as a quick step down.
-  def _start_charge(self, t: float, volts: float) -> None:
-    self._charge_since = self._rise_since if self._rise_since is not None else t
-    self._charge_win.clear()
-    self._charge_win.append((t, volts))
+  @staticmethod
+  def _since(since: Optional[float], on: bool, t: float) -> Optional[float]:
+    return None if not on else (t if since is None else since)
+
+  def _avg(self) -> Optional[float]:
+    """20-second average, once there's most of 20 seconds to go on."""
+    if len(self._win) < 3 or self._win[-1][0] - self._win[0][0] < AVG_S - 5.0:
+      return None
+    return sum(v for _, v, _ in self._win) / len(self._win)
+
+  def _start_charge(self, since: float, avg: float) -> None:
+    self._charge_since, self._charge_peak, self._down_since = since, avg, None
     return None
 
+  def _charge_text(self) -> str:
+    return (f"The voltage went from {self._rest_ref:.2f} to {self._charge_peak:.2f} V, starting "
+            f"{(self._charge_since - self.park_t) / 60.0:.0f} minutes after shutoff.")
+
   def _charging(self, t: float, volts: float, warn_v: float) -> Optional[dict]:
-    self._charge_win.append((t, volts))
-    while self._charge_win and t - self._charge_win[0][0] > STEP_WINDOW_S:
-      self._charge_win.popleft()
-    peak = max(v for _, v in self._charge_win)
-    if t - self._charge_since >= STEP_WINDOW_S and volts <= peak - STEP_DOWN_V:
-      mins = (t - self._charge_since) / 60.0
-      return self._self_topoff(t, mins)
+    avg = self._avg()
+    if avg is not None:
+      self._charge_peak = max(self._charge_peak, avg)
+      # over when it falls more than halfway back to where it was resting (or out of charging voltage, on lead-acid)
+      half = self._rest_ref + max((self._charge_peak - self._rest_ref) / 2.0, CLIMB_V / 2.0)
+      floor = min(half, max(self.spec.charge_v, self._rest_ref + CLIMB_V / 2.0))
+      self._down_since = self._since(self._down_since, avg < floor, t)
+      if self._down_since is not None and t - self._down_since >= CHARGE_END_S:
+        return self._self_topoff(t, (self._down_since - self._charge_since) / 60.0)
     if t - self._charge_since >= PLUGGED_S:
-      return self._throw_out(t, "The battery was being charged for over an hour, so the car was likely plugged in. "
+      return self._throw_out(t, f"The battery was being charged for over an hour, so the car was likely plugged in. {self._charge_text()} "
                                 "Start the test again.")
     return None
 
   def _self_topoff(self, t: float, mins: float) -> dict:
     # readings taken once the charging had started aren't resting readings: drop them
-    cut = (self._charge_since - self.park_t) - AVG_S - RISE_HOLD_S
+    cut = (self._charge_since - self.park_t) - AVG_S
     self.points = {k: v for k, v in self.points.items() if v["after_s"] < cut}
-    note = (f"The car recharged the 12V on its own during the test (about {mins:.0f} minutes, unplugged). "
+    note = (f"The car recharged the 12V on its own during the test (about {mins:.0f} minutes, unplugged). {self._charge_text()} "
             "It does that when it decides the 12V is low. If you plugged in, ignore this and start the test again.")
     if self.mode == WARM:
       verdict, self.confirm_needed = LOAD_TEST, False
@@ -300,6 +345,9 @@ class RestTest:
     if self.mode == WARM and temp is not None and temp < WARM_C:
       return self._throw_out(t, "Too cold for a warm test. It will run as a regular test on a day at 32 F or warmer.")
     v4 = p[GRADE_POINT]
+    known = any(r["verdict"] in GOOD for r in self._valid())   # it has read right for this type before: believe a low reading
+    if not known and not bt.fits(self.kind if self.kind is not None else bt.LEAD, v4):
+      return self._record(self._row(t, CHECK_TYPE, bt.mismatch_text(self.kind if self.kind is not None else bt.LEAD, v4)))
     decay = p[FIRST_POINT] - v4 if FIRST_POINT in p else 0.0
     low = self._is_low(v4, decay, warn_v)
     if self.mode == WARM:
@@ -337,7 +385,7 @@ class RestTest:
     return None
 
   def _valid(self) -> List[dict]:
-    return [r for r in self.results if r.get("verdict") in VALID and r["t"] >= self.installed_t]
+    return [r for r in self.results if r.get("verdict") in VALID and r["t"] >= max(self.installed_t, self.type_t)]
 
   def normal(self) -> Optional[tuple]:
     """(4-hour volts, 30 min -> 4 h decay) normal for the current battery."""
@@ -371,7 +419,7 @@ class RestTest:
       return r["verdict"] in GOOD and min(r["points"].values()) >= warn_v
     if len(valid) >= 2 and normal(valid[-1]) and normal(valid[-2]) and (lowest_park_v is None or lowest_park_v >= warn_v):
       return MONTH_S
-    if lows and min(lows) < warn_v - CRITICAL_BELOW_WARN_V:
+    if lows and min(lows) < warn_v - self.spec.critical_below:
       return WEEK_S
     def low(r):
       return r["verdict"] in (WATCH, LOAD_TEST) or min(r["points"].values()) < warn_v
@@ -401,7 +449,7 @@ class RestTest:
   def to_dict(self) -> dict:
     return {"state": self.state, "mode": self.mode, "park_t": self.park_t, "on_v": self.on_v, "points": self.points,
             "confirm_needed": self.confirm_needed, "watch_t": self.watch_t, "odo_mi": self.odo_mi,
-            "start_outside_c": self.start_outside_c, "results": self.results}
+            "start_outside_c": self.start_outside_c, "battery_type": self.kind, "type_t": self.type_t, "results": self.results}
 
   def save(self, path: str = DATA_PATH) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -426,6 +474,7 @@ VERDICT_TEXT = {
   COLD_NOT_WEAK: "Cold, not weak",
   LOAD_TEST: "Get it load tested",
   THROWN_OUT: "Thrown out",
+  CHECK_TYPE: "Check Battery Type",
 }
 
 
@@ -460,6 +509,7 @@ VERDICT_COLOR = {
   WATCH: "#FFD000",
   LOAD_TEST: "#FF8C1A",
   THROWN_OUT: "#9A9A9A",
+  CHECK_TYPE: "#FFD000",
 }
 
 

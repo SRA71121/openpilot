@@ -348,6 +348,12 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   addItem(monitorToggle);
   groups["monthly"].push_back(monitorToggle);
 
+  // Smart Eco fork: which 12V is installed. battery12vd sets the low warning and starts learning over when it changes
+  std::vector<QString> typeOptions{tr("Lead-acid"), tr("LiFePO4")};
+  batteryTypeControl = new FrogPilotButtonParamControl("Battery12VType", tr("Battery Type"), tr("What's on the label of the 12V battery in the car now. Lead-acid covers regular and AGM batteries. This sets the low warning (lead-acid 12.2 V, LiFePO4 13.0 V) and what counts as charging, and starts learning what's normal over again. It cancels a 6-Hour 12V Test that's running."), "", typeOptions, 300);
+  addItem(batteryTypeControl);
+  batteryItems.push_back(batteryTypeControl);
+
   // The car's outside temperature (read while it's on): compare with the dash; the 12V test uses it for warm or cold
   outsideTempLabel = new LabelControl(tr("Outside temperature (from the car)"), "");
   addItem(outsideTempLabel);
@@ -358,10 +364,11 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   addItem(whenControl);
   batteryItems.push_back(whenControl);
 
-  FrogPilotParamValueControl *warnControl = new FrogPilotParamValueControl("SmartEco12VWarn", tr("12V Low Warning Below"), tr("One 12V reading is taken per park, right before the comma shuts itself off (your Device Shutdown Timer sets how long the battery has rested). Warn when it drops below this. Lead-acid: ~12.2 V is about half charged. LiFePO4 rests higher (~13.2 V)."), "",
+  FrogPilotParamValueControl *warnControl = new FrogPilotParamValueControl("SmartEco12VWarn", tr("12V Low Warning Below"), tr("One 12V reading is taken per park, right before the comma shuts itself off (your Device Shutdown Timer sets how long the battery has rested). Warn when it drops below this. Battery Type sets this for you: 12.2 V for lead-acid (about half charged), 13.0 V for LiFePO4 (about 30% left)."), "",
                                                                            11.5, 13.5, std::map<int, QString>(), this, false, " V", 1, 0.1);
   addItem(warnControl);
   batteryItems.push_back(warnControl);
+  lowWarnControl = warnControl;
 
   // Smart Eco fork: record a new 12V battery (starts a new entry in the battery history)
   newBatteryButton = new ButtonControl(tr("New 12V Battery Installed"), tr("RECORD"),
@@ -607,6 +614,8 @@ void FrogPilotMaintenancePanel::updateVisibility() {
 void FrogPilotMaintenancePanel::refresh() {
   refreshRestTest();
   refreshLastCharge();
+  if (batteryTypeControl) batteryTypeControl->syncFromParam();
+  if (lowWarnControl) lowWarnControl->refresh();
   if (outsideTempLabel) {
     const QJsonObject last = QJsonDocument::fromJson(QByteArray::fromStdString(params.get("OutsideTempLast"))).object();
     if (last.contains("c") && last.contains("t")) {

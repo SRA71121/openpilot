@@ -223,7 +223,7 @@ def battery_summaries(history: List[dict], readings: List[list], warn_v: float, 
     rs = [r for r in readings if r[0] >= start and (end is None or r[0] < end)]
     rested = [r for r in rs if not r[3]]
     recent = [r[1] for r in rested if r[0] >= (end or now) - 30 * 86400]
-    tests = [r for r in overnight if r["t"] >= start and (end is None or r["t"] < end) and r.get("verdict") != "thrown_out"]
+    tests = [r for r in overnight if r["t"] >= start and (end is None or r["t"] < end) and r.get("verdict") not in ("thrown_out", "check_type")]
     out.append({
       "installed": start, "removed": end, "type": b.get("type", ""), "note": b.get("note", ""),
       "days": round(((end or now) - start) / 86400.0, 1), "current": end is None,

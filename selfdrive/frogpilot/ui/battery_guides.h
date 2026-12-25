@@ -60,7 +60,11 @@ inline QString chargingGuide(bool phone = false) {
          "3. Connect the charger's <b style=\"color:#FF2D2D;\">red</b> clamp to the battery's <b>positive (+)</b> post.<br><br>"
          "4. Connect the charger's <b>black</b> clamp to bare, unpainted metal on the car's frame or engine-bay bracket, "
          "<b>not</b> to the battery's negative (−) post.<br><br>"
-         "5. Plug in the charger and turn it on. Set it to your vehicle's battery type. Check the label on the battery; don't guess.<br><br>"
+         "5. Plug in the charger and turn it on. Set it to your vehicle's battery type. Check the label on the battery; don't guess.<br><br>" +
+         (Params().get("Battery12VType") == "1"
+            ? mark("<b>Your Battery Type is set to LiFePO4.</b> Use a charger with a LiFePO4 setting, never a repair or desulfate mode, and "
+                   "don't charge it below 32\u00B0F.", phone) + "<br><br>"
+            : QString()) +
          "6. Let it charge overnight, until the charger shows full or float.<br><br>"
          "7. In the morning, unplug the charger from the wall first. Then remove the black clamp, then the red clamp.<br><br>" +
          mark("8. Only plug the high-voltage charger back in after the 12V charger is "

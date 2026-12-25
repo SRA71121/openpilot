@@ -22,6 +22,7 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.controls.lib.alertmanager import set_offroad_alert
 from openpilot.selfdrive.frogpilot.functions.smart_eco_12v import Battery12VLog, STATUS_LOW, STATUS_REPEAT, STATUS_COLD, \
                                                                  add_install, current_install_t
+from openpilot.selfdrive.frogpilot.functions import battery_type
 from openpilot.selfdrive.frogpilot.functions.rest_12v import RestTest, WATCH, LOAD_TEST, IDLE, status_line, meaning_line, verdict_color, recharge_due
 
 ALERT = "Offroad_SmartEco12VLow"
@@ -33,6 +34,7 @@ ALERT_WATCH = "Offroad_Rest12VWatch"
 ALERT_LOAD = "Offroad_Rest12VLoadTest"
 ALERT_RECHARGE = "Offroad_Rest12VRecharge"
 ALERT_CHARGE_TONIGHT = "Offroad_Rest12VChargeTonight"
+TYPE_PARAM = "Battery12VType"         # Settings: 0 lead-acid, 1 LiFePO4
 ARM_PARAM = "Rest12VArm"              # written by Settings: "monthly", "warm" or "cancel"
 REST_STATUS = "Rest12VStatus"
 REST_MEANING = "Rest12VMeaning"
@@ -92,6 +94,7 @@ class Battery12V:
     self.params_memory.put_bool("SmartEco12VHold", False)
     self.rest = RestTest.load()
     self.rest.installed_t = self.log12.installed_t
+    self.log12.installed_t = max(self.log12.installed_t, self.rest.type_t)
     self.check_restart = uptime_s() < FRESH_BOOT_S   # a test that was running when the comma powered off ends here
     self.rest_shown = None
 
@@ -117,19 +120,30 @@ class Battery12V:
       try:
         parts = req.split("|")
         add_install(float(parts[0]), parts[1] if len(parts) > 1 else "", parts[2] if len(parts) > 2 else "")
-        log12.installed_t = current_install_t()
-        rest.installed_t = log12.installed_t
+        rest.installed_t = current_install_t()
+        log12.installed_t = max(rest.installed_t, rest.type_t)
+        kind = battery_type.from_label(parts[1] if len(parts) > 1 else "")
+        if kind is not None and rest.installed_t <= float(parts[0]):   # the battery in the car now, not an old one filled in later
+          params.put(TYPE_PARAM, str(kind))
         self.status = None   # re-evaluate warnings for the new battery
         self.rest_shown = None
       except Exception:
         cloudlog.exception("battery12vd: install record failed")
+
+    # Battery Type switch: sets the low warning and starts learning over
+    wall = time.time()
+    new_warn = rest.set_type(wall, battery_type.parse(params.get(TYPE_PARAM, encoding="utf8")), params.get_float("SmartEco12VWarn") or 12.2)
+    if new_warn is not None:
+      params.put_float("SmartEco12VWarn", new_warn)
+      log12.installed_t = max(rest.installed_t, rest.type_t)
+      self.status = self.rest_shown = None
+      self.last_save = 0.0
 
     if sm.seen["peripheralState"]:
       volts = sm["peripheralState"].voltage / 1000.0
       driving = bool(sm["deviceState"].started) if sm.seen["deviceState"] else False
       temp_c = device_temp_c(sm["deviceState"]) if sm.seen["deviceState"] else None
       n_before = len(log12.readings)
-      wall = time.time()
       log12.add(wall, volts, driving, temp_c)
       if len(log12.readings) != n_before:
         self.last_save = 0.0   # a parking session was just recorded: save now

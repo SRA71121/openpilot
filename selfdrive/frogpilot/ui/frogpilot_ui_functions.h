@@ -171,6 +171,15 @@ public:
     }
   }
 
+  // Smart Eco fork: show the saved value when something else changed it
+  void syncFromParam() {
+    QAbstractButton *btn = button_group->button(atoi(params.get(key).c_str()));
+    if (btn == nullptr || btn->isChecked()) return;
+    const bool blocked = button_group->blockSignals(true);
+    btn->setChecked(true);
+    button_group->blockSignals(blocked);
+  }
+
 signals:
   void buttonClicked(int id);
 

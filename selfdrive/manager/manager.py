@@ -198,6 +198,7 @@ def manager_init() -> None:
     ("AccelerationProfile", "2"),
     ("SmartEcoCruise", "1"),
     ("Battery12VMonitor", "1"),
+    ("Battery12VType", "0"),
     ("Rest12VPromptWhen", "0"),
     ("MaintEnabled", "1"),
     ("PhoneNotify", "0"),

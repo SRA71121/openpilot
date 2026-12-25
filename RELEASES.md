@@ -4,6 +4,8 @@ Smart Eco Cruise (Dec 25, 2026)
 * Move Over: easier to hold over on purpose. Steering around something quickly, braking, or steering back does nothing
 * Move Over: won't start with the turn signal on or coming out of a turn, and follows gentle bends while holding
 * Move Over: Hold For default is 8 s (your saved setting stays); Hold After can go up to 10 s
+* 6-Hour 12V Test: a quick voltage dip no longer looks like charging and ends the test early. If it does end early, it says what it saw
+* Battery Type switch (Settings, Service, 12V): Lead-acid or LiFePO4 sets the low warning and what counts as charging
 * Ghost Lane: not fixed yet. Leave it off for now.
 * Only install updates that say smart-eco-cruise. First boot after an update compiles for 10-20 minutes.
 

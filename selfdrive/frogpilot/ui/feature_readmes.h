@@ -342,8 +342,8 @@ inline QString otherReadme(Readme r) {
       "&bull; Leave it off on a Bolt EUV.<br>");
     case BATTERY_12V: return page(r,
       "Watches the 12V battery while parked: low, cold and repeated-low warnings, the 6-Hour 12V Test, and a history of each battery.",
-      "Settings, Service, 12V Battery Monitor. Set 12V Low Warning Below for your battery type (lead-acid about 12.2 V is half "
-      "charged; LiFePO4 rests higher, about 13.2 V).",
+      "Settings, Service, 12V Battery Monitor. Set <b>Battery Type</b> to match the label on your 12V: Lead-acid (regular or "
+      "AGM) or LiFePO4. It sets the low warning for you.",
       "&bull; One 12V reading is taken per park, right before the comma shuts itself off. Your Device Shutdown Timer sets how long "
       "the battery has rested.<br>"
       "&bull; <b>6-Hour 12V Test:</b> set your odometer first, then tap START. The comma stays on for 6 hours after you shut the car "

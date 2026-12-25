@@ -288,6 +288,42 @@ class TestRest(unittest.TestCase):
     _, out = run(t, tt, 6 * H + 60, v, False, step=5.0)
     self.assertEqual(out[-1]["verdict"], r12.WATCH)
 
+  def test_dips_and_loads_do_not_look_like_charging(self):
+    # Dec 21-22: tests ended between 30 min and 2 h. One low reading set the floor, and coming back from it "was charging"
+    base = curve()
+    def dips(s):
+      return base(s) - (0.2 if s % 1800 < 3 else 0.0)            # a 3 s wake-up every half hour
+    def loads(s):
+      return base(s) - (0.35 if 2400 <= s < 3300 or 9000 <= s < 9600 else 0.0)   # 10-15 min of something drawing power
+    def noisy(s):
+      return base(s) + (0.06 if int(s) % 7 < 3 else -0.06)
+    def load_at_settle(s):
+      return base(s) - (0.1 if 1100 <= s < 1300 else 0.0)
+    for v in (dips, loads, noisy, load_at_settle):
+      t = r12.RestTest()
+      t.arm(r12.MONTHLY)
+      tt, _ = run(t, 0, 120, 13.1, True)
+      _, out = run(t, tt, 6 * H + 60, v, False)
+      self.assertEqual(out[-1]["verdict"], r12.BASELINE, v.__name__)
+      self.assertIn("6h", out[-1]["points"])
+
+  def test_charging_note_says_what_it_saw(self):
+    t = r12.RestTest()
+    t.arm(r12.MONTHLY)
+    tt, _ = run(t, 0, 120, 13.1, True)
+    base = curve()
+    _, out = run(t, tt, 6 * H + 60, lambda s: 13.6 if 40 * 60 <= s < 80 * 60 else base(s), False)
+    self.assertEqual(out[-1]["verdict"], r12.WATCH)
+    self.assertIn("to 13.60 V, starting 40 minutes after shutoff", out[-1]["note"])
+
+  def test_lithium_top_off_still_found(self):
+    t = r12.RestTest()
+    t.arm(r12.MONTHLY)
+    tt, _ = run(t, 0, 120, 13.6, True)
+    _, out = run(t, tt, 6 * H + 60, lambda s: 14.0 if H <= s < 1.5 * H else 13.3, False)
+    self.assertEqual(out[-1]["verdict"], r12.WATCH)
+    self.assertIn("about 30 minutes", out[-1]["note"])
+
   def test_dc_dc_winding_down_is_not_charging(self):
     t = r12.RestTest()
     t.arm(r12.MONTHLY)
@@ -329,6 +365,7 @@ class TestRest(unittest.TestCase):
       test_run(t, t0=i * 40 * 86400.0)
     t.installed_t = 150 * 86400.0
     t.arm(r12.MONTHLY)
+    t.set_type(155 * 86400.0, r12.bt.LITHIUM, WARN)
     self.assertEqual(test_run(t, t0=160 * 86400.0, rest_v=13.30)[-1]["verdict"], r12.BASELINE)
 
   def test_monthly_due_and_status(self):
@@ -397,6 +434,97 @@ class TestRest(unittest.TestCase):
     self.assertFalse(t.warm_recheck_due())                 # below freezing
     t.update(200 * 86400.0 + 1, 13.1, True, 10.0, WARN, 2.0)
     self.assertTrue(t.warm_recheck_due())
+
+
+class TestBatteryType(unittest.TestCase):
+  bt = r12.bt
+
+  def setup(self, kind):
+    t = r12.RestTest()
+    t.set_type(0.0, kind, WARN)
+    return t
+
+  def one(self, t, t0, rest_v, warn, decay=0.02):
+    t.arm(r12.MONTHLY)
+    tt, _ = run(t, t0, 120, 14.0, True)
+    out, v, x = [], curve(rest_v, decay), tt
+    while x < tt + 6 * H + 60:
+      r = t.update(x, v(x - tt), False, 20.0, warn)
+      if r:
+        out.append(r)
+      x += 5
+    return out[-1]
+
+  def test_numbers_follow_the_switch(self):
+    t = r12.RestTest()
+    self.assertIsNone(t.set_type(0.0, self.bt.LEAD, 12.2))            # update installed: lead-acid, nothing changes
+    self.assertEqual(t.set_type(1000.0, self.bt.LITHIUM, 12.2), 13.0)
+    self.assertEqual(t.type_t, 1000.0)
+    self.assertIsNone(t.set_type(1001.0, self.bt.LITHIUM, 13.0))
+    self.assertEqual(t.set_type(9000.0, self.bt.LEAD, 13.0), 12.2)
+
+  def test_update_keeps_old_results_and_a_custom_warning(self):
+    t = r12.RestTest({"results": [{"t": 5.0, "verdict": r12.HEALTHY, "points": {"30m": 12.6, "4h": 12.55}}]})
+    self.assertIsNone(t.set_type(1000.0, self.bt.LEAD, 12.4))
+    self.assertEqual(len(t._valid()), 1)
+
+  def test_slip_of_the_finger_puts_everything_back(self):
+    t = watch_first()
+    t.kind = self.bt.LEAD
+    n, base = len(t._valid()), t.normal()
+    self.assertEqual(t.set_type(200 * 86400.0, self.bt.LITHIUM, 12.3), 13.0)
+    self.assertEqual(t._valid(), [])
+    self.assertFalse(t.confirm_needed)
+    self.assertEqual(t.set_type(200 * 86400.0 + 30, self.bt.LEAD, 13.0), 12.3)
+    self.assertEqual((len(t._valid()), t.normal(), t.confirm_needed), (n, base, True))
+
+  def test_change_cancels_a_running_test(self):
+    t = self.setup(self.bt.LEAD)
+    t.arm(r12.MONTHLY)
+    tt, _ = run(t, 0, 120, 14.0, True)
+    run(t, tt, 600, 12.6, False)
+    self.assertEqual(t.state, r12.RUNNING)
+    t.set_type(tt + 600, self.bt.LITHIUM, 12.2)
+    self.assertEqual(t.state, r12.IDLE)
+
+  def test_each_type_is_graded_by_its_own_numbers(self):
+    self.assertEqual(self.one(self.setup(self.bt.LEAD), 0, 12.6, 12.2)["verdict"], r12.BASELINE)
+    self.assertEqual(self.one(self.setup(self.bt.LEAD), 0, 12.1, 12.2)["verdict"], r12.LOAD_TEST)
+    self.assertEqual(self.one(self.setup(self.bt.LITHIUM), 0, 13.3, 13.0)["verdict"], r12.BASELINE)
+
+  def test_wrong_type_asks_instead_of_grading(self):
+    for kind, rest_v, warn in ((self.bt.LITHIUM, 12.6, 13.0), (self.bt.LEAD, 13.3, 12.2)):
+      t = self.setup(kind)
+      r = self.one(t, 0, rest_v, warn)
+      self.assertEqual(r["verdict"], r12.CHECK_TYPE)
+      self.assertIn("Battery Type is set to", r["note"])
+      self.assertFalse(t.confirm_needed)
+      self.assertEqual(t._valid(), [])                             # not counted, and the test stays due
+      self.assertIn("Check Battery Type", r12.status_line(t))
+      self.assertIn("Battery Type", r12.meaning_line(t))
+
+  def test_lithium_that_read_right_before_and_is_now_low_is_low(self):
+    t = self.setup(self.bt.LITHIUM)
+    self.one(t, 0, 13.3, 13.0)
+    self.assertNotEqual(self.one(t, 40 * 86400.0, 12.7, 13.0)["verdict"], r12.CHECK_TYPE)
+    self.assertEqual(t.test_gap_s(13.0), r12.WEEK_S)               # 12.7 is past the 12.8 urgent point
+
+  def test_lead_acid_urgent_point_is_unchanged(self):
+    t = self.setup(self.bt.LEAD)
+    self.one(t, 0, 11.85, 12.2)
+    self.assertEqual(t.test_gap_s(12.2), r12.WEEK_S)
+
+  def test_survives_a_restart(self):
+    t = self.setup(self.bt.LEAD)
+    t.set_type(500.0, self.bt.LITHIUM, 12.2)
+    u = r12.RestTest(t.to_dict())
+    self.assertEqual((u.kind, u.type_t), (self.bt.LITHIUM, 500.0))
+    self.assertIsNone(u.set_type(600.0, self.bt.LITHIUM, 13.0))
+
+  def test_labels(self):
+    for label, kind in (("Lead-acid (flooded)", 0), ("AGM", 0), ("LiFePO4", 1), ("Other", None), ("", None)):
+      self.assertEqual(self.bt.from_label(label), kind)
+    self.assertEqual([self.bt.parse(x) for x in (None, "", "0", "1", "7")], [0, 0, 0, 1, 0])
 
 
 if __name__ == "__main__":

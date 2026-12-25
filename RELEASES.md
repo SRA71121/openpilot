@@ -6,6 +6,7 @@ Smart Eco Cruise (Dec 25, 2026)
 * Move Over: Hold For default is 8 s (your saved setting stays); Hold After can go up to 10 s
 * 6-Hour 12V Test: a quick voltage dip no longer looks like charging and ends the test early. If it does end early, it says what it saw
 * Battery Type switch (Settings, Service, 12V): Lead-acid or LiFePO4 sets the low warning and what counts as charging
+* Update safety net: if an update won't compile twice in a row, the comma goes back to the last working version by itself
 * Ghost Lane: not fixed yet. Leave it off for now.
 * Only install updates that say smart-eco-cruise. First boot after an update compiles for 10-20 minutes.
 

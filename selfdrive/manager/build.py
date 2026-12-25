@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import os
 import subprocess
+import time
 from pathlib import Path
 from typing import List
 
@@ -17,6 +18,27 @@ CACHE_DIR = Path("/data/scons_cache" if AGNOS else "/tmp/scons_cache")
 
 TOTAL_SCONS_NODES = 2560
 MAX_BUILD_PROGRESS = 100
+
+# Smart Eco fork: update safety net (launch_chffrplus.sh). Set only when there's a working version to go back to
+BUILD_FAILS_FILE = os.getenv("BUILD_FAILS_FILE")
+ERROR_LOG_DIR = Path(os.getenv("BUILD_ERROR_DIR", "/data/community/crashes"))   # shown in Fleet Manager, Error Logs
+NOTICE_S = 30
+
+def save_error(error_s: str) -> None:
+  try:
+    ERROR_LOG_DIR.mkdir(parents=True, exist_ok=True)
+    (ERROR_LOG_DIR / time.strftime("compile_failed_%Y-%m-%d--%H-%M-%S.log")).write_text(error_s)
+  except Exception:
+    cloudlog.exception("couldn't save the build error")
+
+def count_failure(path: str) -> int:
+  try:
+    n = int(Path(path).read_text())
+  except (OSError, ValueError):
+    n = 0
+  Path(path).write_text(str(n + 1))
+  os.sync()
+  return n + 1
 
 def build(spinner: Spinner, dirty: bool = False, minimal: bool = False) -> None:
   env = os.environ.copy()
@@ -68,6 +90,19 @@ def build(spinner: Spinner, dirty: bool = False, minimal: bool = False) -> None:
 
     # Show TextWindow
     spinner.close()
+    save_error(error_s)
+    if BUILD_FAILS_FILE:
+      # counted before anything is shown, so tapping Reboot early counts too
+      if count_failure(BUILD_FAILS_FILE) < 2:
+        note = "The update didn't compile. Rebooting to try once more."
+      else:
+        note = "The update didn't compile twice. Going back to your last working version. Your settings and drives are safe."
+      with TextWindow(error_s[-3000:] + "\n \n" + note + "\n \nTake a photo of this screen.") as t:
+        for _ in range(NOTICE_S * 10):
+          if t.get_status() is not None:
+            break
+          time.sleep(0.1)
+      exit(1)
     if not os.getenv("CI"):
       with TextWindow("openpilot failed to build\n \n" + error_s) as t:
         t.wait_for_exit()

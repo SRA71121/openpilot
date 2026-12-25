@@ -31,6 +31,59 @@ function agnos_init {
   fi
 }
 
+# Smart Eco fork: update safety net (Dec 25 2026). When an update is swapped in, the version that was running is kept in
+# $STAGING_ROOT/old_openpilot until the new one's updater starts. If the new one fails to compile twice (with a reboot in
+# between), put the old one back, so a bad update never needs a hard reset. No old version kept = same as stock.
+OLD_DIR="$STAGING_ROOT/old_openpilot"
+BUILD_FAILS="$STAGING_ROOT/build_failures"   # goes away with the staging area once the updater runs
+BAD_UPDATE="/data/bad_update"                # commit that failed to compile: don't install that one again
+[ -n "$BAD_UPDATE_FILE" ] && BAD_UPDATE="$BAD_UPDATE_FILE"   # tests only
+
+function commit_of {
+  git -c safe.directory='*' -C "$1" rev-parse HEAD 2> /dev/null
+}
+
+function is_bad_update {
+  [ -f "$BAD_UPDATE" ] || return 1
+  local commit
+  commit="$(commit_of "$1")"
+  [ -n "$commit" ] && [ "$commit" == "$(cat "$BAD_UPDATE")" ]
+}
+
+function can_go_back {
+  [ -x "$OLD_DIR/launch_openpilot.sh" ] && [ -f "$OLD_DIR/launch_chffrplus.sh" ] && [ -f "$OLD_DIR/selfdrive/manager/manager.py" ]
+}
+
+function build_fails {
+  local n
+  n="$(cat "$BUILD_FAILS" 2> /dev/null)"
+  [[ "$n" =~ ^[0-9]+$ ]] && echo "$n" || echo 0
+}
+
+# Only called after a failed compile with an old version to go back to
+function handle_failed_build {
+  if [ "$(build_fails)" -lt 2 ]; then
+    echo "update failed to compile, rebooting to try once more"
+    sync
+    sudo reboot
+    return
+  fi
+
+  echo "update failed to compile twice, going back to the last working version"
+  commit_of "$BASEDIR" > "$BAD_UPDATE"
+  cp "$BASEDIR/launch_chffrplus.sh" "$OLD_DIR/launch_chffrplus.sh.new"   # so it knows to skip the bad one from here on
+  chmod +x "$OLD_DIR/launch_chffrplus.sh.new"
+  mv -f "$OLD_DIR/launch_chffrplus.sh.new" "$OLD_DIR/launch_chffrplus.sh"
+  rm -f "$BUILD_FAILS"
+  rm -rf "$STAGING_ROOT/failed_openpilot"
+  sync
+  if mv "$BASEDIR" "$STAGING_ROOT/failed_openpilot"; then
+    mv "$OLD_DIR" "$BASEDIR" || mv "$STAGING_ROOT/failed_openpilot" "$BASEDIR"
+  fi
+  sync
+  sudo reboot
+}
+
 function launch {
   # Remove orphaned git lock if it exists on boot
   [ -f "$DIR/.git/index.lock" ] && rm -f $DIR/.git/index.lock
@@ -50,7 +103,9 @@ function launch {
       echo "${BASEDIR} has been modified, skipping overlay update installation"
     else
       if [ -f "${STAGING_ROOT}/finalized/.overlay_consistent" ]; then
-        if [ ! -d /data/safe_staging/old_openpilot ]; then
+        if is_bad_update "${STAGING_ROOT}/finalized"; then
+          echo "this update already failed to compile, not installing it"
+        elif [ ! -d /data/safe_staging/old_openpilot ]; then
           echo "Valid overlay update found, installing"
           LAUNCHER_LOCATION="${BASH_SOURCE[0]}"
 
@@ -84,7 +139,23 @@ function launch {
   # start manager
   cd selfdrive/manager
   if [ ! -f $DIR/prebuilt ]; then
-    ./build.py
+    if can_go_back && [ "$(build_fails)" -ge 2 ]; then
+      handle_failed_build   # power was pulled or Reboot was tapped before it could go back
+      while true; do sleep 1; done
+    fi
+    if can_go_back; then
+      fails_before="$(build_fails)"
+      if BUILD_FAILS_FILE="$BUILD_FAILS" ./build.py; then
+        rm -f "$BUILD_FAILS"
+      else
+        # build.py counts a failed compile itself; count it here if build.py broke before it could
+        [ "$(build_fails)" == "$fails_before" ] && echo $((fails_before + 1)) > "$BUILD_FAILS"
+        handle_failed_build
+        while true; do sleep 1; done
+      fi
+    else
+      ./build.py
+    fi
   fi
   ./manager.py
 

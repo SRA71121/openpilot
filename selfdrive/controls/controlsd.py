@@ -731,10 +731,16 @@ class Controls:
       # Smart Eco fork: the louder wake-up follow-up line was dropped Dec 21 - the comma can't see the light itself, so
       # a far-off light or cross traffic clearing at a wide intersection set it off while the driver was paying attention.
 
-    # Smart Eco fork: 12V banner once per drive, ~8 s after start (after battery12vd records the last park)
+    # Smart Eco fork: 12V banner ~8 s after start (after battery12vd records the last park), once per low reading, not every start
     if not self.battery_banner_checked and self.sm.frame * DT_CTRL >= 8.0:
       self.battery_banner_checked = True
       battery_status = self.params.get_int("SmartEco12VStatus") if self.params.get_bool("Battery12VMonitor") else 0
+      banner = self.params.get("SmartEco12VBanner", encoding='utf8') or ""
+      if battery_status and banner:
+        if banner == self.params.get("SmartEco12VBannerSeen", encoding='utf8'):
+          battery_status = 0
+        else:
+          self.params.put_nonblocking("SmartEco12VBannerSeen", banner)
       low_status, draining = battery_status % 10, battery_status >= 10
       if low_status == 2:
         self.events.add(EventName.battery12VRepeat)

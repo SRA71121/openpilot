@@ -203,6 +203,8 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"SmartEco12VInstallRequest", PERSISTENT},
     {"SmartEco12VHold", CLEAR_ON_MANAGER_START},
     {"SmartEco12VStatus", PERSISTENT},
+    {"SmartEco12VBanner", PERSISTENT},
+    {"SmartEco12VBannerSeen", PERSISTENT},
     {"MaintEnabled", PERSISTENT},
     {"MaintTireRotOn", PERSISTENT},
     {"MaintAfterRotOn", PERSISTENT},

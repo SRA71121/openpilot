@@ -712,7 +712,7 @@ void FrogPilotMaintenancePanel::refresh() {
     if (key == "odometer") text = st.isEmpty() ? "" : tr("Odometer: %1").arg(text);
     if (key == "after_rotation" && text.isEmpty()) text = tr("Lugs %1 ft-lb · %2 psi · re-check +50 mi").arg(torque, psi);
     if (key == "monthly") text = tr("Fluids: coolant, brake, washer · %1").arg(text.toLower());
-    if (key == "pressure") text = tr("Every 2 weeks Nov-Mar, 3 weeks Apr-Oct · %1").arg(text.toLower());
+    if (key == "pressure") text = tr("Every 2 weeks Nov-Mar, 3 weeks Apr-Oct · %1").arg(QString(text.left(1).toLower() + text.mid(1)));
     row->setStatus(text, due.contains(key) || (key == "loadtest" && st.value("loadtest_replace").toBool()));
   }
 }

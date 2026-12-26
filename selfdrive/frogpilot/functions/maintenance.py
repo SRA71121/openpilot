@@ -27,7 +27,7 @@ RECHECK_MI = 50.0
 OUTSIDE_TEMP_ADDR = 0x3FC   # outside air temperature on bus 0: byte 3, raw / 2 - 40 = deg C (matches the dash within ~1 C)
 OUTSIDE_TEMP_MAX_AGE = 12 * 3600   # an older reading is too stale to compare against
 OUTSIDE_TEMP_SETTLE_S = 5 * 60     # ignore it this long after the car starts: parked in the sun it reads ~70 F until air moves
-SWING_F = 20.0   # outside temperature change since the last pressure check that calls for a recheck (~2 psi)
+SWING_F = 20.0   # outside temperature drop since the last pressure check that calls for a recheck (~2 psi)
 NEAR_MAX_PSI = 1.0   # estimated cold pressure this close to the sidewall max: critical warning
 SAFE_TOP_FRAC = 0.90 # top of the safe range: 10% under the sidewall max (50 -> 45)
 LOW_PSI = 3.0        # estimated cold pressure this far under what was set: recheck and top off
@@ -147,13 +147,14 @@ def c_to_f(c):
 
 
 def temp_swing_f(s, cfg):
-  """(F at the last pressure check, F now) if the outside temperature has moved SWING_F or more since then."""
+  """(F at the last pressure check, F now) if it's SWING_F or more colder than then. Warmer alone never asks for a recheck
+  (Dec 26: 38 psi and a sunny afternoon isn't a problem); the safe-range and near-max warnings cover real highs."""
   then_c = s["items"]["pressure"].get("temp_c")
   now_c = cfg.get("outside_c")
   if then_c is None or now_c is None:
     return None
   then_f, now_f = c_to_f(then_c), c_to_f(now_c)
-  return (then_f, now_f) if abs(now_f - then_f) >= SWING_F else None
+  return (then_f, now_f) if then_f - now_f >= SWING_F else None
 
 
 def est_cold_psi(set_psi, then_c, now_c):
@@ -446,9 +447,8 @@ def reminders(s, cfg, now, km):
     then_f, now_f = swing
     detail = (_from_entered(est) if est else
               f"{then_f:.0f}\u00B0F then, {now_f:.0f}\u00B0F now. Tire pressure changes about 1 psi for every 10\u00B0F. ")
-    warmer = now_f > then_f
-    add("pressure", "Tire pressure may be high since your last check" if warmer else "Tire pressure may be low since your last check",
-        f"It's {abs(now_f - then_f):.0f}\u00B0F {'warmer' if warmer else 'colder'} than at your last pressure check. " + detail +
+    add("pressure", "Tire pressure may be low since your last check",
+        f"It's {then_f - now_f:.0f}\u00B0F colder than at your last pressure check. " + detail +
         f"Check your tires cold with a gauge. Target {cfg['psi']:g} psi.", "Checked", "done:pressure")
   if _days_left(s, "monthly", MONTHLY_DAYS, now) <= 0:
     add("monthly", "Monthly vehicle check",
@@ -492,22 +492,25 @@ def status(s, cfg, now, km):
     return "Due now" if d <= 0 else f"Due in {_fmt_days(d)}"
   st["pressure"] = days("pressure", cfg["pressure_days"])
   it = s["items"]["pressure"]
-  if it.get("set_psi") is not None and it.get("temp_c") is not None:
-    st["pressure"] += f" \u00B7 set {it['set_psi']:g} psi at {c_to_f(it['temp_c']):.0f}\u00B0F"
-  elif it.get("temp_c") is not None:
-    st["pressure"] += f" \u00B7 checked at {c_to_f(it['temp_c']):.0f}\u00B0F"
+  last = ""
+  if it.get("set_psi") is not None or it.get("temp_c") is not None:   # a logged check: what it was set to, when, and how cold it was
+    when = time.localtime(it["t"])
+    last = "Last check: " + ", ".join(([f"{it['set_psi']:g} psi"] if it.get("set_psi") is not None else []) +
+                                      [f"{time.strftime('%b', when)} {when.tm_mday}", time.strftime("%I:%M %p", when).lstrip("0"),
+                                       f"{c_to_f(it['temp_c']):.0f}\u00B0F outside" if it.get("temp_c") is not None else "temperature not read"])
   est = pressure_estimate(s, cfg)
   if est:
     st["pressure"] += f" \u00B7 about {est[3]:.0f} psi now (estimate)"
   if temp_swing_f(s, cfg):
-    warmer = temp_swing_f(s, cfg)[1] > temp_swing_f(s, cfg)[0]
-    st["pressure"] = (("May be high" if warmer else "May be low") + " since last check" +
+    st["pressure"] = ("May be low since last check" +
                       (f": about {est[3]:.0f} psi (estimate)" if est else ": recheck cold"))
   tmax = cfg.get("tire_max") or 0
   if est and tmax > 0 and est[3] > safe_top(tmax, cfg["placard"]):
     st["pressure"] = f"May be above safe range since last check: about {est[3]:.0f} psi (estimate)"
   if est and tmax > 0 and est[3] >= tmax - NEAR_MAX_PSI:
     st["pressure"] = f"May be near max since last check: about {est[3]:.0f} of {tmax:g} psi (estimate)"
+  if last:
+    st["pressure"] += "\n" + last
   st["monthly"] = days("monthly", MONTHLY_DAYS)
   cabin_left = cfg["cabin_mi"] - (km - s["items"]["cabin"]["km"]) * KM_TO_MI
   cabin_days = _days_left(s, "cabin", CABIN_MAX_DAYS, now)

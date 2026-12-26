@@ -346,6 +346,8 @@ inline QString otherReadme(Readme r) {
       "AGM) or LiFePO4. It sets the low warning for you.",
       "&bull; One 12V reading is taken per park, right before the comma shuts itself off. Your Device Shutdown Timer sets how long "
       "the battery has rested.<br>"
+      "&bull; <b>Low warnings:</b> one low reading is mentioned once when you start the car, and a good reading clears it. If it reads "
+      "low more than once in two weeks, you're told to charge it and have it load tested, at most once a day.<br>"
       "&bull; <b>6-Hour 12V Test:</b> set your odometer first, then tap START. The comma stays on for 6 hours after you shut the car "
       "off and reads the 12V at 1 and 15 minutes, 30 minutes, 2, 4 and 6 hours, logged with date, time and mileage. 12V Test "
       "Reminder sets when you're reminded that one is due.<br>"

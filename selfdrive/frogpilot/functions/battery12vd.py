@@ -30,6 +30,7 @@ ALERT = "Offroad_SmartEco12VLow"
 ALERT_REPEAT = "Offroad_SmartEco12VRepeat"
 ALERT_COLD = "Offroad_SmartEco12VCold"
 STATUS_PARAM = "SmartEco12VStatus"   # read by controlsd for the banner at car start
+BANNER_PARAM = "SmartEco12VBanner"   # which low reading that banner is about; controlsd shows each one once
 ALERT_DUE = "Offroad_Rest12VDue"
 ALERT_WATCH = "Offroad_Rest12VWatch"
 ALERT_LOAD = "Offroad_Rest12VLoadTest"
@@ -91,7 +92,7 @@ class Battery12V:
     self.log12 = Battery12VLog.load()
     self.sm = messaging.SubMaster(["peripheralState", "deviceState"])
     self.last_save = time.monotonic()
-    self.status = None
+    self.status = self.banner = None
     self.log12.installed_t = current_install_t()
     self.params_memory = Params("/dev/shm/params")
     self.hold = False
@@ -184,6 +185,10 @@ class Battery12V:
 
       warn = params.get_float("SmartEco12VWarn") or 12.2
       low_status = log12.status(warn)
+      banner = log12.banner_key(warn)
+      if banner != self.banner:
+        self.banner = banner
+        params.put(BANNER_PARAM, banner)
       if low_status != self.status:
         self.status = low_status
         try:

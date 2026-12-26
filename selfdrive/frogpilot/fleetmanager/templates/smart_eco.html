@@ -200,7 +200,7 @@
       {% endfor %}
     </table></div>
     <div class="note">Taken right before the comma shuts itself off (your Device Shutdown Timer sets the rest time).
-      Readings while charging are skipped; under 30 min of rest is marked "short rest" and not used for the warning.</div>
+      Readings while charging are skipped; under 30 min of rest is marked "short rest". The warning uses those only when they're clearly low or clearly good.</div>
     {% else %}
     <div class="dim">No readings yet. The first one is recorded at the start of the drive after your next park.</div>
     {% endif %}

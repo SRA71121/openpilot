@@ -28,6 +28,7 @@ Storage: /data/smart_eco/12v.json
 """
 import json
 import os
+import time
 from typing import List, Optional
 
 DATA_PATH = "/data/smart_eco/12v.json"
@@ -43,6 +44,10 @@ HISTORY_PATH = "/data/smart_eco/12v_batteries.json"
 
 STATUS_OK, STATUS_LOW, STATUS_REPEAT, STATUS_COLD = 0, 1, 2, 3
 SHORT_REST_S = 30 * 60.0
+# A 30-minute shutdown timer never reaches 30 minutes of rest (the car also keeps charging the 12V for ~10 minutes after shutoff),
+# so one low reading could never be replaced and the warning came back on every start (Dec 26). Shorter rests count for the warning:
+QUICK_REST_MIN = 15.0
+QUICK_GOOD_V = 0.1                   # ... as good only this far above it, since the voltage is still settling downward
 MAX_READINGS = 400
 
 
@@ -145,12 +150,25 @@ class Battery12VLog:
     return r[1] if (r is not None and r[1] < warn_v) else None
 
   # --- storage -----------------------------------------------------------------
+  def counted(self, warn_v: float) -> List[list]:
+    """The readings the warning goes by, for the battery in the car now: full rests, and shorter ones that are clear either way."""
+    return [r for r in self.readings if r[0] >= self.installed_t and
+            (not r[3] or (r[2] >= QUICK_REST_MIN and (r[1] < warn_v or r[1] >= warn_v + QUICK_GOOD_V)))]
+
+  def banner_key(self, warn_v: float) -> str:
+    """Which warning the start-up banner is about, so it shows once: per low reading, or once a day when it keeps reading low."""
+    st = self.status(warn_v)
+    if st == STATUS_OK:
+      return ""
+    t = self.counted(warn_v)[-1][0]
+    return f"{st}|{time.strftime('%Y-%m-%d', time.localtime(t))}" if st == STATUS_REPEAT else f"{st}|{t:.0f}"
+
   def status(self, warn_v: float) -> int:
-    """OK while the latest trusted reading is at/above the warning (charged or replaced).
-    REPEAT when it's below and another trusted low reading happened within REPEAT_WINDOW_S
+    """OK while the latest counted reading is at/above the warning (charged or replaced).
+    REPEAT when it's below and another counted low reading happened within REPEAT_WINDOW_S
     before it, even with a good (charged) reading in between. Otherwise COLD when it's below and
     the reading was taken below freezing, or LOW."""
-    t = [r for r in self.trusted() if r[0] >= self.installed_t]
+    t = self.counted(warn_v)
     if not t or t[-1][1] >= warn_v:
       return STATUS_OK
     latest_t = t[-1][0]

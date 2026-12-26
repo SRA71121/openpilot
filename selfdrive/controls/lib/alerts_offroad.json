@@ -54,11 +54,11 @@
     "severity": 0
   },
   "Offroad_SmartEco12VLow": {
-    "text": "Battery voltage is below the safety threshold as a result of a weak battery. Inspect the battery terminals for corrosion or looseness first, then charge your battery to avoid being stranded.",
+    "text": "The 12V battery read low the last time you parked. One low reading isn't a bad battery. When you get a chance, make sure the clamps are clean and tight and charge it with a battery charger. This clears by itself after a good reading.",
     "severity": 1
   },
   "Offroad_SmartEco12VCold": {
-    "text": "Low battery voltage in cold weather. Cold temporarily lowers 12V battery voltage, and a weak 12V can keep the car from powering on. Inspect the terminals, then charge your battery. If it stays low once warmed up, have it load tested.",
+    "text": "The 12V battery read low in the cold. Cold lowers the voltage for a while, so this may clear by itself when it warms up. When you get a chance, make sure the clamps are clean and tight and charge it with a battery charger.",
     "severity": 1
   },
   "Offroad_SmartEco12VDrain": {
@@ -66,7 +66,7 @@
     "severity": 1
   },
   "Offroad_SmartEco12VRepeat": {
-    "text": "Low battery threshold triggered repeatedly. Please take your battery to be load tested at the nearest auto parts store.",
+    "text": "The 12V battery has read low more than once in the last two weeks. Make sure the clamps are clean and tight, charge it fully with a battery charger, then have it load tested. A weak 12V can keep the car from starting.",
     "severity": 1
   },
   "Offroad_Rest12VDue": {

@@ -96,6 +96,44 @@ class TestStatus(unittest.TestCase):
     self.assertEqual(log.status(12.2), STATUS_LOW)
 
 
+class TestStuckWarning(unittest.TestCase):
+  """Dec 26: one low reading warned on every start; with a 30 min shutdown timer nothing could replace it."""
+  LOW = [0.0, 12.1, 360, 0, 20.0, None]
+
+  def _next_park(self, volts, charge_s=0.0, timer_s=1800.0, warn=12.2):
+    log = Battery12VLog([list(self.LOW)])
+    t = feed(log, 90000.0, 60, 14.2, True)
+    t = feed(log, t, charge_s, 14.0, False)                 # the car keeps charging after shutoff
+    t = feed(log, t, timer_s - charge_s - 3, volts, False)   # then the comma shuts itself off
+    log = Battery12VLog(log.readings, log.pending)
+    log.add(t + 30000, 14.2, True)
+    return log.status(warn)
+
+  def test_good_reading_clears_it_with_a_30_minute_timer(self):
+    self.assertEqual(self._next_park(12.5), 0)
+    self.assertEqual(self._next_park(12.5, charge_s=600.0), 0)
+
+  def test_low_again_is_repeated(self):
+    self.assertEqual(self._next_park(12.1, charge_s=600.0), 2)
+
+  def test_unclear_or_too_short_changes_nothing(self):
+    self.assertEqual(self._next_park(12.25), 1)              # barely above after a short rest: could still be settling
+    self.assertEqual(self._next_park(12.8, timer_s=600.0), 1)
+
+  def test_banner_once_per_reading_and_daily_when_repeated(self):
+    log = Battery12VLog([list(self.LOW)])
+    first = log.banner_key(12.2)
+    self.assertTrue(first)
+    self.assertEqual(Battery12VLog([list(self.LOW), [900.0, 12.8, 5, 1, 20.0, None]]).banner_key(12.2), first)
+    a = Battery12VLog([list(self.LOW), [7200.0, 12.1, 360, 0, 20.0, None]]).banner_key(12.2)
+    b = Battery12VLog([list(self.LOW), [7200.0, 12.1, 360, 0, 20.0, None], [7900.0, 12.0, 360, 0, 20.0, None]]).banner_key(12.2)
+    c = Battery12VLog([list(self.LOW), [7200.0 + 86400, 12.1, 360, 0, 20.0, None]]).banner_key(12.2)
+    self.assertNotEqual(a, first)
+    self.assertEqual(a, b)
+    self.assertNotEqual(a, c)
+    self.assertEqual(Battery12VLog([[0.0, 12.6, 360, 0, 20.0, None]]).banner_key(12.2), "")
+
+
 class TestColdAndDrop(unittest.TestCase):
   def test_cold_status(self):
     from smart_eco_12v import Battery12VLog, STATUS_COLD, STATUS_LOW, STATUS_REPEAT

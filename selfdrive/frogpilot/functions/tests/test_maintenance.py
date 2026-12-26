@@ -185,16 +185,16 @@ class TestMaintenance(unittest.TestCase):
 
   def test_temperature_swing_asks_for_a_recheck(self):
     c = cfg()
-    c["outside_c"] = 2.0                                   # 35.6 F when checked
-    m.apply_action(self.s, "done:pressure", self.t0, 1000.0, 2.0)
+    c["outside_c"] = 14.0                                  # 57.2 F when checked
+    m.apply_action(self.s, "done:pressure", self.t0, 1000.0, 14.0)
     ids = lambda: [r["id"] for r in m.reminders(self.s, c, self.t0 + 3 * 86400, 1000.0)]
-    c["outside_c"] = 10.0                                  # +14 F: not enough
+    c["outside_c"] = 6.0                                   # -14 F: not enough
     self.assertNotIn("pressure", ids())
-    c["outside_c"] = 14.0                                  # +21.6 F: recheck
+    c["outside_c"] = 2.0                                   # -21.6 F: recheck
     self.assertIn("pressure", ids())
     card = [r for r in m.reminders(self.s, c, self.t0 + 3 * 86400, 1000.0) if r["id"] == "pressure"][0]
-    self.assertEqual(card["title"], "Tire pressure may be high since your last check")
-    m.apply_action(self.s, "done:pressure", self.t0 + 3 * 86400, 1000.0, 14.0)   # rechecked: clears
+    self.assertEqual(card["title"], "Tire pressure may be low since your last check")
+    m.apply_action(self.s, "done:pressure", self.t0 + 3 * 86400, 1000.0, 2.0)   # rechecked: clears
     self.assertNotIn("pressure", [r["id"] for r in m.reminders(self.s, c, self.t0 + 3 * 86400, 1000.0)])
 
   def test_no_temperature_no_swing_reminder(self):
@@ -237,14 +237,38 @@ class TestMaintenance(unittest.TestCase):
     card = self._pressure_card(c, self.t0 + 86400)
     self.assertIn("likely low since your last check", card["title"])
 
+  def test_warmer_day_is_quiet_until_past_the_safe_range(self):
+    c = cfg()
+    c.update(tire_max=50.0, placard=38.0)                                 # safe range tops out at 45
+    m.apply_action(self.s, "done:pressure:38", self.t0, 1000.0, -2.2)     # 28 F
+    for now_c in (9.4, 15.6, 25.0):                                       # 49, 60 and 77 F: up to about 43 psi
+      c["outside_c"] = now_c
+      self.assertNotIn("pressure", [r["id"] for r in m.reminders(self.s, c, self.t0 + 86400, 1000.0)])
+      self.assertNotIn("high", m.status(self.s, c, self.t0 + 86400, 1000.0)["pressure"])
+    c["outside_c"] = 40.0                                                 # 104 F: about 46 psi
+    self.assertIn("above your safe range", self._pressure_card(c, self.t0 + 86400)["title"])
+
+  def test_status_shows_the_last_check(self):
+    import time
+    c = cfg()
+    t = time.mktime((2026, 12, 26, 9, 5, 0, 0, 0, -1))
+    m.apply_action(self.s, "done:pressure:38", t, 1000.0, -2.2)
+    c["outside_c"] = 9.4
+    text = m.status(self.s, c, t + 3600, 1000.0)["pressure"]
+    self.assertIn("Last check: 38 psi, Dec 26, 9:05 AM, 28\u00B0F outside", text)
+    self.assertIn("about 40 psi now (estimate)", text)
+    m.apply_action(self.s, "done:pressure:38", t, 1000.0, None)
+    self.assertIn("temperature not read", m.status(self.s, c, t + 3600, 1000.0)["pressure"])
+    self.assertNotIn("Last check", m.status(m.new_state(t, 0), c, t, 0)["pressure"])
+
   def test_swing_message_has_numbers(self):
     c = cfg()
-    m.apply_action(self.s, "done:pressure:38", self.t0, 1000.0, 4.44)
-    c["outside_c"] = 16.0                                                 # +21 F
+    m.apply_action(self.s, "done:pressure:38", self.t0, 1000.0, 16.0)
+    c["outside_c"] = 4.44                                                 # -21 F
     card = self._pressure_card(c, self.t0 + 86400)
-    self.assertEqual(card["title"], "Tire pressure may be high since your last check")
-    self.assertIn("you entered at your last check: 38 psi at 40", card["text"])
-    self.assertIn("about 40 psi cold. This is an estimate", card["text"])
+    self.assertEqual(card["title"], "Tire pressure may be low since your last check")
+    self.assertIn("you entered at your last check: 38 psi at 61", card["text"])
+    self.assertIn("about 36 psi cold. This is an estimate", card["text"])
 
 
   def test_new_tires_restart_rotation_and_lug_check(self):

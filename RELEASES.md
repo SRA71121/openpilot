@@ -1,10 +1,12 @@
-Smart Eco Cruise (Dec 25, 2026)
+Smart Eco Cruise (Dec 26, 2026)
 ========================
 * Move Over: starts back to center as soon as the time is up, about 6 inches a second (was hanging on, then 2)
 * Move Over: easier to hold over on purpose. Steering around something quickly, braking, or steering back does nothing
 * Move Over: won't start with the turn signal on or coming out of a turn, and follows gentle bends while holding
 * Move Over: Hold For default is 8 s (your saved setting stays); Hold After can go up to 10 s
 * 6-Hour 12V Test: a quick voltage dip no longer looks like charging and ends the test early. If it does end early, it says what it saw
+* 12V low warning: one low reading is mentioned once, not on every start, and a good reading clears it (it was getting stuck)
+* Tire pressure: a warmer day no longer warns by itself, only if the estimate goes above your safe range. The row shows your last check
 * Battery Type switch (Settings, Service, 12V): Lead-acid or LiFePO4 sets the low warning and what counts as charging
 * 12V Correction: type what a meter reads on the battery and the comma's 12V warnings and tests match it
 * 12V load test: enter the rated and measured amps to see the true percentage. Results are kept with each battery

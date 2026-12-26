@@ -134,6 +134,33 @@ class TestMaintenance(unittest.TestCase):
     self.assertIn("Pass", m.status(self.s, self.c, self.t0 + 21 * DAY, 1000.0)["loadtest"])
     self.assertIn("3 weeks ago", m.last_loadtest_age_text(self.s, self.t0 + 21 * DAY))
 
+  def test_loadtest_amps(self):
+    def line(action, **c):
+      s = m.new_state(self.t0, 1000.0)
+      self.assertTrue(m.apply_action(s, action, self.t0, 1000.0))
+      return m.status(s, dict(self.c, **c), self.t0, 1000.0)
+    st = line("loadtest:amps:409/520/0")   # Dec 25: the tester called this 62% and REPLACE
+    self.assertIn("79% of rated (409 of 520 amps)", st["loadtest"])
+    self.assertIn("Worn, still working. Charge and retest", st["loadtest"])
+    self.assertIn("not charged first", st["loadtest"])
+    self.assertEqual(st["loadtest_rated"], "520")
+    self.assertFalse(st["loadtest_replace"])
+    self.assertNotIn("retest", line("loadtest:amps:409/520/1")["loadtest"])
+    for amps, text in ((416, "Good"), (415, "Good"), (413, "Worn"), (364, "Worn"), (358, "Time to replace"), (560, "108%")):
+      self.assertIn(text, line(f"loadtest:amps:{amps}/520/1")["loadtest"])
+    low = line("loadtest:amps:300/520/0")   # never told to replace a battery that wasn't charged
+    self.assertIn("Low. Charge and retest", low["loadtest"])
+    self.assertFalse(low["loadtest_replace"])
+    self.assertTrue(line("loadtest:amps:300/520/1")["loadtest_replace"])
+    new = line("loadtest:amps:409/520/1", battery_t=self.t0 + 1)   # a newer battery starts fresh
+    self.assertIn("No load test", new["loadtest"])
+    self.assertEqual(new["loadtest_rated"], "")
+
+  def test_loadtest_amps_junk(self):
+    for bad in ("", "409", "409/520", "409/0/1", "x/520/1", "409/520/2", "9/520/1", "409/99999/1"):
+      self.assertFalse(m.apply_action(self.s, "loadtest:amps:" + bad, self.t0, 1000.0))
+    self.assertEqual(self.s["loadtests"], [])
+
   def test_state_roundtrip_and_garbage(self):
     import json
     m.apply_action(self.s, "done:tire_rotation", self.t0, 1000.0)

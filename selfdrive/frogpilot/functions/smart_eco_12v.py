@@ -113,6 +113,12 @@ class Battery12VLog:
     self._rise_since = None
     self.restarts += 1
 
+  def corrected(self):
+    """The 12V Correction changed: drop the uncorrected candidate and take a new one. The rest clock keeps going."""
+    self.pending = None
+    self._rest_min_v = self._rise_since = None
+    self._last_sample_t = float("-inf")
+
   def commit(self):
     """Turn the pending candidate into the session's reading (on drive start)."""
     p, self.pending = self.pending, None

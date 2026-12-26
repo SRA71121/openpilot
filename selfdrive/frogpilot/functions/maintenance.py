@@ -188,6 +188,48 @@ def pressure_days(month=None) -> int:
   return 14 if month in (11, 12, 1, 2, 3) else 21
 
 
+# ---- 12V load test (Dec 25 2026, Stephen's idea): the amps a tester measured against the battery's rating ----
+# Testers score "health" their own way (one showed 62% for 409 of 520 A). This is the plain percentage: 79%.
+LOAD_GOOD_PCT = 80    # 80% or more: good
+LOAD_WORN_PCT = 70    # 70-79%: worn, still working. Under 70%: time to replace
+LOAD_AMPS = (50, 3000)
+LOADTESTS_KEPT = 60
+
+
+def parse_loadtest(value):
+  """"409/520/0" -> (measured, rated, fully charged first), or None if it doesn't make sense."""
+  try:
+    measured, rated, charged = value.split("/")
+    measured, rated = int(measured), int(rated)
+  except (ValueError, AttributeError):
+    return None
+  lo, hi = LOAD_AMPS
+  if not (lo <= measured <= hi and lo <= rated <= hi) or charged not in ("0", "1"):
+    return None
+  return measured, rated, charged == "1"
+
+
+def loadtest_grade(lt):
+  """(percent or None, result text, time to replace?) for one saved test. Only a fully charged battery is told to go."""
+  if lt.get("measured") is None:
+    return None, "Pass" if lt["result"] == "pass" else "Fail", False
+  pct = int(100.0 * lt["measured"] / lt["rated"] + 0.5)
+  if pct >= LOAD_GOOD_PCT:
+    return pct, "Good", False
+  if pct >= LOAD_WORN_PCT:
+    return pct, "Worn, still working" + ("" if lt["charged"] else ". Charge and retest"), False
+  return (pct, "Time to replace", True) if lt["charged"] else (pct, "Low. Charge and retest", False)
+
+
+def loadtest_line(lt):
+  day = time.strftime("%b %d, %Y", time.localtime(lt["t"]))
+  pct, text, _ = loadtest_grade(lt)
+  if pct is None:
+    return f"{day} \u00B7 {text}"
+  return (f"{pct}% of rated ({lt['measured']} of {lt['rated']} amps)\n{text} \u00B7 {day} \u00B7 "
+          f"{'fully charged first' if lt['charged'] else 'not charged first'}")
+
+
 def new_state(now, km):
   """First run: start every time-based clock now so nothing fires on day one."""
   return {
@@ -241,7 +283,7 @@ def _days_left(s, item, days, now):
 
 def apply_action(s, action, now, km, temp_c=None):
   """action strings come from the UI: done:<item>, ack:<item>, later:<item>, odo:<miles>,
-  lastrot:<odometer miles>, loadtest:pass|fail. Returns True if state changed."""
+  lastrot:<odometer miles>, loadtest:pass|fail, loadtest:amps:<measured>/<rated>/<charged first 0|1>. Returns True if state changed."""
   if not action or ":" not in action:
     return False
   kind, _, arg = action.partition(":")
@@ -305,7 +347,14 @@ def apply_action(s, action, now, km, temp_c=None):
     return True
   if kind == "loadtest" and arg in ("pass", "fail"):
     s["loadtests"].append({"t": now, "result": arg})
-    s["loadtests"] = s["loadtests"][-20:]
+    s["loadtests"] = s["loadtests"][-LOADTESTS_KEPT:]
+    return True
+  if kind == "loadtest" and arg == "amps":
+    amps = parse_loadtest(value)
+    if amps is None:
+      return False
+    s["loadtests"].append({"t": now, "result": "amps", "measured": amps[0], "rated": amps[1], "charged": amps[2]})
+    s["loadtests"] = s["loadtests"][-LOADTESTS_KEPT:]
     return True
   return False
 
@@ -470,11 +519,11 @@ def status(s, cfg, now, km):
   if tires:
     mi = (km - tires["km"]) * KM_TO_MI
     st["tire_install"] = f"installed {time.strftime('%b %Y', time.localtime(tires['t']))}, {mi:,.0f} mi ago"
-  if s["loadtests"]:
-    lt = s["loadtests"][-1]
-    st["loadtest"] = f"{time.strftime('%b %d, %Y', time.localtime(lt['t']))} · {'Pass' if lt['result'] == 'pass' else 'Fail'}"
-  else:
-    st["loadtest"] = "None logged"
+  tests = [lt for lt in s["loadtests"] if lt["t"] >= cfg.get("battery_t", 0.0)]   # the battery in the car now
+  st["loadtest"] = loadtest_line(tests[-1]) if tests else "No load test logged for this battery"
+  st["loadtest_replace"] = loadtest_grade(tests[-1])[2] if tests else False
+  rated = [lt["rated"] for lt in tests if lt.get("rated")]
+  st["loadtest_rated"] = str(rated[-1]) if rated else ""   # filled in for you next time
   saved = s["snoozed"]
   s["snoozed"] = []
   st["due"] = [r["id"] for r in reminders(s, cfg, now, km)]
@@ -485,4 +534,5 @@ def status(s, cfg, now, km):
 def last_loadtest_age_text(s, now):
   if not s.get("loadtests"):
     return "No load test on record."
-  return f"Last load test: {_ago(now, s['loadtests'][-1]['t'])} ({s['loadtests'][-1]['result']})."
+  pct, text, _ = loadtest_grade(s["loadtests"][-1])
+  return f"Last load test: {_ago(now, s['loadtests'][-1]['t'])} ({text if pct is None else f'{pct}%'})."

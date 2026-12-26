@@ -506,7 +506,7 @@ def manager_init() -> None:
   # keeps how the car drives: back up when present, restore only when missing.
   for k in ("ExperimentalLongitudinalEnabled", "ExperimentalMode", "ExperimentalModeConfirmed", "IsMetric",
             "IsLdwEnabled", "CalibrationParams", "LiveParameters", "LiveTorqueParameters", "MaintState",
-            "SteerRatioStock"):   # Smart Eco fork: without it a reset made paramsd throw away a custom Steer Ratio
+            "Battery12VCorrection", "SteerRatioStock"):   # Smart Eco fork: without it a reset made paramsd throw away a custom Steer Ratio
     try:
       if params.get(k) is None:
         if params_storage.get(k) is not None:

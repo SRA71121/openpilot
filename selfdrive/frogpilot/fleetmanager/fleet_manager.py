@@ -21,6 +21,7 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
+import json
 import os
 import random
 import secrets
@@ -339,7 +340,9 @@ def store_toggle_values_route():
 
 # ---- Smart Eco Cruise: trips, leaderboards, speed vs power -------------------
 from openpilot.selfdrive.frogpilot.functions import smart_eco_trips as eco_trips
+from openpilot.selfdrive.frogpilot.functions import maintenance
 from openpilot.selfdrive.frogpilot.functions.smart_eco_12v import Battery12VLog, battery_summaries, load_history
+from openpilot.selfdrive.frogpilot.functions.correction_12v import Correction12V
 from openpilot.selfdrive.frogpilot.functions.rest_12v import RestTest, VERDICT_TEXT, VERDICT_MEANING, VERDICT_COLOR, status_line as rest_status_line
 
 
@@ -372,6 +375,21 @@ def smart_eco_page():
                          v12=_v12_context())
 
 
+def _load_tests(batteries):
+  """12V load tests logged on the comma, newest first, each with the battery that was in the car then."""
+  try:
+    tests = (json.loads(fleet.params.get("MaintState", encoding="utf8") or "{}") or {}).get("loadtests") or []
+    out = []
+    for lt in reversed(tests):
+      pct, text, replace = maintenance.loadtest_grade(lt)
+      battery = next((b for b in reversed(batteries) if b["installed"] <= lt["t"]), None)
+      out.append({"t": lt["t"], "pct": pct, "text": text, "replace": replace, "measured": lt.get("measured"), "rated": lt.get("rated"),
+                  "charged": lt.get("charged"), "battery": battery})
+    return out
+  except Exception:
+    return []
+
+
 def _v12_context():
   log12 = Battery12VLog.load()
   warn = fleet.params.get_float("SmartEco12VWarn") or 12.2
@@ -386,10 +404,14 @@ def _v12_context():
     chart = {"points": " ".join(f"{x},{y}" for x, y in pts), "dots": pts,
              "warn_y": round(150 * (1 - (min(max(warn, vmin), vmax) - vmin) / (vmax - vmin)) + 5, 1)}
   rest = RestTest.load()
+  corr = Correction12V(fleet.params.get("Battery12VCorrection", encoding="utf8"))
+  rest.corr_t = corr.t
   return {"latest": log12.latest(), "readings": list(reversed(log12.readings))[:30], "warn": warn, "chart": chart,
           "rest_tests": list(reversed(rest.results))[:30], "rest_status": rest_status_line(rest),
           "verdict_text": VERDICT_TEXT, "verdict_meaning": VERDICT_MEANING, "verdict_color": VERDICT_COLOR,
           "batteries": battery_summaries(load_history(), log12.readings, warn, time.time(), rest.results),
+          "corr": corr if corr.t else None, "corr_t": corr.t,
+          "load_tests": _load_tests(load_history()),
           "install_pending": bool(fleet.params.get("SmartEco12VInstallRequest"))}
 
 

@@ -98,6 +98,7 @@ class RestTest:
     self.installed_t: float = 0.0
     self.kind: Optional[int] = d.get("battery_type")   # battery_type.LEAD / LITHIUM; None until first set
     self.type_t: float = d.get("type_t") or 0.0        # results before the type was changed don't count
+    self.corr_t: float = 0.0                           # results before the 12V Correction changed don't count (set by the daemon)
     self._undo: Optional[tuple] = None                 # what to put back if the type is switched right back
     # runtime only
     self._started: Optional[bool] = None
@@ -137,6 +138,21 @@ class RestTest:
     self.confirm_needed, self.watch_t = False, None
     self._undo = old
     return self.spec.warn
+
+  @property
+  def counts_from(self) -> float:
+    """Readings from before the battery was installed, its type was changed or the 12V Correction was changed don't count."""
+    return max(self.installed_t, self.type_t, self.corr_t)
+
+  def corrected(self, t: float, change_v: float) -> None:
+    """The 12V Correction changed: old and new readings don't compare, so start learning over."""
+    if self.state != IDLE:
+      self.cancel()
+    self.corr_t = t
+    self.confirm_needed, self.watch_t, self._undo = False, None, None
+    self._on.clear()
+    if self._last_on_v is not None:
+      self._last_on_v = round(self._last_on_v + change_v, 3)
 
   # --- driver actions ------------------------------------------------------------
   def arm(self, mode: str) -> None:
@@ -385,7 +401,7 @@ class RestTest:
     return None
 
   def _valid(self) -> List[dict]:
-    return [r for r in self.results if r.get("verdict") in VALID and r["t"] >= max(self.installed_t, self.type_t)]
+    return [r for r in self.results if r.get("verdict") in VALID and r["t"] >= self.counts_from]
 
   def normal(self) -> Optional[tuple]:
     """(4-hour volts, 30 min -> 4 h decay) normal for the current battery."""
@@ -558,6 +574,7 @@ def status_line(test: RestTest) -> str:
     tc = r.get("outside_c") if r.get("outside_c") is not None else r.get("temp_c")
     temp = f", {c_to_f(tc):.0f} F" if tc is not None else ""
     temp += f", {r['kind']} test" if r.get("kind") else ""
+    temp += ", before 12V Correction" if r["t"] < test.corr_t else ""
     order = [name for name, _ in POINTS if name in pts]
     first, end = pts.get(FIRST_POINT, pts[order[0]]), pts[order[-1]]   # 1 and 15 min are curve-only
     return f"Last: {VERDICT_TEXT[r['verdict']]} ({first:.2f} to {end:.2f} V{temp})"

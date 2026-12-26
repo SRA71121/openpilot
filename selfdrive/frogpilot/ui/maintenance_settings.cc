@@ -354,6 +354,32 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   addItem(batteryTypeControl);
   batteryItems.push_back(batteryTypeControl);
 
+  // Smart Eco fork: 12V load test as the plain percentage of the battery's rating (testers score "health" their own way)
+  MaintRow *load = new MaintRow(tr("12V load test"), "", this);
+  addItem(load);
+  rows["loadtest"] = load;
+  batteryItems.push_back(load);
+  QObject::connect(load->addButton(tr("Enter"), true), &QPushButton::clicked, [this]() { enterLoadTest(); });
+  QObject::connect(load->addButton(tr("Pass"), false), &QPushButton::clicked, [this]() {
+    confirmDone(tr("Log a passed 12V load test today?\n(If you have the amps, use Enter instead.)"), tr("Log it"), "loadtest:pass");
+  });
+  QObject::connect(load->addButton(tr("Fail"), false), &QPushButton::clicked, [this]() {
+    confirmDone(tr("Log a failed 12V load test today?\n(If you have the amps, use Enter instead.)"), tr("Log it"), "loadtest:fail");
+  });
+
+  // Smart Eco fork: 12V Correction. The driver types what a meter on the battery says; battery12vd saves the difference
+  correctionRow = new MaintRow(tr("12V Correction"), "", this);
+  addItem(correctionRow);
+  batteryItems.push_back(correctionRow);
+  QObject::connect(correctionRow->addButton(tr("Enter"), true), &QPushButton::clicked, [this]() { enterMeterReading(); });
+  QObject::connect(correctionRow->addButton(tr("Reset"), false), &QPushButton::clicked, [this]() {
+    if (ConfirmationDialog::confirm(tr("Go back to the comma's own 12V reading?\n\nThis cancels a 6-Hour 12V Test that's running and starts "
+                                       "learning what's normal over again."), tr("Reset"), this)) {
+      paramsMemory.put("Battery12VMeter", "reset");
+      QTimer::singleShot(1500, this, &FrogPilotMaintenancePanel::refresh);
+    }
+  });
+
   // The car's outside temperature (read while it's on): compare with the dash; the 12V test uses it for warm or cold
   outsideTempLabel = new LabelControl(tr("Outside temperature (from the car)"), "");
   addItem(outsideTempLabel);
@@ -418,16 +444,6 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
   addItem(chargedButton);
   refreshLastCharge();
 
-  MaintRow *load = new MaintRow(tr("12V load test"), "", this);
-  addItem(load);
-  rows["loadtest"] = load;
-  batteryItems.push_back(load);
-  QObject::connect(load->addButton(tr("Pass"), true), &QPushButton::clicked, [this]() {
-    confirmDone(tr("Log a passed 12V load test today?\n(Battery by itself, disconnected.)"), tr("Log it"), "loadtest:pass");
-  });
-  QObject::connect(load->addButton(tr("Fail"), false), &QPushButton::clicked, [this]() {
-    confirmDone(tr("Log a failed 12V load test today?"), tr("Log it"), "loadtest:fail");
-  });
   // Smart Eco fork: Notes for this section, scrollable (all Notes are also listed together at the bottom of Service)
   QLabel *battNotesHeading = new QLabel(tr("Notes"), this);
   battNotesHeading->setStyleSheet("font-size: 46px; font-weight: 600; color: #C8C8C8; padding-top: 20px;");
@@ -616,6 +632,12 @@ void FrogPilotMaintenancePanel::refresh() {
   refreshLastCharge();
   if (batteryTypeControl) batteryTypeControl->syncFromParam();
   if (lowWarnControl) lowWarnControl->refresh();
+  if (correctionRow) {
+    const QJsonObject live = QJsonDocument::fromJson(QByteArray::fromStdString(paramsMemory.get("Battery12VLive"))).object();
+    const QString answer = live.value("answer").toString();
+    const QString text = live.isEmpty() ? tr("Waiting for a reading") : live.value("text").toString();
+    correctionRow->setStatus(answer.isEmpty() ? text : answer + "\n" + text, !answer.isEmpty());
+  }
   if (outsideTempLabel) {
     const QJsonObject last = QJsonDocument::fromJson(QByteArray::fromStdString(params.get("OutsideTempLast"))).object();
     if (last.contains("c") && last.contains("t")) {
@@ -691,8 +713,7 @@ void FrogPilotMaintenancePanel::refresh() {
     if (key == "after_rotation" && text.isEmpty()) text = tr("Lugs %1 ft-lb · %2 psi · re-check +50 mi").arg(torque, psi);
     if (key == "monthly") text = tr("Fluids: coolant, brake, washer · %1").arg(text.toLower());
     if (key == "pressure") text = tr("Every 2 weeks Nov-Mar, 3 weeks Apr-Oct · %1").arg(text.toLower());
-    if (key == "loadtest") text = tr("Battery alone · last: %1").arg(text);
-    row->setStatus(text, due.contains(key));
+    row->setStatus(text, due.contains(key) || (key == "loadtest" && st.value("loadtest_replace").toBool()));
   }
 }
 
@@ -713,6 +734,52 @@ void FrogPilotMaintenancePanel::hideEvent(QHideEvent *event) {
 bool FrogPilotMaintenancePanel::odometerSet() {
   const QJsonObject st = QJsonDocument::fromJson(QByteArray::fromStdString(params.get("MaintState"))).object();
   return st.value("odo").isObject();
+}
+
+// 12V Correction: what a meter on the battery posts says right now (battery12vd checks it again before saving)
+void FrogPilotMaintenancePanel::enterMeterReading() {
+  const QJsonObject live = QJsonDocument::fromJson(QByteArray::fromStdString(paramsMemory.get("Battery12VLive"))).object();
+  const QString problem = live.isEmpty() ? tr("Waiting for the comma to read the 12V. Try again in a minute.") : live.value("problem").toString();
+  if (!problem.isEmpty()) {
+    ConfirmationDialog::alert(problem, this);
+    return;
+  }
+  QString v = InputDialog::getText(tr("Meter reading (volts)"), this, tr("Car off, meter on the battery posts, like 12.70"), false, 1);
+  if (v.isEmpty()) return;   // cancelled
+  bool ok = false;
+  const double volts = v.trimmed().toDouble(&ok);
+  if (!ok || volts < 9.0 || volts > 16.0) {
+    ConfirmationDialog::alert(tr("Type the meter reading in volts, like 12.70. Nothing was saved."), this);
+    return;
+  }
+  const QString reading = QString::number(volts, 'f', 2);
+  if (ConfirmationDialog::confirm(tr("Match the comma to your meter at %1 V?\n\nThis cancels a 6-Hour 12V Test that's running and starts "
+                                     "learning what's normal over again.").arg(reading), tr("Save"), this)) {
+    paramsMemory.put("Battery12VMeter", reading.toStdString());
+    QTimer::singleShot(1500, this, &FrogPilotMaintenancePanel::refresh);
+  }
+}
+
+// Load test: rated amps (remembered for this battery), measured amps, and whether it was fully charged first
+void FrogPilotMaintenancePanel::enterLoadTest() {
+  const QJsonObject st = QJsonDocument::fromJson(QByteArray::fromStdString(paramsMemory.get("MaintStatus"))).object();
+  auto askAmps = [this](const QString &title, const QString &hint, const QString &current) {
+    QString v = InputDialog::getText(title, this, hint, false, 1, current);
+    if (v.isEmpty()) return 0;   // cancelled
+    bool ok = false;
+    const int amps = v.remove(',').trimmed().toInt(&ok);
+    if (ok && amps >= 50 && amps <= 3000) return amps;
+    ConfirmationDialog::alert(tr("Enter whole amps, 50 to 3,000. Nothing was saved."), this);
+    return 0;
+  };
+  const int rated = askAmps(tr("Rated amps (CCA)"), tr("Cold cranking amps on the battery's label"), st.value("loadtest_rated").toString());
+  if (rated == 0) return;
+  const int measured = askAmps(tr("Measured amps (CCA)"), tr("The amps the tester measured, not its percentage"), "");
+  if (measured == 0) return;
+  const QString yes = tr("Yes"), no = tr("No");
+  const QString charged = MultiOptionDialog::getSelection(tr("Was it fully charged before the test?"), {yes, no}, "", this);
+  if (charged.isEmpty()) return;
+  sendAction(QString("loadtest:amps:%1/%2/%3").arg(measured).arg(rated).arg(charged == yes ? 1 : 0));
 }
 
 bool FrogPilotMaintenancePanel::restTestBusy() {

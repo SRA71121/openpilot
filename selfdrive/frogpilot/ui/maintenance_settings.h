@@ -79,9 +79,12 @@ private:
   // 12V Battery section
   std::vector<QWidget*> batteryItems;   // hidden when the 12V Battery Monitor is off
   LabelControl *outsideTempLabel = nullptr;
+  MaintRow *correctionRow = nullptr;
   FrogPilotButtonParamControl *batteryTypeControl = nullptr;
   FrogPilotParamValueControl *lowWarnControl = nullptr;
   ButtonControl *newBatteryButton, *restTestButton, *chargedButton, *chargeGuideButton, *loadGuideButton;
+  void enterLoadTest();
+  void enterMeterReading();
   bool restTestBusy();
   bool odometerSet();
   void refreshLastCharge();

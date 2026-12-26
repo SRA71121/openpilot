@@ -17,6 +17,7 @@ from openpilot.common.params import Params
 from openpilot.common.realtime import Ratekeeper
 from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.frogpilot.functions import maintenance as mt
+from openpilot.selfdrive.frogpilot.functions.smart_eco_12v import current_install_t
 
 CFG_KEYS = ["MaintEnabled", "MaintTireRotInterval", "MaintTireRotCustom", "MaintCabinCustom", "MaintPressureWeeks", "MaintCabinInterval", "MaintBrakeFluidYears",
             "MaintWipersMonths", "MaintLugTorque", "MaintPressureTarget", "MaintTireMaxPsi", "MaintPlacardPsi", "MaintWindshieldMonths",
@@ -24,7 +25,9 @@ CFG_KEYS = ["MaintEnabled", "MaintTireRotInterval", "MaintTireRotCustom", "Maint
 
 
 def read_cfg(params):
-  return mt.config_from({k: (params.get(k, encoding="utf8") or "") for k in CFG_KEYS})
+  cfg = mt.config_from({k: (params.get(k, encoding="utf8") or "") for k in CFG_KEYS})
+  cfg["battery_t"] = current_install_t()   # load tests from before this 12V battery don't count
+  return cfg
 
 
 class Maintenance:

@@ -350,6 +350,12 @@ inline QString otherReadme(Readme r) {
       "off and reads the 12V at 1 and 15 minutes, 30 minutes, 2, 4 and 6 hours, logged with date, time and mileage. 12V Test "
       "Reminder sets when you're reminded that one is due.<br>"
       "&bull; <b>New 12V Battery Installed:</b> starts a new entry in the battery history so you can see how long each one lasts.<br>"
+      "&bull; <b>12V Correction:</b> if a meter on the battery posts doesn't match the comma, tap Enter with the car off and type what "
+      "the meter says at that moment. The comma saves the difference and uses it for the 12V warnings, tests and history. The comma's "
+      "own low-battery shutoff stays on its raw reading.<br>"
+      "&bull; <b>12V load test:</b> tap Enter and type the rated amps on the label and the amps the tester measured. It shows the "
+      "plain percentage of the rating: 80% or more is good, 70 to 79% is worn but still working, under 70% is time to replace. "
+      "Charge the battery fully first, or a low result only means charge and retest.<br>"
       "&bull; <b>12V Fully Charged:</b> logs when you fully charged it with a battery charger.",
       "&bull; " + mark("Don't charge the car during a 6-Hour 12V Test,") + " or the test is canceled.<br>"
       "&bull; It's a monitoring aid, not a battery test. Use a real load test for that (see 12V Load Test Notes).<br>"

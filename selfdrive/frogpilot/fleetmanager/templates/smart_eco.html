@@ -170,6 +170,7 @@
 
   <div class="card">
     <h2>12V battery health</h2>
+    {% if v12.corr %}<p class="dim">12V Correction: {{ '%+.2f' % v12.corr.v }} V since <span class="tsd" data-t="{{ v12.corr_t }}"></span>. Older readings and tests below are marked "before correction".</p>{% endif %}
     {% if v12.latest %}
     <div class="stats">
       <div class="stat"><div class="v {{ 'bad' if v12.latest[1] < v12.warn else 'good' }}">{{ '%.2f' % v12.latest[1] }} V</div><div class="l">latest rested reading</div></div>
@@ -194,7 +195,7 @@
         <td class="{{ 'bad' if (not r[3] and r[1] < v12.warn) else '' }}">{{ '%.2f' % r[1] }}</td>
         <td>{{ ('%.1f h' % (r[2] / 60)) if r[2] >= 0 else '?' }}</td>
         <td>{{ ('%.0f&deg;F' % ((r[4] - 8.0) * 9 / 5 + 32)) | safe if (r|length > 4 and r[4] is not none) else '-' }}</td>
-        <td class="dim">{{ 'short rest' if r[3] else '' }}</td>
+        <td class="dim">{{ 'short rest' if r[3] else '' }}{% if r[0] < v12.corr_t %}{{ ', ' if r[3] else '' }}before correction{% endif %}</td>
       </tr>
       {% endfor %}
     </table></div>
@@ -220,7 +221,7 @@
         <td class="dim">{{ ('%.2f' % r.on_v) if r.on_v is not none else '-' }}</td>
         {% for k in ['1m', '15m', '30m', '2h', '4h', '6h'] %}<td>{{ ('%.2f' % r.points[k]) if k in r.points else '-' }}</td>{% endfor %}
         <td>{{ ('%.0f&deg;F' % (r.temp_c * 9 / 5 + 32)) | safe if r.temp_c is not none else '-' }}</td>
-        <td style="color:{{ v12.verdict_color.get(r.verdict, '#9A9A9A') }}">{{ v12.verdict_text.get(r.verdict, r.verdict) }}{% if r.note %}<br><span class="dim">{{ r.note }}</span>{% endif %}</td>
+        <td style="color:{{ v12.verdict_color.get(r.verdict, '#9A9A9A') }}">{{ v12.verdict_text.get(r.verdict, r.verdict) }}{% if r.note %}<br><span class="dim">{{ r.note }}</span>{% endif %}{% if r.t < v12.corr_t %}<br><span class="dim">before correction</span>{% endif %}</td>
       </tr>
       {% endfor %}
     </table></div>
@@ -234,6 +235,26 @@
     <div class="note">Based on readings from the comma and the car. This is a monitoring aid, not a battery test: it may not catch every
       weak or failing battery, and a Watch or load-test result does not prove the battery is bad. Have it properly load tested before replacing it.</div>
   </div>
+
+  {% if v12.load_tests %}
+  <div class="card">
+    <h2>12V load tests</h2>
+    <div class="scroll"><table>
+      <tr><th>Tested</th><th>Of rated</th><th>Amps</th><th>Charged first</th><th>Result</th><th>Battery</th></tr>
+      {% for r in v12.load_tests %}
+      <tr>
+        <td><span class="ts short" data-t="{{ r.t }}"></span></td>
+        <td>{{ (r.pct ~ '%') if r.pct is not none else '-' }}</td>
+        <td>{{ (r.measured ~ ' of ' ~ r.rated) if r.pct is not none else '-' }}</td>
+        <td>{{ '-' if r.charged is none else ('Yes' if r.charged else 'No') }}</td>
+        <td class="{{ 'bad' if r.replace else '' }}">{{ r.text }}</td>
+        <td>{% if r.battery %}{{ r.battery.type or 'Battery' }}<br><span class="dim">installed <span class="tsd" data-t="{{ r.battery.installed }}"></span></span>{% else %}-{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table></div>
+    <div class="note">Measured amps as a percentage of the rating on the label. 80% or more: good. 70 to 79%: worn, still working. Under 70%: time to replace.</div>
+  </div>
+  {% endif %}
 
   <div class="card" id="battery">
     <h2>12V battery history</h2>

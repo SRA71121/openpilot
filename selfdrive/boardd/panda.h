@@ -72,6 +72,7 @@ public:
   std::optional<health_t> get_state();
   std::optional<can_health_t> get_can_state(uint16_t can_number);
   void set_loopback(bool loopback);
+  void set_obd_listen(bool enabled);
   std::optional<std::vector<uint8_t>> get_firmware_version();
   bool up_to_date();
   std::optional<std::string> get_serial();

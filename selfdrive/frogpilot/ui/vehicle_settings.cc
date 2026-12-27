@@ -162,6 +162,32 @@ FrogPilotVehiclesPanel::FrogPilotVehiclesPanel(SettingsWindow *parent) : FrogPil
   });
   addItem(lastPackTestButton);
 
+  // Smart Eco fork: one-minute parked test, can the comma keep hearing the OBD2 port in driving mode (listen_test.py)
+  ButtonControl *listenTestButton = new ButtonControl(tr("Listening Test"), tr("START"),
+    tr("Listens to the car's OBD2 port for one minute while parked, to see if the tire pressures and big battery can be read the "
+       "whole time the car is on. It only listens and never sends anything."));
+  QObject::connect(listenTestButton, &ButtonControl::clicked, [this]() {
+    if (!started) {
+      ConfirmationDialog::alert(tr("Turn the car on, leave it in Park, then tap START."), this);
+      return;
+    }
+    paramsMemory.putBool("ListenTestRequest", true);
+    ConfirmationDialog::alert(tr("Listening for one minute. Leave the car on and in Park, then see 'Last Listening Test'."), this);
+  });
+  addItem(listenTestButton);
+
+  ButtonControl *lastListenTestButton = new ButtonControl(tr("Last Listening Test"), tr("VIEW"), "");
+  QObject::connect(lastListenTestButton, &ButtonControl::clicked, [this]() {
+    QString report = QString::fromStdString(params.get("ListenTestReport"));
+    if (paramsMemory.getBool("ListenTestRequest")) {
+      report = started ? tr("Still listening. Give it about a minute, with the car in Park.") : tr("The car turned off before the test finished. Turn it on and tap START again.");
+    } else if (report.isEmpty()) {
+      report = tr("No test yet. With the car on and in Park, tap START.");
+    }
+    ConfirmationDialog::rich(report.toHtmlEscaped().replace("\n", "<br>"), this);
+  });
+  addItem(lastListenTestButton);
+
   // Smart Eco fork: Passing Boost event notes (kept on the comma only; newest first)
   ButtonControl *passingEventsButton = new ButtonControl(tr("Passing Events"), tr("VIEW"),
     tr("Notes saved when a car you were passing sped up alongside you during Passing Boost: when and where, speeds before "

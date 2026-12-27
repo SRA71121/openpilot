@@ -132,7 +132,7 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
 
   // master switch + odometer
   MaintRow *master = new MaintRow(tr("All maintenance reminders"), "MaintEnabled", this);
-  QPushButton *odoBtn = master->addButton(tr("Set odometer"), false);
+  odoBtn = master->addButton(tr("Set odometer"), false);
   QObject::connect(odoBtn, &QPushButton::clicked, [this]() {
     QString v = InputDialog::getText(tr("Odometer (miles)"), this, tr("Type the number on your dash"), false, 1);
     bool ok; double mi = v.remove(',').toDouble(&ok);
@@ -418,7 +418,7 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
         params.put("Rest12VArm", "cancel");
       }
     } else if (!odometerSet()) {
-      ConfirmationDialog::alert(tr("Set your odometer first: Settings, Service, Set odometer.\n\n"
+      ConfirmationDialog::alert(tr("The odometer isn't known yet. Take a short drive so the comma can read it from the car, or type it in: Settings, Service, Set odometer.\n\n"
                                    "Each 12V test is logged with the date, time and mileage, so results can be tracked over the life of the battery."), this);
     } else if (ConfirmationDialog::confirm(tr("Start the 6-Hour 12V Test?\n\n"
                                               "If you just parked, it starts now, counting from when you shut the car off. Otherwise it starts "
@@ -664,6 +664,7 @@ void FrogPilotMaintenancePanel::refresh() {
     notifyTestBtn->setText(wifi ? tr("Test") : tr("Test (needs Wi-Fi)"));
   }
   const QJsonObject st = QJsonDocument::fromJson(QByteArray::fromStdString(paramsMemory.get("MaintStatus"))).object();
+  if (odoBtn) odoBtn->setVisible(!st.value("odometer_car").toBool());
   QStringList due;
   for (const auto &v : st.value("due").toArray()) due << v.toString();
 

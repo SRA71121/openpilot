@@ -19,6 +19,7 @@ Since Dec 18 2026 this is the only fork process that reads the car's messages. I
   - automatic rain mode from the wipers in daylight (0x142), as raind did, when RainAutoWipers is on
 """
 import datetime
+import json
 import signal
 import time
 
@@ -33,6 +34,7 @@ from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoInputs, EcoScor
 from openpilot.selfdrive.frogpilot.functions import smart_eco_trips as trips
 from openpilot.selfdrive.frogpilot.functions import maintenance as mt
 from openpilot.selfdrive.frogpilot.functions.rain_auto import RainAuto
+from openpilot.selfdrive.frogpilot.functions.listen_test import ListenTest
 
 RATE_HZ = 20
 PARAMS_RELOAD_S = 5.0
@@ -49,11 +51,16 @@ WIPER_MSG = "SmartEcoHeadlightWiper"
 WIPER_ADDR = 322             # 0x142 byte 6 bit 4: headlights wanted (dark or wipers) - rain mode in daylight
 TEMP_MSG = "SmartEcoOutsideTemp"
 TEMP_ADDR = 1020             # 0x3FC: outside air temperature
+ODO_MSG = "SmartEcoOdometer"
+ODO_ADDR = 288               # 0x120: the car's odometer, once a second
 WIPER_STALE_S = 60.0         # treat the wiper signal as off if it hasn't been seen in this long (as raind did)
 RAIN_EVERY = 4               # rain mode logic at 5 Hz, as raind ran it
 TEMP_SAVE_S = 60.0
 REGEN_FULL_N = 2000.0        # regen force that fills the coach's green bar (pedal regen caps near 1500 N)
 STALE_S = 0.5
+TIRE_MSG = "SmartEcoTires"
+TIRE_ADDR = 1322             # 0x52A: tire pressures, only on the OBD2 port
+OBD_BUS = 1                  # the OBD2 port, only while ObdListen is set
 ECO_DBC = "smart_eco_gm"     # read-only extra DBC with just these two messages
 PT_BUS = 0
 CHECKPOINT_S = 30.0
@@ -68,7 +75,7 @@ def make_hv_parser(CP):
     return None
   try:
     from opendbc.can.parser import CANParser
-    return CANParser(ECO_DBC, [(HV_MSG, 0), (TQ_MSG, 0), (BRAKE_MSG, 0), (PADDLE_MSG, 0), (WIPER_MSG, 0), (TEMP_MSG, 0)], PT_BUS)
+    return CANParser(ECO_DBC, [(HV_MSG, 0), (TQ_MSG, 0), (BRAKE_MSG, 0), (PADDLE_MSG, 0), (WIPER_MSG, 0), (TEMP_MSG, 0), (ODO_MSG, 0)], PT_BUS)
   except Exception:
     cloudlog.exception("smart_ecod: HV parser unavailable, using estimate only")
     return None
@@ -97,7 +104,8 @@ def main():
   start_t = time.monotonic()
   brake = {"p": 0.0, "t": -1.0, "paddle": False, "paddle_t": -1.0, "outside_c": None, "regen_limit": RegenLimit()}
   # Outside temperature and automatic rain mode (formerly maintenanced and raind)
-  extras = {"temp": mt.OutsideTemp(params.get("OutsideTempLast", encoding="utf8")), "temp_save": 0.0,
+  extras = {"temp": mt.OutsideTemp(params.get("OutsideTempLast", encoding="utf8")), "temp_save": 0.0, "odo": mt.CarOdometer(),
+            "listen": ListenTest(start_t), "obd_parser": None,
             "rain": RainAuto(), "rain_on": params.get_bool("RainAutoWipers"), "rain_mode": params.get_bool("RainMode"),
             "wiper": False, "wiper_t": -1e9, "light": 100.0, "frame": 0, "mem": Params("/dev/shm/params")}
   last_reload = start_t
@@ -121,14 +129,49 @@ def main():
     _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm, rk, trip, car_mass,
           profiles_raw, model_raw, bands, score, start_t, last_reload, hv_seen, last_checkpoint, last_t, extras)
   finally:
+    if extras["listen"].active:
+      extras["mem"].put_bool("ObdListen", False)
+      extras["mem"].remove("ListenTestRequest")
     try:
       trips.finalize(trip)
     except Exception:
       cloudlog.exception("smart_ecod: trip finalize failed")
 
 
+def step_listen_test(params, ex, now, check, can_strs, parked):
+  """Listening Test: runs only when asked, in Park. Never allowed to stop the eco loop."""
+  try:
+    mem, test = ex["mem"], ex["listen"]
+    if check and not test.active and mem.get_bool("ListenTestRequest") and test.ready(now, parked):
+      from opendbc.can.parser import CANParser
+      ex["obd_parser"] = CANParser(ECO_DBC, [(TIRE_MSG, 0), (HV_MSG, 0)], OBD_BUS)
+      test.start(now)
+      mem.put_bool("ObdListen", True)
+    if not test.active:
+      return
+    if can_strs:
+      p = ex["obd_parser"]
+      heard = p.update_strings(can_strs)
+      if TIRE_ADDR in heard:
+        v = p.vl[TIRE_MSG]
+        test.heard_tires(now, [int(v[k]) for k in ("TireLF", "TireLR", "TireRF", "TireRR")])
+      if HV_ADDR in heard:
+        test.heard_battery(now, float(p.vl[HV_MSG]["HVBatteryVoltage"]), float(p.vl[HV_MSG]["HVBatteryCurrent"]))
+    report = test.update(now, parked)
+    if report is not None:
+      mem.put_bool("ObdListen", False)
+      params.put("ListenTestReport", report)
+      mem.remove("ListenTestRequest")
+      ex["obd_parser"] = None
+  except Exception:
+    cloudlog.exception("smart_ecod: listening test failed")
+    ex["listen"].active = False
+    ex["mem"].put_bool("ObdListen", False)
+    ex["mem"].remove("ListenTestRequest")
+
+
 def update_extras(params, ex, now, start_t, updated, vl, sm):
-  """Outside temperature and automatic rain mode. Never allowed to stop the eco loop."""
+  """Outside temperature, odometer and automatic rain mode. Never allowed to stop the eco loop."""
   try:
     mem = ex["mem"]
     if TEMP_ADDR in updated:
@@ -140,6 +183,11 @@ def update_extras(params, ex, now, start_t, updated, vl, sm):
       ex["temp_save"] = wall
       params.put("OutsideTempLast", ex["temp"].to_json())
       mem.put("OutsideTempC", f"{ex['temp'].c:.1f}")
+
+    if ODO_ADDR in updated:
+      km = ex["odo"].update(int(vl[ODO_MSG]["OdometerRaw"]), now)
+      if km is not None:   # at most every 30 s, and only when it has moved
+        params.put("CarOdometer", json.dumps({"km": round(km, 2), "comma_km": round(params.get_float("FrogPilotKilometers"), 2)}))
 
     if WIPER_ADDR in updated:
       ex["wiper"], ex["wiper_t"] = int(vl[WIPER_MSG]["HeadlightsWanted"]) == 1, now
@@ -168,7 +216,8 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
     now = time.monotonic()
 
     # Live-reload settings (cheap: params read every few seconds)
-    if now - last_reload > PARAMS_RELOAD_S:
+    reload_now = now - last_reload > PARAMS_RELOAD_S
+    if reload_now:
       last_reload = now
       p_raw, m_raw, b_now = params.get("SmartEcoProfiles"), params.get("SmartEcoModel"), read_bands(params)
       if p_raw != profiles_raw or m_raw != model_raw or b_now != bands:
@@ -181,7 +230,7 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
         extras["mem"].put_bool("RainModeAuto", False)
 
     # Optional measured power
-    updated = set()
+    updated, can_strs = set(), []
     if can_sock is not None:
       can_strs = messaging.drain_sock_raw(can_sock)
       if can_strs:
@@ -200,6 +249,8 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
       if not hv_seen and now - start_t > PROBE_S:
         cloudlog.warning("smart_ecod: no power signals on bus; using power estimate only")
         can_sock = None  # stop paying the CAN-drain cost
+    step_listen_test(params, extras, now, reload_now and can_sock is not None, can_strs,
+                     sm["carState"].gearShifter == car.CarState.GearShifter.park and sm["carState"].standstill)
     update_extras(params, extras, now, start_t, updated, hv_parser.vl if hv_parser is not None else {}, sm)
 
     cs = sm["carState"]

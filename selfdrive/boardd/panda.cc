@@ -138,6 +138,11 @@ std::optional<can_health_t> Panda::get_can_state(uint16_t can_number) {
   return err >= 0 ? std::make_optional(can_health) : std::nullopt;
 }
 
+// Smart Eco fork: which wires the third CAN connection hears, the OBD2 port or the harness. Doesn't touch the safety mode.
+void Panda::set_obd_listen(bool enabled) {
+  handle->control_write(0xdb, enabled ? 1 : 0, 0);
+}
+
 void Panda::set_loopback(bool loopback) {
   handle->control_write(0xe5, loopback, 0);
 }

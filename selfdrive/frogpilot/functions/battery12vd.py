@@ -23,6 +23,7 @@ from openpilot.selfdrive.controls.lib.alertmanager import set_offroad_alert
 from openpilot.selfdrive.frogpilot.functions.smart_eco_12v import Battery12VLog, STATUS_LOW, STATUS_REPEAT, STATUS_COLD, \
                                                                  add_install, current_install_t
 from openpilot.selfdrive.frogpilot.functions import battery_type
+from openpilot.selfdrive.frogpilot.functions import maintenance as mt
 from openpilot.selfdrive.frogpilot.functions.correction_12v import Correction12V
 from openpilot.selfdrive.frogpilot.functions.rest_12v import RestTest, WATCH, LOAD_TEST, IDLE, status_line, meaning_line, verdict_color, recharge_due
 
@@ -52,13 +53,13 @@ KM_TO_MI = 0.621371
 
 
 def odometer_mi(params):
-  """Odometer from the Maintenance 'Set odometer' sync plus the comma's distance since; None if never set."""
+  """The car's own odometer, or the one typed in Service plus the comma's distance since; None if neither. Reads a copy of the
+  service history and never saves it."""
   try:
-    odo = (json.loads(params.get("MaintState", encoding="utf8") or "{}") or {}).get("odo")
-    if not odo:
-      return None
-    km = float(params.get("FrogPilotKilometers", encoding="utf8") or odo["km"])
-    return odo["odo_mi"] + (km - odo["km"]) * KM_TO_MI
+    state = json.loads(params.get("MaintState", encoding="utf8") or "{}") or {}
+    comma_km = float(params.get("FrogPilotKilometers", encoding="utf8") or 0.0)
+    km, _ = mt.sync_car(state, comma_km, mt.parse_car_odometer(params.get("CarOdometer", encoding="utf8")))
+    return mt.odometer(state, km)
   except Exception:
     return None
 

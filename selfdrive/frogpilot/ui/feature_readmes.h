@@ -348,7 +348,7 @@ inline QString otherReadme(Readme r) {
       "the battery has rested.<br>"
       "&bull; <b>Low warnings:</b> one low reading is mentioned once when you start the car, and a good reading clears it. If it reads "
       "low more than once in two weeks, you're told to charge it and have it load tested, at most once a day.<br>"
-      "&bull; <b>6-Hour 12V Test:</b> set your odometer first, then tap START. The comma stays on for 6 hours after you shut the car "
+      "&bull; <b>6-Hour 12V Test:</b> tap START. The comma stays on for 6 hours after you shut the car "
       "off and reads the 12V at 1 and 15 minutes, 30 minutes, 2, 4 and 6 hours, logged with date, time and mileage. 12V Test "
       "Reminder sets when you're reminded that one is due.<br>"
       "&bull; <b>New 12V Battery Installed:</b> starts a new entry in the battery history so you can see how long each one lasts.<br>"
@@ -365,7 +365,7 @@ inline QString otherReadme(Readme r) {
     case MONTHLY_CHECK: return page(r,
       "Service reminders for the things that are easy to forget: fluid levels, emergency kit, tire rotation and pressure, "
       "windshield, wipers and the cabin air filter. Each one has its own switch.",
-      "Settings, Service, Monthly vehicle check. Turn on the reminders you want, and set the odometer so mileage-based ones work.",
+      "Settings, Service, Monthly vehicle check. Turn on the reminders you want. The mileage comes from the car by itself; if it can't, a Set odometer button shows up.",
       "When a reminder is due, do the job, then tap its button (Checked, Rotated and so on) to log it and start the count again.",
       "&bull; Tire pressure: always set it cold, to your driver's door-jamb sticker, and never above the tire's sidewall maximum. "
       "Use a gauge, not the dash.<br>"

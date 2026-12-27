@@ -7,9 +7,12 @@ Smart Eco Cruise (Dec 26, 2026)
 * 6-Hour 12V Test: a quick voltage dip no longer looks like charging and ends the test early. If it does end early, it says what it saw
 * 12V low warning: one low reading is mentioned once, not on every start, and a good reading clears it (it was getting stuck)
 * Tire pressure: a warmer day no longer warns by itself, only if the estimate goes above your safe range. The row shows your last check
+* Odometer: read from the car by itself. Tire rotation shows the exact mileage it's due, and tire checks and 12V tests save the mileage
+* Cabin filter: shows when it went in and how many miles the last one gave you. 12V load tests save the time, mileage and temperature
 * Battery Type switch (Settings, Service, 12V): Lead-acid or LiFePO4 sets the low warning and what counts as charging
 * 12V Correction: type what a meter reads on the battery and the comma's 12V warnings and tests match it
 * 12V load test: enter the rated and measured amps to see the true percentage. Results are kept with each battery
+* Listening Test (Settings, Vehicle): one minute in Park to see if tire pressures and battery power can be read the whole time
 * Battery Charge Test (Settings, Vehicle): asks the car for its battery's charge level and capacity, once, at the next start
 * Update safety net: if an update won't compile twice in a row, the comma goes back to the last working version by itself
 * Ghost Lane: not fixed yet. Leave it off for now.

@@ -1,7 +1,7 @@
 """
 Smart Eco fork: scheduled-maintenance reminders (pure logic, no openpilot imports so it can be tested anywhere).
 
-Miles come from the comma's own distance counter (FrogPilotKilometers). Mileage items remember the
+Miles come from the car's own odometer (CarOdometer, since Dec 26 2026), or the comma's distance counter (FrogPilotKilometers) without it. Mileage items remember the
 comma's km count when they were last done, so "Rotated" works even before the odometer is synced;
 syncing the odometer only matters for showing odometer readings and entering a past rotation.
 
@@ -34,6 +34,7 @@ LOW_PSI = 3.0        # estimated cold pressure this far under what was set: rech
 ATM_PSI = 14.7
 COUNTDOWN_MI = [500, 250, 100, 50, 25, 0]
 
+FILTERS_KEPT = 20
 TIME_ITEMS = ("pressure", "monthly", "cabin", "brake_fluid", "wipers", "kit", "windshield")
 ALL_ITEMS = ("tire_rotation", "after_rotation") + TIME_ITEMS
 
@@ -222,13 +223,41 @@ def loadtest_grade(lt):
   return (pct, "Time to replace", True) if lt["charged"] else (pct, "Low. Charge and retest", False)
 
 
+def loadtest_conditions(lt):
+  """Time, mileage and outside temperature saved with a test (since Dec 27 2026); empty for older ones."""
+  if "odo_mi" not in lt:
+    return ""
+  return " \u00B7 ".join([time.strftime("%I:%M %p", time.localtime(lt["t"])).lstrip("0")] +
+                         ([f"{lt['odo_mi']:,.0f} mi"] if lt.get("odo_mi") is not None else []) +
+                         ([f"{c_to_f(lt['temp_c']):.0f}\u00B0F outside"] if lt.get("temp_c") is not None else []))
+
+
+def cabin_lines(s, km):
+  """When this cabin filter went in and what the one before it lasted. Empty until a replacement has been logged."""
+  it, out = s["items"]["cabin"], []
+  if it.get("dated"):
+    at = odometer_at(s, it["km"])
+    out.append(f"In since {_day(it['t'])}" + (f" at {at:,.0f} mi" if at is not None else "") +
+               f" \u00B7 {max(km - it['km'], 0.0) * KM_TO_MI:,.0f} mi on it")
+  if s.get("cabin_history"):
+    h = s["cabin_history"][-1]
+    out.append(f"The one before lasted {h['mi']:,.0f} mi, {_day(h['in'])} to {_day(h['out'])}")
+  return out
+
+
+def _day(t):
+  d = time.localtime(t)
+  return f"{time.strftime('%b', d)} {d.tm_mday}, {d.tm_year}"
+
+
 def loadtest_line(lt):
   day = time.strftime("%b %d, %Y", time.localtime(lt["t"]))
   pct, text, _ = loadtest_grade(lt)
+  extra = loadtest_conditions(lt)
   if pct is None:
-    return f"{day} \u00B7 {text}"
+    return f"{day} \u00B7 {text}" + (f"\n{extra}" if extra else "")
   return (f"{pct}% of rated ({lt['measured']} of {lt['rated']} amps)\n{text} \u00B7 {day} \u00B7 "
-          f"{'fully charged first' if lt['charged'] else 'not charged first'}")
+          f"{'fully charged first' if lt['charged'] else 'not charged first'}" + (f"\n{extra}" if extra else ""))
 
 
 def new_state(now, km):
@@ -257,6 +286,77 @@ def load_state(raw, now, km):
   for i, v in base["items"].items():
     s["items"].setdefault(i, v)
   return s
+
+
+class CarOdometer:
+  """The car's own odometer (0x120, raw / 64 = km). Two agreeing readings before the first save, then a save whenever it has
+  moved, at most every SAVE_S. Found Dec 26, 2026: matched the dash and a 5.2-mile drive."""
+  SAVE_S = 30.0
+  MAX_KM = 1.6e6
+
+  def __init__(self):
+    self.last = None
+    self.saved = None
+    self.saved_t = -1e9
+
+  def update(self, raw, now):
+    """Odometer in km when it's time to save it, else None."""
+    km = raw / 64.0
+    prev, self.last = self.last, km
+    if not 1.0 < km < self.MAX_KM or prev is None or not 0.0 <= km - prev < 1.0:
+      return None
+    if self.saved is not None and (km == self.saved or now - self.saved_t < self.SAVE_S):
+      return None
+    self.saved, self.saved_t = km, now
+    return km
+
+
+LOST_KM = 500.0       # the comma has counted this much since the car's odometer was last heard: go back to counting with the comma
+                      # (generous: the comma only adds up a drive at the next full stop, so a long nonstop drive lands all at once)
+ODO_TRUST_KM = 3000.0  # a typed odometer this far from the car's was a typo, not missed miles
+
+
+def parse_car_odometer(raw):
+  """(car km, comma km at that moment) from the CarOdometer param, or None."""
+  try:
+    d = json.loads(raw) if raw else None
+    return (float(d["km"]), float(d["comma_km"])) if d and float(d["km"]) > 1.0 else None
+  except (ValueError, TypeError, KeyError):
+    return None
+
+
+def sync_car(s, comma_km, car):
+  """The km count everything here runs on, and whether s changed. With the car's odometer it advances by the car's real miles
+  (including ones driven without the comma); without it, by the comma's. The count itself never jumps back, so anything already
+  logged stays where it is."""
+  c = s.get("car")
+  if car is None or comma_km - car[1] > LOST_KM:
+    if c and not c.get("lost"):     # stop using it, keep counting from the same place
+      s["car"] = {"lost": True, "comma_off": c["off"] + (car[0] - car[1] if car else c["km"] - comma_km)}
+      return comma_km + s["car"]["comma_off"], True
+    return comma_km + (c["comma_off"] if c else 0.0), False
+  car_km = car[0]
+  if c and not c.get("lost") and car_km >= c["km"] - 1.0 and (s.get("odo") or {}).get("src") == "car":
+    if car_km - c["km"] >= 10.0:    # remembered now and then, only to notice a different car or a lost signal
+      c["km"] = car_km
+      return car_km + c["off"], True
+    return car_km + c["off"], False
+  # first time, back after being lost, a typed odometer, or a different car: line the two counts up
+  here = comma_km + (c["comma_off"] if c and c.get("lost") else 0.0) if not c or c.get("lost") else c["km"] + c["off"]
+  o, mi = s.get("odo"), car_km * KM_TO_MI
+  if o:                             # miles the comma missed since then count too, unless that number was a typo
+    by_odo = o["km"] + (mi - o["odo_mi"]) / KM_TO_MI
+    if here - 80.0 <= by_odo <= here + ODO_TRUST_KM:
+      here = by_odo
+  s["car"] = {"off": here - car_km, "km": car_km}
+  s["odo"] = {"odo_mi": mi, "km": here, "src": "car"}
+  return here, True
+
+
+def odometer_at(s, km):
+  """Odometer when the count was at km (a past check or rotation)."""
+  o = s.get("odo")
+  return o["odo_mi"] + (km - o["km"]) * KM_TO_MI if o else None
 
 
 def odometer(s, km):
@@ -301,13 +401,19 @@ def apply_action(s, action, now, km, temp_c=None):
     return True
   if kind == "done":
     if arg == "tire_rotation":
-      s["items"]["tire_rotation"].update({"t": now, "km": km, "acked": None, "pending_level": None})
+      s["items"]["tire_rotation"].update({"t": now, "km": km, "acked": None, "pending_level": None, "dated": True})
       s["tire_known"] = True
       s["after_rot"] = {"stage": 1, "km": km}
     elif arg == "after_rotation":
       st = s["after_rot"]["stage"]
       s["after_rot"]["stage"] = 2 if st == 1 else 0
     elif arg in s["items"]:
+      if arg == "cabin":
+        old = s["items"]["cabin"]
+        if old.get("dated"):   # the filter coming out was logged when it went in
+          s["cabin_history"] = (s.get("cabin_history") or [])[-(FILTERS_KEPT - 1):] + [
+            {"in": old["t"], "out": now, "mi": round(max(km - old["km"], 0.0) * KM_TO_MI, 1), "odo_mi": odometer(s, km)}]
+        old["dated"] = True
       s["items"][arg].update({"t": now, "km": km})
       if arg == "pressure":
         s["items"]["pressure"]["temp_c"] = round(temp_c, 1) if temp_c is not None else None   # for the temperature-swing recheck
@@ -343,18 +449,20 @@ def apply_action(s, action, now, km, temp_c=None):
     if o is None or at > o + 1:
       return False
     back_km = (o - at) / KM_TO_MI
-    s["items"]["tire_rotation"].update({"km": km - back_km, "acked": None, "pending_level": None})
+    s["items"]["tire_rotation"].update({"km": km - back_km, "acked": None, "pending_level": None, "dated": False})
     s["tire_known"] = True
     return True
+  odo = odometer(s, km)
+  conditions = {"odo_mi": round(odo, 1) if odo is not None else None, "temp_c": round(temp_c, 1) if temp_c is not None else None}
   if kind == "loadtest" and arg in ("pass", "fail"):
-    s["loadtests"].append({"t": now, "result": arg})
+    s["loadtests"].append({"t": now, "result": arg, **conditions})
     s["loadtests"] = s["loadtests"][-LOADTESTS_KEPT:]
     return True
   if kind == "loadtest" and arg == "amps":
     amps = parse_loadtest(value)
     if amps is None:
       return False
-    s["loadtests"].append({"t": now, "result": "amps", "measured": amps[0], "rated": amps[1], "charged": amps[2]})
+    s["loadtests"].append({"t": now, "result": "amps", "measured": amps[0], "rated": amps[1], "charged": amps[2], **conditions})
     s["loadtests"] = s["loadtests"][-LOADTESTS_KEPT:]
     return True
   return False
@@ -475,7 +583,8 @@ def status(s, cfg, now, km):
   """Short text per item for the settings panel (shown next to each row, so keep it brief)."""
   st = {}
   o = odometer(s, km)
-  st["odometer"] = f"{o:,.0f} mi" if o is not None else "Not set"
+  st["odometer_car"] = bool(s.get("car")) and not s["car"].get("lost")
+  st["odometer"] = (f"{int(o):,} mi \u00B7 from the car" if st["odometer_car"] else f"{o:,.0f} mi") if o is not None else "Not set"
   left = tire_miles_left(s, cfg, km)
   if left is None:
     st["tire_rotation"] = "No rotation logged"
@@ -483,6 +592,14 @@ def status(s, cfg, now, km):
     st["tire_rotation"] = "Due now" if left > -100 else f"Overdue {-left:,.0f} mi"
   else:
     st["tire_rotation"] = f"{left:,.0f} mi left"
+  if left is not None and o is not None:
+    rot = s["items"]["tire_rotation"]
+    at = odometer_at(s, rot["km"])
+    if left > 0:
+      st["tire_rotation"] += f" \u00B7 due at {at + cfg['tire_mi']:,.0f} mi"
+    if at > 0:
+      when = time.localtime(rot["t"])
+      st["tire_rotation"] += "\nLast rotated" + (f" {time.strftime('%b', when)} {when.tm_mday}" if rot.get("dated") else "") + f" at {at:,.0f} mi"
   ar = s["after_rot"]
   st["after_rotation"] = ("" if ar["stage"] == 0 else "Check now" if ar["stage"] == 1 else
                           f"Re-check in {max(0.0, RECHECK_MI - (km - (ar['km'] or km)) * KM_TO_MI):.0f} mi")
@@ -497,7 +614,8 @@ def status(s, cfg, now, km):
     when = time.localtime(it["t"])
     last = "Last check: " + ", ".join(([f"{it['set_psi']:g} psi"] if it.get("set_psi") is not None else []) +
                                       [f"{time.strftime('%b', when)} {when.tm_mday}", time.strftime("%I:%M %p", when).lstrip("0"),
-                                       f"{c_to_f(it['temp_c']):.0f}\u00B0F outside" if it.get("temp_c") is not None else "temperature not read"])
+                                       f"{c_to_f(it['temp_c']):.0f}\u00B0F outside" if it.get("temp_c") is not None else "temperature not read"] +
+                                      ([f"{odometer_at(s, it['km']):,.0f} mi"] if o is not None and it.get("km") is not None else []))
   est = pressure_estimate(s, cfg)
   if est:
     st["pressure"] += f" \u00B7 about {est[3]:.0f} psi now (estimate)"
@@ -515,6 +633,7 @@ def status(s, cfg, now, km):
   cabin_left = cfg["cabin_mi"] - (km - s["items"]["cabin"]["km"]) * KM_TO_MI
   cabin_days = _days_left(s, "cabin", CABIN_MAX_DAYS, now)
   st["cabin"] = "Due now" if cabin_left <= 0 or cabin_days <= 0 else f"{cabin_left:,.0f} mi left"
+  st["cabin"] = "\n".join([st["cabin"]] + cabin_lines(s, km))
   st["wipers"] = days("wipers", cfg["wiper_days"])
   st["kit"] = days("kit", KIT_DAYS)
   st["windshield"] = "Looks hazy" if cfg.get("hazy") else days("windshield", cfg["windshield_days"])

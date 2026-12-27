@@ -2,7 +2,7 @@
 """
 maintenanced - Smart Eco maintenance reminders.
 
-Reads the comma's distance counter (FrogPilotKilometers) and the Maintenance settings, keeps the
+Reads the car's odometer (CarOdometer, from smart_ecod), the comma's distance counter (FrogPilotKilometers) and the Maintenance settings, keeps the
 service history in "MaintState", and publishes what's due for the UI:
   MaintReminders (memory): JSON list of cards for the "Before you drive" screen
   MaintStatus    (memory): JSON dict of one-line statuses for the settings panel
@@ -39,13 +39,19 @@ class Maintenance:
     self.params_memory = Params("/dev/shm/params")
     self.sm = messaging.SubMaster(["deviceState"])
     self.outside = mt.OutsideTemp(self.params.get("OutsideTempLast", encoding="utf8"))
-    self.km = float(self.params.get("FrogPilotKilometers", encoding="utf8") or 0.0)
-    self.state = mt.load_state(self.params.get("MaintState", encoding="utf8"), time.time(), self.km)
+    self.comma_km = float(self.params.get("FrogPilotKilometers", encoding="utf8") or 0.0)
+    self.state = mt.load_state(self.params.get("MaintState", encoding="utf8"), time.time(), self.comma_km)
+    self.km = self.read_km()[0]
     self.cfg = read_cfg(self.params)
     self.last_pub = None
     self.started_prev = False
     self.dirty = True
     self.tick = 0
+
+  def read_km(self):
+    """The distance count (car's odometer when it's there, else the comma's), and whether the service history changed."""
+    self.comma_km = float(self.params.get("FrogPilotKilometers", encoding="utf8") or self.comma_km)
+    return mt.sync_car(self.state, self.comma_km, mt.parse_car_odometer(self.params.get("CarOdometer", encoding="utf8")))
 
   def step(self):
     params, params_memory = self.params, self.params_memory
@@ -58,7 +64,8 @@ class Maintenance:
     self.started_prev = started
 
     if self.tick % 10 == 0:
-      self.km = float(params.get("FrogPilotKilometers", encoding="utf8") or self.km)
+      self.km, changed = self.read_km()
+      self.dirty = self.dirty or changed
       self.cfg = read_cfg(params)
       self.outside = mt.OutsideTemp(params.get("OutsideTempLast", encoding="utf8"))   # kept by smart_ecod
     self.cfg["outside_c"] = self.outside.current(now)

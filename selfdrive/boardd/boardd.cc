@@ -454,6 +454,13 @@ void panda_state_thread(std::vector<Panda *> pandas, bool spoofing_started) {
   bool is_onroad_last = false;
   std::future<bool> safety_future;
 
+  // Smart Eco fork: hear the OBD2 port while smart_ecod asks for it (Listening Test). Always switched back after OBD_LISTEN_MAX_S.
+  const double OBD_LISTEN_MAX_S = 75.0;
+  Params params_memory("/dev/shm/params");
+  bool obd_listening = false;
+  bool obd_listen_spent = false;
+  double obd_listen_start = 0.0;
+
   std::vector<std::string> connected_serials;
   for (Panda *p : pandas) {
     connected_serials.push_back(p->hw_serial());
@@ -519,6 +526,23 @@ void panda_state_thread(std::vector<Panda *> pandas, bool spoofing_started) {
     }
 
     is_onroad_last = is_onroad;
+
+    const bool safety_set = safety_future.valid() && safety_future.wait_for(0ms) == std::future_status::ready;
+    if (!is_onroad || !safety_set) {
+      obd_listening = false;   // setting a safety mode already put the connection back
+    } else {
+      const bool asked = params_memory.getBool("ObdListen");
+      const double now = millis_since_boot() / 1000.0;
+      if (!asked) obd_listen_spent = false;
+      if (obd_listening && now - obd_listen_start > OBD_LISTEN_MAX_S) obd_listen_spent = true;
+      const bool want = asked && !obd_listen_spent;
+      if (want != obd_listening) {
+        LOGW("OBD2 listening %s", want ? "on" : "off");
+        pandas[0]->set_obd_listen(want);
+        obd_listening = want;
+        obd_listen_start = now;
+      }
+    }
 
     sm.update(0);
     const bool engaged = sm.allAliveAndValid({"controlsState"}) && sm["controlsState"].getControlsState().getEnabled();

@@ -210,6 +210,8 @@ def manager_init() -> None:
     ("MaintBrakeFluidOn", "1"),
     ("MaintWipersOn", "1"),
     ("MaintKitOn", "1"),
+    ("MaintBrakeCleanOn", "1"),
+    ("MaintBrakeCleanMonths", "0"),
     ("MaintTireRotInterval", "1"),
     ("MaintPressureWeeks", "1"),
     ("MaintCabinInterval", "1"),

@@ -12,6 +12,8 @@ All settings: **FrogPilot → Controls → Smart Eco Cruise → Manage**. Trip p
 | Eco score + range | Live 0-10 score vs your band ceiling (smoothed 5 s), trip average, full-pack range at the last few minutes' pace | No | On |
 | 12V health (`battery12vd`) | One reading per park, right before the comma shuts off (shutdown timer = rest time); skips charging, restarts the rest clock after it; <30 min rest flagged; offroad alert below your threshold | No | On |
 | Power Ceiling | With openpilot longitudinal: caps max acceleration to the band's kW ceiling; may sag up to N mph on climbs, then holds speed | Yes (accel only) | **Off** |
+| Auto-Tune | Measures the power needed to hold 10-70 mph and works out the band numbers; written only when the driver taps Use These | No (pauses Power Ceiling while running) | **Off** |
+| Brake Clean | Monthly, 10 pad presses. By the driver: counts only. By the car: easy slowdowns on the pads, and slows for lower limits ahead (mapd) | Yes, only by the car | Reminder on |
 | Highway Glide | ≥35 mph, no close/slower lead, no curve: coast on descents, float up to +N mph over set speed instead of regen, glide back down | Yes | **Off** |
 
 Safety properties of the two driving features: they only lower the planner's *maximum* acceleration

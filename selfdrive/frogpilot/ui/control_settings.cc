@@ -1,6 +1,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QDateTime>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 
@@ -643,6 +644,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
       const std::vector<std::pair<int, QString>> bandNames {
         {1, "Res St"}, {2, "City St"}, {3, "Co Hwy"}, {4, "Hwy"}, {5, "Fwy"}};
       const std::map<int, QString> bandSpeeds {{1, "(0-20 mph)"}, {2, "(20-40 mph)"}, {3, "(40-55 mph)"}, {4, "(55-70 mph)"}, {5, "(70+ mph)"}};
+      addAutoTune();
       const bool winterNow = QList<int>{11, 12, 1, 2, 3}.contains(QDate::currentDate().month());
       const std::vector<std::tuple<QString, QString, bool>> seasons {
         {"SmartEcoS", tr("Summer ceilings (April - October)"), !winterNow},
@@ -697,6 +699,8 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
           row->setStyleSheet(base);
           addItem(row);
           smartEcoBandRows.push_back(row);
+          smartEcoBandValues.push_back(bandMin);
+          smartEcoBandValues.push_back(bandMax);
           if (!active) {
             smartEcoInactiveRows.push_back(row);
             smartEcoInactiveValues.push_back(bandMin);
@@ -835,6 +839,101 @@ void FrogPilotControlsPanel::updateToggles() {
     std::this_thread::sleep_for(std::chrono::seconds(1));
     paramsMemory.putBool("FrogPilotTogglesUpdated", false);
   }).detach();
+}
+
+// Smart Eco fork: Auto-Tune, above the Power Ceiling numbers
+void FrogPilotControlsPanel::addAutoTune() {
+  autoTuneButton = new ButtonControl(tr("Auto-Tune"), tr("START"),
+    tr("Hold a few steady speeds, in any order, and the comma measures the power your car needs for each one. Then it works out "
+       "the Power Ceiling numbers below for your car. Nothing changes until you tap Use These."));
+  autoTuneStatus = new QLabel(this);
+  autoTuneStatus->setWordWrap(true);
+  autoTuneStatus->setStyleSheet("font-size: 38px; color: #A0A0A8; padding: 0 40px 10px 0;");
+  autoTuneResults = new ButtonControl(tr("Auto-Tune Results"), tr("VIEW"), "");
+  autoTuneRestore = new ButtonControl(tr("Put Back My Old Numbers"), tr("RESTORE"), tr("The numbers you had before you last tapped Use These."));
+
+  QObject::connect(autoTuneButton, &ButtonControl::clicked, [this]() {
+    const QJsonObject st = QJsonDocument::fromJson(QByteArray::fromStdString(paramsMemory.get("AutoTuneStatus"))).object();
+    if (st.value("active").toBool()) {
+      if (ConfirmationDialog::confirm(tr("Stop Auto-Tune?\n\nWhat it has measured is kept until you start a new one."), tr("Stop"), this)) autoTuneAction("stop");
+      return;
+    }
+    if (!params.getBool("SmartEcoCruise")) {
+      ConfirmationDialog::alert(tr("Turn on Smart Eco Cruise first."), this);
+      return;
+    }
+    const QString head = "<br><b style=\"font-size:48px; color:#FFFFFF;\">%1</b><br>%2<br>";
+    ConfirmationDialog d("<b style=\"font-size:58px; color:#FFFFFF;\">" + tr("Before you start") + "</b><br>" +
+      head.arg(tr("What this is for"), tr("Helping the comma learn the limits of your car.")) +
+      head.arg(tr("Don't be an impediment to traffic"), tr("If someone is behind you, drive normally and try that speed later.")) +
+      head.arg(tr("Do it safely, or don't do it"), tr("Never be a danger to yourself or anyone else on the road. You can skip any speed.")) +
+      head.arg(tr("Highway speeds are for highways only"), tr("Nowhere else. Always stay within the speed limit.")) +
+      head.arg(tr("Where to do each speed"), tr("10 and 20: a neighborhood. 30: a bigger neighborhood street. 40: a city street. 50: a county road. "
+                                                "60: a county road or highway. 70 and up: highway only.")),
+      tr("I Understand, Start"), tr("Cancel"), true, this);
+    if (d.exec()) autoTuneAction("start");
+  });
+  QObject::connect(autoTuneResults, &ButtonControl::clicked, [this]() {
+    const QJsonObject st = QJsonDocument::fromJson(QByteArray::fromStdString(paramsMemory.get("AutoTuneStatus"))).object();
+    const QJsonArray now = st.value("old").toArray(), mine = st.value("result").toArray();
+    if (mine.size() != 5 || now.size() != 5) {
+      ConfirmationDialog::alert(tr("No results yet. It needs at least 4 speeds, with one at 30 mph or under and one at 50 mph or over."), this);
+      return;
+    }
+    const QStringList names {tr("Res St"), tr("City St"), tr("Co Hwy"), tr("Hwy"), tr("Fwy")};
+    const QStringList speeds {"0-20 mph", "20-40 mph", "40-55 mph", "55-70 mph", "70+ mph"};
+    auto range = [](const QJsonArray &b) { return QString("%1 - %2").arg(b.at(0).toDouble()).arg(b.at(1).toDouble()); };
+    QStringList done;
+    for (const auto &v : st.value("done").toArray()) done << QString::number(v.toInt());
+    QString text = "<b style=\"font-size:58px; color:#FFFFFF;\">" + tr("Auto-Tune results") + "</b><br>" +
+                   (st.value("season").toString() == "winter" ? tr("Winter set") : tr("Summer set")) +
+                   (st.value("temp_f").isDouble() ? QString(" \u00B7 %1\u00B0F").arg(st.value("temp_f").toInt()) : QString()) +
+                   " \u00B7 " + tr("measured at %1 mph, the rest estimated").arg(done.join(", ")) +
+                   "<br><br><table width=\"100%\" cellpadding=\"12\"><tr><td>" + tr("Band") + "</td><td>" + tr("Speed") + "</td><td>" + tr("Now (kW)") +
+                   "</td><td>" + tr("Your car (kW)") + "</td></tr>";
+    for (int i = 0; i < 5; i++) {
+      text += "<tr><td>" + names[i] + "</td><td>" + speeds[i] + "</td><td>" + range(now.at(i).toArray()) +
+              "</td><td><b style=\"color:#FFFFFF;\">" + range(mine.at(i).toArray()) + "</b></td></tr>";
+    }
+    ConfirmationDialog d(text + "</table>", tr("Use These"), tr("Keep Mine"), true, this);
+    if (d.exec()) autoTuneAction("use");
+  });
+  QObject::connect(autoTuneRestore, &ButtonControl::clicked, [this]() {
+    if (ConfirmationDialog::confirm(tr("Put back the Power Ceiling numbers you had before Auto-Tune?"), tr("Put Them Back"), this)) autoTuneAction("restore");
+  });
+
+  for (QWidget *w : std::vector<QWidget*>{autoTuneButton, autoTuneStatus, autoTuneResults, autoTuneRestore}) {
+    addItem(w);
+    smartEcoBandHeaders.push_back(w);   // shown and hidden with the Power Ceiling numbers
+  }
+  QTimer *timer = new QTimer(this);
+  QObject::connect(timer, &QTimer::timeout, [this]() { if (autoTuneStatus->isVisible()) refreshAutoTune(); });
+  timer->start(2000);
+  refreshAutoTune();
+}
+
+void FrogPilotControlsPanel::autoTuneAction(const QString &action) {
+  paramsMemory.put("MaintAction", ("tune:" + action).toStdString());
+  QTimer::singleShot(2500, this, [this]() {
+    refreshAutoTune();
+    for (FrogPilotParamValueControl *v : smartEcoBandValues) v->refresh();
+  });
+}
+
+void FrogPilotControlsPanel::refreshAutoTune() {
+  const QJsonObject st = QJsonDocument::fromJson(QByteArray::fromStdString(paramsMemory.get("AutoTuneStatus"))).object();
+  autoTuneButton->setText(st.value("active").toBool() ? tr("STOP") : tr("START"));
+  QString text = st.value("text").toString();
+  const QJsonObject last = st.value("last").toObject();
+  if (!last.isEmpty()) {
+    text += "\n" + tr("Last used: %1").arg(QDateTime::fromSecsSinceEpoch((qint64)last.value("t").toDouble()).toString("MMM d")) +
+            (last.value("odo_mi").isDouble() ? tr(" at %L1 mi").arg((int)last.value("odo_mi").toDouble()) : QString()) +
+            (last.value("temp_f").isDouble() ? QString(" \u00B7 %1\u00B0F").arg(last.value("temp_f").toInt()) : QString()) +
+            " \u00B7 " + (last.value("season").toString() == "winter" ? tr("winter set") : tr("summer set"));
+  }
+  autoTuneStatus->setText(text);
+  autoTuneResults->setEnabled(st.value("result").toArray().size() == 5);
+  autoTuneRestore->setEnabled(st.value("restore").toBool());
 }
 
 void FrogPilotControlsPanel::updateCarToggles() {

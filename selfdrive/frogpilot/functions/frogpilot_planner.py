@@ -14,6 +14,7 @@ from openpilot.selfdrive.frogpilot.functions.frogpilot_functions import CRUISING
 from openpilot.selfdrive.frogpilot.functions.conditional_experimental_mode import ConditionalExperimentalMode
 from openpilot.selfdrive.frogpilot.functions.map_turn_speed_controller import MapTurnSpeedController
 from openpilot.selfdrive.frogpilot.functions.speed_limit_controller import SpeedLimitController
+from openpilot.selfdrive.frogpilot.functions import brake_clean
 from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoLongControl, parse_config, read_season_bands
 from openpilot.selfdrive.frogpilot.functions.regen_curves import curve_min_accel
 from openpilot.selfdrive.frogpilot.functions.early_stop import EarlyStop
@@ -57,6 +58,12 @@ class FrogPilotPlanner:
 
     self.accel_limits = [A_CRUISE_MIN, get_max_accel(0)]
 
+    # Smart Eco fork: Brake Clean by the car slows for lower speed limits ahead; Auto-Tune pauses the Power Ceiling
+    self.limit_drop = brake_clean.LimitDrop()
+    self.clean_by_car = False
+    self.auto_tuning = False
+    self.map_limits = (0.0, None)
+
     self.eco_long = None
     self.eco_state = "off"
     self.early_stop = EarlyStop()
@@ -87,6 +94,9 @@ class FrogPilotPlanner:
     self.rain_frame += 1
     if self.rain_frame % 20 == 0:  # check the rain button about once a second
       self.rain_mode = self.params.get_bool("RainMode")
+      self.clean_by_car = (self.params_memory.get("BrakeClean") or b"").startswith(b"car")
+      self.auto_tuning = self.params_memory.get_bool("AutoTuneActive")
+      self.read_map_limits()
       self.night_gap = self.night_follow_on and self.params_memory.get_bool("IsDark")
 
     # Use the stock deceleration profile to handle MTSC/VTSC more precisely
@@ -116,6 +126,9 @@ class FrogPilotPlanner:
       max_accel = get_max_accel(v_ego)
     else:
       max_accel = ACCEL_MAX
+
+    if self.limit_drop.target is not None and v_ego > self.limit_drop.target:
+      min_accel = min(min_accel, brake_clean.A_SLOW)   # slowing for the lower limit: firm enough to use the pads
 
     if self.rain_mode:
       max_accel = min(max_accel, RAIN_MAX_ACCEL)  # gentler power on wet pavement
@@ -191,13 +204,18 @@ class FrogPilotPlanner:
     # Update the max allowed speed
     self.v_cruise = self.update_v_cruise(carState, controlsState, enabled, modelData, v_cruise, v_ego)
 
+    # Brake Clean by the car: slow down for a lower speed limit ahead, on the brakes
+    drop = self.update_limit_drop(sm, enabled, carState, v_ego)
+    if drop is not None and self.boost_mps is None:   # never holds back a pass
+      self.v_cruise = min(self.v_cruise, drop)
+
     # Smart Eco (opt-in): power ceiling + highway glide. Only when openpilot controls speed in
     # normal (non-experimental) mode. Only lowers max acceleration; braking is never limited.
     self.eco_state = "off"
     if self.boost_cap is not None:
       # passing: the power cap replaces the eco caps, and nothing below holds the car back
       self.accel_limits[1] = max(self.boost_cap, self.accel_limits[0])
-    elif self.eco_long is not None and enabled and self.CP.openpilotLongitudinalControl and mpc.mode == 'acc':
+    elif self.eco_long is not None and not self.auto_tuning and enabled and self.CP.openpilotLongitudinalControl and mpc.mode == 'acc':
       pitch = 0.0
       try:
         llk = sm['liveLocationKalman']
@@ -227,6 +245,36 @@ class FrogPilotPlanner:
     sf_ok = (self.smooth_follow_on and enabled and self.CP.openpilotLongitudinalControl and mpc.mode == 'acc'
              and not carState.gasPressed and self.boost_cap is None)
     self.smooth_follow.update(sf_ok, v_ego, bool(lead.status), float(lead.dRel), float(lead.vLead), float(lead.aLeadK), mpc.t_follow)
+
+  def read_map_limits(self):
+    # Once a second, and only while it's needed
+    if not (self.clean_by_car or self.limit_drop.target is not None):
+      self.map_limits = (0.0, None)
+      return
+    try:
+      here = float(self.params_memory.get("MapSpeedLimit") or 0)
+    except ValueError:
+      here = 0.0
+    self.map_limits = (here, brake_clean.parse_next_limit(self.params_memory.get("NextMapSpeedLimit")))
+
+  def update_limit_drop(self, sm, enabled, carState, v_ego):
+    if not self.clean_by_car and self.limit_drop.target is None:
+      return None
+    here, ahead = self.map_limits
+    dist = 1e9
+    if ahead is not None:
+      ahead_v = None
+      try:
+        llk = sm['liveLocationKalman']
+        if llk.gpsOK and len(llk.positionGeodetic.value) >= 2:
+          dist = brake_clean.distance_m(float(llk.positionGeodetic.value[0]), float(llk.positionGeodetic.value[1]), ahead[0], ahead[1])
+          ahead_v = ahead[2]
+      except Exception:
+        pass
+    else:
+      ahead_v = None
+    return self.limit_drop.update(DT_MDL, self.clean_by_car, enabled and self.CP.openpilotLongitudinalControl, bool(carState.gasPressed),
+                                  v_ego, here, ahead_v, dist)
 
   def update_v_cruise(self, carState, controlsState, enabled, modelData, v_cruise, v_ego):
     # Offsets to adjust the max speed to match the cluster

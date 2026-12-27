@@ -91,6 +91,13 @@ class PhoneNotify:
       notifier.add_guide(now, kind, guides.get(kind, ""))
       changed = True
 
+    note = params_memory.get("PhoneNotifyNote", encoding="utf8")
+    if note:
+      params_memory.remove("PhoneNotifyNote")
+      if enabled and channel:
+        notifier.add_note(now, note)
+        changed = True
+
     if params_memory.get_bool("PhoneNotifyTest"):
       params_memory.put_bool("PhoneNotifyTest", False)
       notifier.add_test(now)

@@ -1118,8 +1118,8 @@ EVENTS: Dict[int, Dict[str, Union[Alert, AlertCallbackType]]] = {
 
   EventName.brakeCleanDone: {
     ET.PERMANENT: Alert(
-      "Brake maintenance completed",
-      "Regen is back to normal",
+      "Monthly brake clean complete",
+      "Ready to move forward",
       AlertStatus.normal, AlertSize.mid,
       Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 6.),
   },

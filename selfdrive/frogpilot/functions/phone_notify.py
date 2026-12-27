@@ -150,6 +150,12 @@ class Notifier:
                        "body": "Phone notifications are working. Service reminders will show up here.", "t": now})
     self.next_try = 0.0
 
+  def add_note(self, now: float, note: str) -> None:
+    """A one-time message that isn't a reminder, "title|body" (Brake Clean finished)."""
+    title, _, body = note.partition("|")
+    self.queue.append({"key": f"manual:note:{now:.0f}", "title": title, "body": body or ON_SCREEN, "t": now})
+    self.next_try = 0.0
+
   def add_guide(self, now: float, kind: str, text: str) -> None:
     if kind not in GUIDE_NAMES or not text:
       return

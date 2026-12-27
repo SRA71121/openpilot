@@ -9,6 +9,7 @@ from openpilot.selfdrive.car.gm import gmcan
 from openpilot.selfdrive.car.gm.values import CAR, DBC, CanBus, CarControllerParams, CruiseButtons, GMFlags, CC_ONLY_CAR, EV_CAR, SDGM_CAR
 from openpilot.selfdrive.controls.lib.drive_helpers import apply_deadzone
 from openpilot.selfdrive.controls.lib.vehicle_model import ACCELERATION_DUE_TO_GRAVITY
+from openpilot.selfdrive.frogpilot.functions.brake_clean import PadHandoff
 
 VisualAlert = car.CarControl.HUDControl.VisualAlert
 NetworkLocation = car.CarParams.NetworkLocation
@@ -33,10 +34,6 @@ BOLT_PAYLOAD_KG = 90.0
 BRAKE_PITCH_FACTOR_BP = [5., 10.]  # [m/s] smoothly revert to planned accel at low speeds
 BRAKE_PITCH_FACTOR_V = [0., 1.]  # [unitless in [0,1]]; don't touch
 
-# Smart Eco fork: Brake Clean Mode tuning
-CLEAN_PAD_START = 0.3   # m/s^2 of slowing below which regen still handles it (speed-holding corrections)
-CLEAN_PAD_BLEND = 0.4   # regen fades out / pads fade in over this much more slowing (fully pads by -0.7)
-CLEAN_BRAKE_STEP = 5    # max pad command change per update (~250/s): pads ease on and off instead of snapping
 
 class CarController:
   def __init__(self, dbc_name, CP, VM):
@@ -45,7 +42,7 @@ class CarController:
     self.apply_steer_last = 0
     self.apply_gas = 0
     self.apply_brake = 0
-    self.clean_brake_last = 0
+    self.pad_handoff = PadHandoff()
     self.apply_speed = 0
     self.frame = 0
     self.last_steer_frame = 0
@@ -154,9 +151,11 @@ class CarController:
           # ASCM sends max regen when not enabled
           self.apply_gas = self.params.INACTIVE_REGEN
           self.apply_brake = 0
+          self.pad_handoff.follow(self.apply_brake)
         elif near_stop and stopping and not CC.cruiseControl.resume:
           self.apply_gas = self.params.INACTIVE_REGEN
           self.apply_brake = int(min(-100 * self.CP.stopAccel, self.params.MAX_BRAKE))
+          self.pad_handoff.follow(self.apply_brake)
         else:
           # Normal operation
           # Smart Eco fork: road-load feedforward for the Bolt. GM's tables map 0 m/s^2 to coasting, so holding
@@ -179,19 +178,13 @@ class CarController:
             else:
               self.apply_gas = int(round(interp(accel if frogpilot_variables.long_pitch else cmd_accel, self.params.GAS_LOOKUP_BP, self.params.GAS_LOOKUP_V)))
             self.apply_brake = int(round(interp(brake_accel if frogpilot_variables.long_pitch else cmd_accel, self.params.BRAKE_LOOKUP_BP, self.params.BRAKE_LOOKUP_V)))
-          # Smart Eco fork: Brake Clean Mode - real slowdowns go to the friction brakes so the rotors get scrubbed
-          # (Bolts rarely use them). Small speed-holding corrections stay on regen like normal, so cruising doesn't
-          # surge; between -0.3 and -0.7 m/s^2 regen hands over smoothly to the pads, and the pad command is rate-limited.
-          if getattr(frogpilot_variables, "brake_clean", False) and self.CP.carFingerprint in EV_CAR:
-            clean_accel = brake_accel if frogpilot_variables.long_pitch else cmd_accel
-            blend = min(max((-clean_accel - CLEAN_PAD_START) / CLEAN_PAD_BLEND, 0.), 1.)
-            pad_brake = interp(clean_accel, [self.params.ACCEL_MIN, 0.], [self.params.MAX_BRAKE, 0.])
-            gas = self.apply_gas * (1. - blend) + self.params.ZERO_GAS * blend
-            brake = self.apply_brake * (1. - blend) + pad_brake * blend
-            brake = min(max(brake, self.clean_brake_last - CLEAN_BRAKE_STEP), self.clean_brake_last + CLEAN_BRAKE_STEP)
-            self.apply_gas = int(round(gas))
-            self.apply_brake = int(round(brake))
-          self.clean_brake_last = self.apply_brake
+          # Smart Eco fork: Brake Clean, when the driver picked "Let the car do it": easy slowdowns go to the brake pads
+          # instead of regen so the rotors get scrubbed. A hard stop is never touched (see brake_clean.py).
+          if self.CP.carFingerprint in EV_CAR:
+            self.apply_gas, self.apply_brake = self.pad_handoff.update(getattr(frogpilot_variables, "brake_clean", False),
+                                                                       brake_accel if frogpilot_variables.long_pitch else cmd_accel,
+                                                                       self.apply_gas, self.apply_brake, self.params.ZERO_GAS,
+                                                                       self.params.MAX_BRAKE, self.params.ACCEL_MIN)
           # Don't allow any gas above inactive regen while stopping
           # FIXME: brakes aren't applied immediately when enabling at a stop
           if stopping:

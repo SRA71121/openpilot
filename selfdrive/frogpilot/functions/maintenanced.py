@@ -16,12 +16,14 @@ import cereal.messaging as messaging
 from openpilot.common.params import Params
 from openpilot.common.realtime import Ratekeeper
 from openpilot.common.swaglog import cloudlog
+from openpilot.selfdrive.frogpilot.functions import auto_tune as at
 from openpilot.selfdrive.frogpilot.functions import maintenance as mt
+from openpilot.selfdrive.frogpilot.functions.smart_eco import read_season_bands, season_for_month, season_param_prefix, seasonal_bands
 from openpilot.selfdrive.frogpilot.functions.smart_eco_12v import current_install_t
 
 CFG_KEYS = ["MaintEnabled", "MaintTireRotInterval", "MaintTireRotCustom", "MaintCabinCustom", "MaintPressureWeeks", "MaintCabinInterval", "MaintBrakeFluidYears",
             "MaintWipersMonths", "MaintLugTorque", "MaintPressureTarget", "MaintTireMaxPsi", "MaintPlacardPsi", "MaintWindshieldMonths",
-            "WindshieldHazy"] + list(mt.ITEM_PARAM.values())
+            "WindshieldHazy", "MaintBrakeCleanMonths", "SmartEcoCruise"] + list(mt.ITEM_PARAM.values())
 
 
 def read_cfg(params):
@@ -44,6 +46,9 @@ class Maintenance:
     self.km = self.read_km()[0]
     self.cfg = read_cfg(self.params)
     self.last_pub = None
+    self.last_clean = None
+    self.tune_pub = None
+    self.toggles_flag = False
     self.started_prev = False
     self.dirty = True
     self.tick = 0
@@ -52,6 +57,44 @@ class Maintenance:
     """The distance count (car's odometer when it's there, else the comma's), and whether the service history changed."""
     self.comma_km = float(self.params.get("FrogPilotKilometers", encoding="utf8") or self.comma_km)
     return mt.sync_car(self.state, self.comma_km, mt.parse_car_odometer(self.params.get("CarOdometer", encoding="utf8")))
+
+  def step_auto_tune(self, action, now):
+    """Auto-Tune's settings side: start, stop, results, use and put back. The measuring is in smart_ecod."""
+    params, params_memory = self.params, self.params_memory
+    if self.toggles_flag:            # one second is enough for the planner to have re-read the settings
+      params_memory.put_bool("FrogPilotTogglesUpdated", False)
+      self.toggles_flag = False
+    if not action and self.tick % 5:
+      return
+    raw = params.get("AutoTuneRun", encoding="utf8")
+    run, data = at._loads(raw), at._loads(params.get("AutoTuneData", encoding="utf8"))
+    month = time.localtime(now).tm_mon
+    season = season_for_month(month)
+    old = read_season_bands(params.get_float, month)
+    temp_c, odo = self.cfg.get("outside_c"), mt.odometer(self.state, self.km)
+    temp_f = mt.c_to_f(temp_c) if temp_c is not None else None
+    if action:
+      new, bands, to = at.handle(action, run, data, now, old, season, temp_f, odo)
+      if bands:
+        prefix = season_param_prefix(to)
+        for i, (lo, hi) in enumerate(bands, start=1):
+          params.put(f"{prefix}{i}Min", f"{lo:g}")
+          params.put(f"{prefix}{i}Max", f"{hi:g}")
+        params_memory.put_bool("FrogPilotTogglesUpdated", True)
+        self.toggles_flag = True
+        old = read_season_bands(params.get_float, month)
+      if action == "start":
+        params.remove("AutoTuneData")
+        data = {}
+    else:
+      new = at.finish(run, data, now, old, seasonal_bands(season), season, temp_f, odo)
+    if new != run:
+      params.put("AutoTuneRun", json.dumps(new))
+    params_memory.put_bool("AutoTuneActive", bool(new.get("active")))
+    pub = json.dumps(at.status(new, data, old))
+    if pub != self.tune_pub:
+      params_memory.put("AutoTuneStatus", pub)
+      self.tune_pub = pub
 
   def step(self):
     params, params_memory = self.params, self.params_memory
@@ -71,8 +114,12 @@ class Maintenance:
     self.cfg["outside_c"] = self.outside.current(now)
 
     action = params_memory.get("MaintAction", encoding="utf8")
+    tune = ""
     if action:
       params_memory.remove("MaintAction")
+      if action.startswith("tune:"):
+        tune, action = action[5:], ""
+    if action:
       if mt.apply_action(self.state, action, now, self.km, self.cfg.get("outside_c")):
         self.dirty = True
         if action == "done:windshield":
@@ -81,6 +128,22 @@ class Maintenance:
           self.cfg = read_cfg(params)
           self.cfg["outside_c"] = self.outside.current(now)
         cloudlog.info(f"maintenanced: {action}")
+
+    try:
+      self.step_auto_tune(tune, now)
+    except Exception:
+      cloudlog.exception("maintenanced: auto-tune failed")
+
+    changed, finished = mt.clean_presses(self.state, params_memory.get("BrakePresses", encoding="utf8"), now, self.km)
+    self.dirty = self.dirty or changed
+    if finished:
+      params_memory.put_bool("BrakeCleanDone", True)          # the alert on the driving screen (controlsd)
+      params_memory.put("PhoneNotifyNote", "Monthly brake clean complete|" + mt.clean_text(self.state["clean_log"][-1]) + "\nReady to move forward.")
+      cloudlog.info("maintenanced: brake clean complete")
+    live = mt.clean_live(self.state, self.cfg)
+    if live != self.last_clean:
+      params_memory.put("BrakeClean", live)
+      self.last_clean = live
 
     cards = mt.reminders(self.state, self.cfg, now, self.km)
     status = mt.status(self.state, self.cfg, now, self.km)

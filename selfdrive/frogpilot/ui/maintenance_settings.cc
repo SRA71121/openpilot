@@ -312,11 +312,24 @@ FrogPilotMaintenancePanel::FrogPilotMaintenancePanel(SettingsWindow *parent) : F
     if (editTires()) sendAction("newtires:");
   });
 
-  // Brake Clean Mode: not a reminder - a 30-minute mode where openpilot does all its slowing on the friction brakes
-  cleanRow = new MaintRow(tr("Brake clean mode"), "BrakeCleanMode", this, tr("Off"));
-  cleanRow->setStatus(tr("On: cruise slows with the brake pads only. Ends after 30 min of cruise."), false);
-  addItem(cleanRow);  // shown even with reminders off - it's a mode, not a reminder
-  groups["monthly"].push_back(cleanRow);
+  // Brake Clean: about once a month, 10 presses where the real brakes did the work, by the driver or by the car
+  MaintRow *clean = addRow("brake_clean", new MaintRow(tr("Brake clean"), "MaintBrakeCleanOn", this), "monthly");
+  clean->addChoices("MaintBrakeCleanMonths", {tr("1 mo"), tr("3 mo")});
+  cleanBtn = clean->addButton(tr("Start"), true, true);   // works with the reminder off too
+  QObject::connect(cleanBtn, &QPushButton::clicked, [this]() {
+    const QJsonObject st = QJsonDocument::fromJson(QByteArray::fromStdString(paramsMemory.get("MaintStatus"))).object();
+    if (st.value("clean_running").toBool()) {
+      confirmDone(tr("Stop the brake clean that's in progress?"), tr("Stop It"), "clean:cancel");
+      return;
+    }
+    if (!params.getBool("SmartEcoCruise")) {
+      ConfirmationDialog::alert(tr("Turn on Smart Eco Cruise first (Settings, Controls). It's what counts the brake presses."), this);
+      return;
+    }
+    const QString car = tr("Let the car do it: use autopilot, it slows with the real brakes"), you = tr("I'll do it: brake a little firmer with the pedal");
+    const QString pick = MultiOptionDialog::getSelection(tr("Brake clean: who does it?"), {car, you}, "", this);
+    if (!pick.isEmpty()) sendAction(pick == car ? "clean:car" : "clean:you");
+  });
 
   heading("monthly", tr("Visibility"), true);
   MaintRow *windshield = addRow("windshield", new MaintRow(tr("Clean windshield"), "MaintWindshieldOn", this), "monthly");
@@ -650,11 +663,6 @@ void FrogPilotMaintenancePanel::refresh() {
       outsideTempLabel->setText(tr("Not read yet: drive once"));
     }
   }
-  // Brake Clean Mode switches itself off after 30 minutes: keep the switch in step
-  if (cleanRow && cleanRow->toggle && cleanRow->toggle->on != params.getBool("BrakeCleanMode")) {
-    cleanRow->toggle->togglePosition();
-    cleanRow->refreshEnabled();
-  }
   if (notifyRow) {
     if (notifyRow->toggle && notifyRow->toggle->on != params.getBool("PhoneNotify")) notifyRow->toggle->togglePosition();
     QString ns = QString::fromStdString(paramsMemory.get("PhoneNotifyStatus"));
@@ -664,6 +672,7 @@ void FrogPilotMaintenancePanel::refresh() {
     notifyTestBtn->setText(wifi ? tr("Test") : tr("Test (needs Wi-Fi)"));
   }
   const QJsonObject st = QJsonDocument::fromJson(QByteArray::fromStdString(paramsMemory.get("MaintStatus"))).object();
+  if (cleanBtn) cleanBtn->setText(st.value("clean_running").toBool() ? tr("Stop") : tr("Start"));
   if (odoBtn) odoBtn->setVisible(!st.value("odometer_car").toBool());
   QStringList due;
   for (const auto &v : st.value("due").toArray()) due << v.toString();
@@ -679,7 +688,7 @@ void FrogPilotMaintenancePanel::refresh() {
     const std::vector<std::pair<const char*, QString>> names {
       {"tire_rotation", tr("tire rotation")}, {"after_rotation", tr("lug nut check")}, {"pressure", tr("tire pressure")},
       {"monthly", tr("fluids")}, {"kit", tr("emergency kit")}, {"windshield", tr("windshield")}, {"wipers", tr("wipers")},
-      {"cabin", tr("cabin filter")}};
+      {"cabin", tr("cabin filter")}, {"brake_clean", tr("brake clean")}};
     QStringList dueNow;
     if (params.getBool("MaintEnabled")) {
       for (const auto &[k, name] : names) if (due.contains(k)) dueNow << name;

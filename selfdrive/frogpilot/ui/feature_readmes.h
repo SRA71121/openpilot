@@ -21,7 +21,7 @@ enum Readme {
   SMART_ECO, ECO_BAR, REGEN_COACH, SMOOTH_FOLLOW, PASSING_BOOST, REGEN_CURVES, HIGHWAY_GLIDE, NIGHT_GAP,
   STEER_CORRECTION, STEER_FRICTION, CURVE_CENTERING, LANE_POSITION, WAIT_AFTER_STOP,
   TURN_SIGNAL_REMINDER, HIGH_BEAM_REMINDER, FOLLOW_WARNING, WINDSHIELD_CHECK, SEATBELT_WATCH,
-  TROUBLE_CODES, PASSING_EVENTS, BOLT_EV, BATTERY_12V, MONTHLY_CHECK, PHONE_NOTIFY, MY_SETTINGS, ECO_ACCEL, CURVE_ENTRY,
+  BRAKE_CLEAN, TROUBLE_CODES, PASSING_EVENTS, BOLT_EV, BATTERY_12V, MONTHLY_CHECK, PHONE_NOTIFY, MY_SETTINGS, ECO_ACCEL, CURVE_ENTRY,
   README_COUNT
 };
 
@@ -56,6 +56,7 @@ inline QString name(Readme r) {
     case FOLLOW_WARNING: return QObject::tr("Following Too Close Reminder");
     case WINDSHIELD_CHECK: return QObject::tr("Windshield View Check");
     case SEATBELT_WATCH: return QObject::tr("Seatbelt Watch");
+    case BRAKE_CLEAN: return QObject::tr("Brake Clean");
     case TROUBLE_CODES: return QObject::tr("Trouble Codes");
     case PASSING_EVENTS: return QObject::tr("Passing Events");
     case BOLT_EV: return QObject::tr("Bolt EV (Hatchback)");
@@ -158,7 +159,15 @@ inline QString powerCeiling() {
          h("The default numbers are NOT your numbers") +
          mark("The default values came from one modified Chevy Bolt.") + " Tires, wheels, mods, weather and how you drive all "
          "change the numbers. You will need to adjust them so the limits fit your car.<br>" +
-         h("How to find your own numbers") +
+         h("Auto-Tune: let the comma find your numbers") +
+         mark("<b>Don't be an impediment to traffic. Do it safely, or don't do it.</b>") + " Never be a danger to yourself or anyone else. Highway speeds "
+         "are for highways only, always within the speed limit.<br>"
+         "Tap START on Auto-Tune, then hold each speed for about 15 seconds, any order, over as many drives as you like. 10 and 20: a neighborhood. "
+         "30: a bigger neighborhood street. 40: a city street. 50: a county road. 60: a county road or highway. 70 and up: highway only. The bottom of the "
+         "screen says what's left. You can skip any speed; it estimates the rest from the ones you did (at least 4, with one at 30 or under and one at 50 or "
+         "over). A calm day gives the best numbers. When you're parked, VIEW shows your numbers next to the old ones. Nothing changes until you tap Use "
+         "These, and RESTORE puts the old ones back. Run it once for summer and once for winter.<br>" +
+         h("Or find them by hand") +
          "1. Set your Bolt's driver display to show the <b>power meter</b> on the right side, instead of the moving green ball. "
          "That's the only way to see your actual power output while driving.<br>"
          "2. Drive normally and watch how much power it takes to hold steady at the speeds you drive most, for example 30, 45 "
@@ -363,6 +372,22 @@ inline QString otherReadme(Readme r) {
       "&bull; " + mark("Don't charge the car during a 6-Hour 12V Test,") + " or the test is canceled.<br>"
       "&bull; It's a monitoring aid, not a battery test. Use a real load test for that (see 12V Load Test Notes).<br>"
       "&bull; Off: no warnings, and the comma always shuts off on your normal timer.<br>");
+    case BRAKE_CLEAN: return page(r,
+      "Your Bolt slows with regen nearly all the time, so the brake rotors rust from lack of use. About once a month, Brake Clean gets the real "
+      "brakes working. It's done after 10 presses where the brakes did the work, not after a set time, and it picks up where it left off on your next drive.",
+      "Settings, Service, Monthly vehicle check, Brake clean. Pick 1 or 3 months, or tap Start any time. If normal driving already uses the brakes "
+      "enough, it skips the reminder.",
+      "<b>Let the car do it:</b> use autopilot. Easy slowdowns use the brakes instead of regen, and the car also slows for lower speed limits ahead, "
+      "like a 40 zone at the bottom of a 55 hill or the road after an off-ramp. Your speed limit settings stay the way you have them: no signs, no alerts. "
+      "Tap the gas to skip a slowdown.<br>"
+      "<b>I'll do it:</b> brake a little firmer than usual with the pedal. The comma only counts, it never touches the brakes. A light press "
+      "only gets regen, so it doesn't count.",
+      "&bull; Service saves the date, the mileage it started and finished at, and who did it.<br>"
+      "&bull; Hard braking always works like normal, with everything the car has.<br>"
+      "&bull; On a long hill it takes turns between the brakes and regen so the brakes stay cool.<br>"
+      "&bull; Speed limits come from the offline map. Download your area, and know that some back roads don't have a limit listed.<br>"
+      "&bull; Watch your mirror: slow down where it won't surprise the car behind you.<br>"
+      "&bull; It takes off light rust. It can't fix deep pitting.<br>");
     case MONTHLY_CHECK: return page(r,
       "Service reminders for the things that are easy to forget: fluid levels, emergency kit, tire rotation and pressure, "
       "windshield, wipers and the cabin air filter. Each one has its own switch.",

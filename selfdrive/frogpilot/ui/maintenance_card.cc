@@ -36,20 +36,21 @@ MaintenanceCard::MaintenanceCard(QWidget *parent) : QFrame(parent) {
   v->addStretch();
 
   QHBoxLayout *h = new QHBoxLayout();
-  h->setSpacing(80);
+  h->setSpacing(40);
   laterBtn = new QPushButton(tr("Got it"), this);   // hides it for good; it stays listed under Service until done
   doneBtn = new QPushButton(this);
-  laterBtn->setFixedWidth(500);
-  doneBtn->setFixedWidth(500);
+  done2Btn = new QPushButton(this);
   h->addStretch();
   h->addWidget(laterBtn);
+  h->addWidget(done2Btn);
   h->addWidget(doneBtn);
   h->addStretch();
   v->addLayout(h);
   v->addWidget(foot);
 
-  QObject::connect(laterBtn, &QPushButton::clicked, [this]() { press(false); });
-  QObject::connect(doneBtn, &QPushButton::clicked, [this]() { press(true); });
+  QObject::connect(laterBtn, &QPushButton::clicked, [this]() { press("later:" + currentId); });
+  QObject::connect(doneBtn, &QPushButton::clicked, [this]() { press(currentAction); });
+  QObject::connect(done2Btn, &QPushButton::clicked, [this]() { press(currentAction2); });
 
   setFixedSize(1400, 700);
   restyle(false);
@@ -63,11 +64,12 @@ void MaintenanceCard::restyle(bool night) {
                       "QPushButton:pressed { background-color: #555555; }";
   laterBtn->setStyleSheet(btn.arg("color: white; background-color: #464646; border: none;"));
   doneBtn->setStyleSheet(btn.arg("color: white; background-color: #36A43A; border: none;"));
+  done2Btn->setStyleSheet(btn.arg("color: white; background-color: #36A43A; border: none;"));
 }
 
-void MaintenanceCard::press(bool done) {
+void MaintenanceCard::press(const QString &action) {
   if (currentId.isEmpty()) return;
-  paramsMemory.put("MaintAction", (done ? currentAction : "later:" + currentId).toStdString());
+  paramsMemory.put("MaintAction", action.toStdString());
   pendingId = currentId;
   pendingTimer.start();
   hide();
@@ -103,6 +105,15 @@ void MaintenanceCard::updateCard(bool started, bool moving, bool night) {
   title->setText(c.value("title").toString());
   body->setText(c.value("text").toString());
   doneBtn->setText(c.value("done").toString());
+  currentAction2 = c.value("action2").toString();
+  const bool two = !currentAction2.isEmpty();
+  done2Btn->setText(c.value("done2").toString());
+  done2Btn->setVisible(two);
+  laterBtn->setText(c.contains("later") ? c.value("later").toString() : tr("Got it"));
+  laterBtn->setFixedWidth(two ? 430 : 500);
+  done2Btn->setFixedWidth(330);
+  doneBtn->setFixedWidth(two ? 430 : 500);
+  setFixedSize(1400, two ? 780 : 700);
 
   if (parentWidget()) {
     move((parentWidget()->width() - width()) / 2, (parentWidget()->height() - height()) / 2);

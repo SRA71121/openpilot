@@ -384,7 +384,26 @@ static void update_state(UIState *s) {
       scene.eco_params_frame = sm.frame;
       scene.rain_mode = Params().getBool("RainMode");  // follows the button; resets when the comma starts
       scene.rain_auto = Params("/dev/shm/params").getBool("RainModeAuto");  // turned on by the wipers
-      scene.brake_clean = Params().getBool("BrakeCleanMode");
+      // Brake Clean: "car:4" or "you:4" (who does it, presses so far). Its note only shows until it gets going.
+      Params mem("/dev/shm/params");
+      const QString clean = QString::fromStdString(mem.get("BrakeClean"));
+      scene.brake_clean = !clean.isEmpty();
+      if (!scene.started || clean.isEmpty()) {
+        scene.brake_clean_first = -1;
+        scene.brake_clean_begun = false;
+      } else {
+        const int presses = clean.section(':', 1, 1).toInt();
+        if (scene.brake_clean_first < 0) scene.brake_clean_first = presses;
+        if (clean.startsWith("car") ? sm["controlsState"].getControlsState().getEnabled() : presses > scene.brake_clean_first) {
+          scene.brake_clean_begun = true;
+        }
+      }
+      QString note = QString::fromStdString(mem.get("AutoTuneMsg"));
+      if (note.isEmpty() && scene.brake_clean && !scene.brake_clean_begun) {
+        note = clean.startsWith("car") ? QObject::tr("Brake clean in progress. Use autopilot to begin testing")
+                                       : QObject::tr("Brake clean in progress. Use the brake pedal to begin");
+      }
+      scene.bottom_note = scene.started ? note : QString();
       scene.lane_offset_btns = Params().getBool("LaneOffsetButtons");
     }
   }

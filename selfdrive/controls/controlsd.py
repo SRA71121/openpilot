@@ -166,7 +166,6 @@ class CarD:
     return actuators_output
 
 
-BRAKE_CLEAN_S = 30 * 60  # Smart Eco fork: Brake Clean Mode runs for 30 minutes
 
 
 class Controls:
@@ -209,7 +208,6 @@ class Controls:
     self.lead_departed_shown = False
     # Smart Eco fork: Brake Clean Mode (all slowing on the friction brakes while openpilot drives) - 30 min max
     self.frogpilot_variables.brake_clean = False
-    self.brake_clean_s = 0.0
     self.brake_clean_frame = 0
 
     # Smart Eco fork: lane position (on-screen arrows). Read once a second.
@@ -1412,24 +1410,15 @@ class Controls:
                                               CS.leftBlindspot, CS.rightBlindspot, lines[1].y[0], lines[2].y[0], probs[1], probs[2])
 
   def update_brake_clean(self):
-    # Checked once a second. Only time with openpilot controlling speed counts: the clock starts at the first
-    # engagement and adds up across every engagement until it reaches 30 minutes, then the mode turns itself
-    # off and shows "Brake maintenance completed". Steering-only time doesn't count. Resets when the comma shuts off.
+    # Checked once a second. "car:<presses>" means the driver picked "Let the car do it": the brake pads take the easy
+    # slowdowns while openpilot drives (carcontroller). maintenanced keeps count and ends it after 10 presses.
     self.brake_clean_frame += 1
     if self.brake_clean_frame % 100:
       return
-    on = self.params.get_bool("BrakeCleanMode")
-    if not on:
-      self.brake_clean_s = 0.0
-    else:
-      if self.enabled:
-        self.brake_clean_s += 1.0
-      if self.brake_clean_s >= BRAKE_CLEAN_S:
-        on = False
-        self.brake_clean_s = 0.0
-        self.params.put_bool("BrakeCleanMode", False)
-        self.events.add(EventName.brakeCleanDone)
-    self.frogpilot_variables.brake_clean = on
+    self.frogpilot_variables.brake_clean = (self.params_memory.get("BrakeClean") or b"").startswith(b"car")
+    if self.params_memory.get_bool("BrakeCleanDone"):
+      self.params_memory.put_bool("BrakeCleanDone", False)
+      self.events.add(EventName.brakeCleanDone)
 
   def update_turn_signal_reminder(self, CS):
     # Smart Eco fork: amber "Turn signal is still on" banner + one soft chime (see turn_signal_reminder.py)

@@ -18,13 +18,13 @@ public:
   void updateCard(bool started, bool moving, bool night);
 
 private:
-  void press(bool done);
+  void press(const QString &action);
   void restyle(bool night);
 
   QLabel *header, *title, *body;
-  QPushButton *laterBtn, *doneBtn;
+  QPushButton *laterBtn, *doneBtn, *done2Btn;   // done2Btn: a second choice, only when the card has one (Brake Clean)
   QJsonArray cards;
-  QString currentAction, currentId;
+  QString currentAction, currentAction2, currentId;
   QString pendingId;
   QElapsedTimer pendingTimer, readTimer;
   int lastNight = -1;

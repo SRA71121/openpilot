@@ -65,7 +65,7 @@ private:
   double askTireMax();   // returns 0 if cancelled
   bool acceptAbovePlacard(double psi);   // false if the driver declined
   bool editTires();      // false if the required max pressure wasn't entered
-  MaintRow *cleanRow = nullptr;
+  QPushButton *cleanBtn = nullptr;   // Brake clean: Start / Stop
   QPushButton *odoBtn = nullptr;   // hidden while the car gives its own odometer
   MaintRow *notifyRow = nullptr;
   QPushButton *notifyTestBtn = nullptr;

@@ -35,6 +35,8 @@ from openpilot.selfdrive.frogpilot.functions import smart_eco_trips as trips
 from openpilot.selfdrive.frogpilot.functions import maintenance as mt
 from openpilot.selfdrive.frogpilot.functions.rain_auto import RainAuto
 from openpilot.selfdrive.frogpilot.functions.listen_test import ListenTest
+from openpilot.selfdrive.frogpilot.functions.auto_tune import Recorder
+from openpilot.selfdrive.frogpilot.functions.brake_clean import PadCounter
 
 RATE_HZ = 20
 PARAMS_RELOAD_S = 5.0
@@ -105,6 +107,7 @@ def main():
   brake = {"p": 0.0, "t": -1.0, "paddle": False, "paddle_t": -1.0, "outside_c": None, "regen_limit": RegenLimit()}
   # Outside temperature and automatic rain mode (formerly maintenanced and raind)
   extras = {"temp": mt.OutsideTemp(params.get("OutsideTempLast", encoding="utf8")), "temp_save": 0.0, "odo": mt.CarOdometer(),
+            "pads": PadCounter(), "presses": 0, "drive_id": int(time.time()), "tune": Recorder(time.time()), "tune_msg": "", "tune_t": 0.0, "limit": 0.0,
             "listen": ListenTest(start_t), "obd_parser": None,
             "rain": RainAuto(), "rain_on": params.get_bool("RainAutoWipers"), "rain_mode": params.get_bool("RainMode"),
             "wiper": False, "wiper_t": -1e9, "light": 100.0, "frame": 0, "mem": Params("/dev/shm/params")}
@@ -129,6 +132,7 @@ def main():
     _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm, rk, trip, car_mass,
           profiles_raw, model_raw, bands, score, start_t, last_reload, hv_seen, last_checkpoint, last_t, extras)
   finally:
+    extras["mem"].put("AutoTuneMsg", "")
     if extras["listen"].active:
       extras["mem"].put_bool("ObdListen", False)
       extras["mem"].remove("ListenTestRequest")
@@ -168,6 +172,35 @@ def step_listen_test(params, ex, now, check, can_strs, parked):
     ex["listen"].active = False
     ex["mem"].put_bool("ObdListen", False)
     ex["mem"].remove("ListenTestRequest")
+
+
+def step_clean_and_tune(params, ex, now, dt, reload_now, cs, cc, pitch, alt, wheel_kw, user_p, mass_kg):
+  """Brake Clean's count and Auto-Tune's measuring. Only reads. Never allowed to stop the eco loop."""
+  try:
+    mem, tune = ex["mem"], ex["tune"]
+    cmd_brake = float(cc.actuatorsOutput.brake) if cc.longActive else 0.0
+    if ex["pads"].update(dt, cs.vEgo, user_p, cmd_brake, wheel_kw, mass_kg):
+      ex["presses"] += 1
+      mem.put("BrakePresses", json.dumps({"id": ex["drive_id"], "n": ex["presses"]}))
+
+    if reload_now:
+      tune.load(params.get("AutoTuneRun", encoding="utf8"), params.get("AutoTuneData", encoding="utf8"))
+    if tune.active and now - ex["tune_t"] >= 1.0:
+      ex["tune_t"] = now
+      try:
+        ex["limit"] = float(json.loads(mem.get("MapSpeedLimit", encoding="utf8") or "0"))
+      except (ValueError, TypeError):
+        ex["limit"] = 0.0
+    shown_v = cs.vEgoCluster if cs.vEgoCluster > 0.1 else cs.vEgo
+    if tune.update(now, dt, cs.vEgo, shown_v, cs.aEgo, pitch, alt, wheel_kw, bool(cs.brakePressed or cs.regenBraking or cmd_brake > 0),
+                   mass_kg, ex["limit"]):
+      params.put("AutoTuneData", json.dumps(tune.data))
+    msg = tune.message(now, shown_v, ex["limit"])
+    if msg != ex["tune_msg"]:
+      ex["tune_msg"] = msg
+      mem.put("AutoTuneMsg", msg)
+  except Exception:
+    cloudlog.exception("smart_ecod: brake clean / auto-tune failed")
 
 
 def update_extras(params, ex, now, start_t, updated, vl, sm):
@@ -278,6 +311,9 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
     trip.update(dt, inp.v_ego, inp.a_ego, o.drive_kw, o.target_kw, o.measured_kw, pos,
                 bool(cs.leftBlinker or cs.rightBlinker))
     score.update(dt, inp.v_ego, o.drive_kw, o.target_kw)
+    step_clean_and_tune(params, extras, now, dt, reload_now, cs, sm["carControl"], inp.pitch if pitch_valid else None,
+                        float(llk.positionGeodetic.value[2]) if pos is not None and llk.gpsOK and len(llk.positionGeodetic.value) > 2 else None,
+                        torque.kw(now) if torque is not None else None, brake["p"] if now - brake["t"] < STALE_S else 0.0, monitor.model.m)
     trip.eco_score = score.trip_score
     if now - last_checkpoint > CHECKPOINT_S:
       last_checkpoint = now

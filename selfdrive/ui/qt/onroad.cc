@@ -1695,7 +1695,7 @@ void AnnotatedCameraWidget::updateFrogPilotWidgets(QPainter &p) {
       drawLeadInfo(p);
     }
 
-    if (alwaysOnLateral || conditionalExperimental || roadNameUI) {
+    if (alwaysOnLateral || conditionalExperimental || roadNameUI || !scene.bottom_note.isEmpty()) {
       drawStatusBar(p);
     }
 
@@ -2480,6 +2480,17 @@ void AnnotatedCameraWidget::drawStatusBar(QPainter &p) {
     newStatus = QString("Always On Lateral active") + (mapOpen ? "" : ". Press the \"Cruise Control\" button to disable");
   } else if (conditionalExperimental) {
     newStatus = conditionalStatusMap[status != STATUS_DISENGAGED ? conditionalStatus : 0];
+  }
+
+  // Smart Eco fork: the Brake Clean / Auto-Tune line borrows this bar while it has something to say
+  const QString note = uiState()->scene.bottom_note;
+  if (!note.isEmpty()) {
+    p.setFont(InterFont(40, QFont::Bold));
+    p.setPen(Qt::white);
+    p.setRenderHint(QPainter::TextAntialiasing);
+    p.drawText(QRect(statusBarRect.left(), currentRect.bottom() - 50, statusBarRect.width(), 50), Qt::AlignCenter, note);
+    p.restore();
+    return;
   }
 
   // Append suffix to the status

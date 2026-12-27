@@ -11,6 +11,11 @@ until the next drive starts. Tire rotation counts down: 500, 250, 100, 50, 25, t
 import json
 import time
 
+try:
+  from openpilot.selfdrive.frogpilot.functions.brake_clean import PRESSES_NEEDED
+except ImportError:   # run on its own, outside openpilot
+  PRESSES_NEEDED = 10
+
 KM_TO_MI = 0.621371
 DAY = 86400.0
 
@@ -23,6 +28,9 @@ WIPER_MONTHS = [6, 12]
 WINDSHIELD_MONTHS = [1, 3]
 MONTHLY_DAYS = 30
 KIT_DAYS = 91
+BRAKE_CLEAN_MONTHS = [1, 3]
+CLEAN_LATER_DAYS = 7.0   # "Remind me later" on the brake clean
+CLEANS_KEPT = 24
 RECHECK_MI = 50.0
 OUTSIDE_TEMP_ADDR = 0x3FC   # outside air temperature on bus 0: byte 3, raw / 2 - 40 = deg C (matches the dash within ~1 C)
 OUTSIDE_TEMP_MAX_AGE = 12 * 3600   # an older reading is too stale to compare against
@@ -35,7 +43,7 @@ ATM_PSI = 14.7
 COUNTDOWN_MI = [500, 250, 100, 50, 25, 0]
 
 FILTERS_KEPT = 20
-TIME_ITEMS = ("pressure", "monthly", "cabin", "brake_fluid", "wipers", "kit", "windshield")
+TIME_ITEMS = ("pressure", "monthly", "cabin", "brake_fluid", "wipers", "kit", "windshield", "brake_clean")
 ALL_ITEMS = ("tire_rotation", "after_rotation") + TIME_ITEMS
 
 # param that turns each item's reminders on/off
@@ -43,6 +51,7 @@ ITEM_PARAM = {
   "tire_rotation": "MaintTireRotOn", "after_rotation": "MaintAfterRotOn", "pressure": "MaintPressureOn",
   "monthly": "MaintMonthlyOn", "cabin": "MaintCabinOn", "brake_fluid": "MaintBrakeFluidOn",
   "wipers": "MaintWipersOn", "kit": "MaintKitOn", "windshield": "MaintWindshieldOn",
+  "brake_clean": "MaintBrakeCleanOn",
 }
 OFF_BY_DEFAULT = ("windshield",)   # the scheduled windshield reminder is opt-in
 
@@ -92,6 +101,8 @@ def config_from(cfg):
     "pressure_days": pressure_days(),
     "cabin_mi": _custom(cfg, "MaintCabinInterval", CABIN_INTERVALS_MI, 1, "MaintCabinCustom"),
     "brake_days": _idx(cfg, "MaintBrakeFluidYears", BRAKE_FLUID_YEARS, 1) * 365,
+    "clean_days": _idx(cfg, "MaintBrakeCleanMonths", BRAKE_CLEAN_MONTHS, 0) * 30,
+    "can_clean": on("SmartEcoCruise"),   # the presses are counted by Smart Eco
     "wiper_days": _idx(cfg, "MaintWipersMonths", WIPER_MONTHS, 0) * 30,
     "torque": num("MaintLugTorque", 100),
     "psi": num("MaintPressureTarget", 38),
@@ -388,7 +399,19 @@ def apply_action(s, action, now, km, temp_c=None):
   if not action or ":" not in action:
     return False
   kind, _, arg = action.partition(":")
+  if kind == "clean":
+    if arg in ("car", "you"):
+      c = s.get("clean")
+      s["clean"] = {**c, "mode": arg} if c else {"mode": arg, "n": 0, "t0": now, "mi0": odometer(s, km)}
+    elif arg == "cancel" and s.get("clean"):
+      s["clean"] = None
+    else:
+      return False
+    return True
   arg, _, value = arg.partition(":")   # done:pressure:<psi set, cold>
+  if kind == "later" and arg == "brake_clean":   # comes back in a week
+    s["items"]["brake_clean"]["later"] = now
+    return True
   if kind == "later":
     if arg not in s["snoozed"]:
       s["snoozed"].append(arg)
@@ -466,6 +489,61 @@ def apply_action(s, action, now, km, temp_c=None):
     s["loadtests"] = s["loadtests"][-LOADTESTS_KEPT:]
     return True
   return False
+
+
+# ---- Brake Clean (Dec 27 2026, Stephen's idea; see brake_clean.py) ----
+CLEAN_BY = {"car": "by the car", "you": "by you", "own": "from normal driving"}
+
+
+def clean_text(e):
+  """One finished clean: when, the mileage it started and finished at, and who did it."""
+  a, b = time.localtime(e["t0"]), time.localtime(e["t"])
+  day = lambda d: f"{time.strftime('%b', d)} {d.tm_mday}"   # noqa: E731
+  days = day(b) if (a.tm_year, a.tm_yday) == (b.tm_year, b.tm_yday) or e["by"] == "own" else f"{day(a)} to {day(b)}"
+  mi = ""
+  if e.get("mi") is not None:
+    same = e["by"] == "own" or e.get("mi0") is None or round(e["mi0"]) == round(e["mi"])
+    mi = f" at {e['mi']:,.0f} mi" if same else f", {e['mi0']:,.0f} to {e['mi']:,.0f} mi"
+  return f"{days}{mi} \u00B7 {CLEAN_BY[e['by']]}"
+
+
+def clean_presses(s, raw, now, km):
+  """Take in presses counted by smart_ecod ({"id": drive, "n": presses this drive}). Returns (state changed, clean just finished)."""
+  try:
+    d = json.loads(raw) if raw else None
+    drive, n = d["id"], int(d["n"])
+  except (ValueError, TypeError, KeyError):
+    return False, False
+  pads = s.setdefault("pads", {"id": None, "n": 0, "own": 0, "t0": now})
+  new = n - pads["n"] if drive == pads["id"] else n
+  if new <= 0:
+    if drive != pads["id"]:
+      pads.update({"id": drive, "n": n})
+      return True, False
+    return False, False
+  pads.update({"id": drive, "n": n})
+  c = s.get("clean")
+  if c:
+    c["n"] += new
+    if c["n"] < PRESSES_NEEDED:
+      return True, False
+    entry = {"by": c["mode"], "t0": c["t0"], "mi0": c["mi0"]}
+  else:                 # not cleaning: normal driving that uses the brakes this much doesn't need a reminder
+    pads["own"] += new
+    if pads["own"] < PRESSES_NEEDED:
+      return True, False
+    entry = {"by": "own", "t0": pads["t0"], "mi0": None}
+  s["clean"] = None
+  s["clean_log"] = (s.get("clean_log") or [])[-(CLEANS_KEPT - 1):] + [{**entry, "t": now, "mi": odometer(s, km)}]
+  s["items"]["brake_clean"].update({"t": now, "km": km, "later": None})
+  pads.update({"own": 0, "t0": now})
+  return True, c is not None
+
+
+def clean_live(s, cfg):
+  """What everything else on the car sees: "" or "car:4" / "you:4"."""
+  c = s.get("clean")
+  return f"{c['mode']}:{c['n']}" if c and cfg.get("can_clean", True) else ""
 
 
 def new_drive(s):
@@ -567,6 +645,15 @@ def reminders(s, cfg, now, km):
     add("cabin", "Cabin air filter due", f"Every {cfg['cabin_mi']:,} mi or 2 years. A clogged filter weakens the defroster.",
         "Replaced", "done:cabin")
   # (brake fluid replacement reminder removed: the brake fluid level is part of the monthly vehicle check)
+  later = s["items"]["brake_clean"].get("later")
+  if cfg.get("can_clean") and not s.get("clean") and _days_left(s, "brake_clean", cfg["clean_days"], now) <= 0 and \
+     not (later and 0 <= now - later < CLEAN_LATER_DAYS * DAY):
+    add("brake_clean", "Time for a brake clean",
+        "You've been driving so efficiently that your brakes have barely been used. A brake clean helps keep the rotors free "
+        "of rust and the brakes from seizing.\n\nLet the car do it: use autopilot, and it slows with the real brakes.\n"
+        "I'll do it: use the brake pedal a little firmer than usual.", "Let the car do it", "clean:car")
+    if out and out[-1]["id"] == "brake_clean":
+      out[-1].update({"done2": "I'll do it", "action2": "clean:you", "later": "Remind me later"})
   if _days_left(s, "wipers", cfg["wiper_days"], now) <= 0:
     add("wipers", "Check your wiper blades", "Streaks or chatter mean it's time for new ones.", "Checked", "done:wipers")
   if not cfg.get("hazy") and _days_left(s, "windshield", cfg["windshield_days"], now) <= 0:
@@ -636,6 +723,21 @@ def status(s, cfg, now, km):
   st["cabin"] = "\n".join([st["cabin"]] + cabin_lines(s, km))
   st["wipers"] = days("wipers", cfg["wiper_days"])
   st["kit"] = days("kit", KIT_DAYS)
+  c = s.get("clean")
+  st["clean_running"] = bool(c)
+  if not cfg.get("can_clean"):
+    st["brake_clean"] = "Needs Smart Eco Cruise turned on"
+  elif c:
+    st["brake_clean"] = (f"In progress \u00B7 {c['n']} of {PRESSES_NEEDED} \u00B7 " +
+                         ("use autopilot, the car does it" if c["mode"] == "car" else "use the brake pedal a little firmer than usual") +
+                         (f"\nStarted at {c['mi0']:,.0f} mi" if c.get("mi0") is not None else ""))
+  else:
+    st["brake_clean"] = days("brake_clean", cfg["clean_days"])
+  log = s.get("clean_log") or []
+  if log:
+    st["brake_clean"] += "\nLast: " + clean_text(log[-1])
+    if len(log) > 1:
+      st["brake_clean"] += "\nBefore: " + clean_text(log[-2])
   st["windshield"] = "Looks hazy" if cfg.get("hazy") else days("windshield", cfg["windshield_days"])
   tires = s.get("tires")
   if tires:

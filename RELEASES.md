@@ -1,5 +1,9 @@
-Smart Eco Cruise (Dec 26, 2026)
+Smart Eco Cruise (Dec 27, 2026)
 ========================
+* Brake Clean: now about once a month, and done after 10 real brake presses instead of 30 minutes. You do it, or let the car do it
+* Brake Clean by the car: also slows for lower speed limits ahead, with your speed limit settings left off. Saves the date and mileage
+* Brake Clean: fixed a hard stop building up brake pressure too slowly while the old mode was on. Hard braking is always normal now
+* Auto-Tune (Power Ceiling): hold a few steady speeds and the comma works out the numbers for your car. You choose whether to use them
 * Move Over: starts back to center as soon as the time is up, about 6 inches a second (was hanging on, then 2)
 * Move Over: easier to hold over on purpose. Steering around something quickly, braking, or steering back does nothing
 * Move Over: won't start with the turn signal on or coming out of a turn, and follows gentle bends while holding

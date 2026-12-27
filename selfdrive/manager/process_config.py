@@ -58,7 +58,9 @@ def allow_logging(started, params, params_memory, CP: car.CarParams) -> bool:
   return allow_logging and logging(started, params, params_memory, CP)
 
 def osm(started, params, params_memory, CP: car.CarParams) -> bool:
-  return params_memory.get_bool("RoadNameUI") or params_memory.get_bool("SpeedLimitController")
+  # Smart Eco fork: Brake Clean (car) slows for lower limits ahead, and Auto-Tune only asks for speeds the road allows
+  return params_memory.get_bool("RoadNameUI") or params_memory.get_bool("SpeedLimitController") or \
+         params_memory.get_bool("AutoTuneActive") or (params_memory.get("BrakeClean") or b"").startswith(b"car")
 
 def smart_eco(started, params, params_memory, CP: car.CarParams) -> bool:
   return started and params.get_bool("SmartEcoCruise")

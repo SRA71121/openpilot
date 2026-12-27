@@ -58,6 +58,13 @@ private:
   QString subParentOwner;   // which section a sub-section returns to when closed ("reminders" or the speed limit controller)
   std::vector<FrogPilotDualParamControl*> smartEcoBandRows;
   std::vector<QWidget*> smartEcoBandHeaders;
+  std::vector<FrogPilotParamValueControl*> smartEcoBandValues;
+  // Smart Eco fork: Auto-Tune (measured in smart_ecod, results from maintenanced)
+  QLabel *autoTuneStatus = nullptr;
+  ButtonControl *autoTuneButton = nullptr, *autoTuneResults = nullptr, *autoTuneRestore = nullptr;
+  void addAutoTune();
+  void refreshAutoTune();
+  void autoTuneAction(const QString &action);
   // Smart Eco fork: the season that's "Not in use" is grayed out; tap its red "Not in use" 3 times quickly to unlock
   std::vector<FrogPilotDualParamControl*> smartEcoInactiveRows;
   std::vector<FrogPilotParamValueControl*> smartEcoInactiveValues;   // locked at the button level too

@@ -291,7 +291,10 @@ typedef struct UIScene {
   QString seatbelt_driver_name, seatbelt_passenger_name;
   int high_beam_reminder = 0;          // Smart Eco fork: 1 day, 2 night nudge, 3 night vehicle ahead
   bool turn_signal_still_on = false;   // Smart Eco fork: amber "Turn signal is still on" banner   // Smart Eco fork: Passing Boost blind-spot emergency (red + yellow banners)
-  bool brake_clean = false;
+  bool brake_clean = false;            // Smart Eco fork: Brake Clean in progress (tag under the speed box)
+  QString bottom_note;                 // Smart Eco fork: Brake Clean / Auto-Tune line at the bottom, empty = none
+  int brake_clean_first = -1;          // presses when this drive started ("I'll do it")
+  bool brake_clean_begun = false;      // engaged or braked once this drive: the note is done
   bool lane_offset_btns = false;  // Smart Eco fork: show the lane position arrows
   // smoothed (~10 s) values for the eco bar; the shown copies refresh once a second
   float eco_score_avg = -1.0f, eco_kw_avg = 0.0f, eco_mph_avg = 0.0f;

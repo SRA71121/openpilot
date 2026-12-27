@@ -140,6 +140,28 @@ FrogPilotVehiclesPanel::FrogPilotVehiclesPanel(SettingsWindow *parent) : FrogPil
   });
   addItem(lastCodesButton);
 
+  // Smart Eco fork: one-tap test, does the car give up its battery charge level and capacity (pack_test.py)
+  ButtonControl *packTestButton = new ButtonControl(tr("Battery Charge Test"), tr("TEST"),
+    tr("Asks the car for its big battery's charge level and capacity the next time you turn the car on. It only reads, and it "
+       "runs before openpilot is ready, adding a few seconds to startup that one time."));
+  QObject::connect(packTestButton, &ButtonControl::clicked, [this]() {
+    params.putBool("PackTestRequest", true);
+    ConfirmationDialog::alert(tr("The test runs the next time you turn the car on. See 'Last Battery Charge Test' after that."), this);
+  });
+  addItem(packTestButton);
+
+  ButtonControl *lastPackTestButton = new ButtonControl(tr("Last Battery Charge Test"), tr("VIEW"), "");
+  QObject::connect(lastPackTestButton, &ButtonControl::clicked, [this]() {
+    QString report = QString::fromStdString(params.get("PackTestReport"));
+    if (params.getBool("PackTestRequest")) {
+      report = tr("The test hasn't run yet. Turn the car off, then back on.");
+    } else if (report.isEmpty()) {
+      report = tr("No test yet. Tap TEST, then turn the car off and back on.");
+    }
+    ConfirmationDialog::rich(report.toHtmlEscaped().replace("\n", "<br>"), this);
+  });
+  addItem(lastPackTestButton);
+
   // Smart Eco fork: Passing Boost event notes (kept on the comma only; newest first)
   ButtonControl *passingEventsButton = new ButtonControl(tr("Passing Events"), tr("VIEW"),
     tr("Notes saved when a car you were passing sped up alongside you during Passing Boost: when and where, speeds before "

@@ -10,6 +10,7 @@ Smart Eco Cruise (Dec 26, 2026)
 * Battery Type switch (Settings, Service, 12V): Lead-acid or LiFePO4 sets the low warning and what counts as charging
 * 12V Correction: type what a meter reads on the battery and the comma's 12V warnings and tests match it
 * 12V load test: enter the rated and measured amps to see the true percentage. Results are kept with each battery
+* Battery Charge Test (Settings, Vehicle): asks the car for its battery's charge level and capacity, once, at the next start
 * Update safety net: if an update won't compile twice in a row, the comma goes back to the last working version by itself
 * Ghost Lane: not fixed yet. Leave it off for now.
 * Only install updates that say smart-eco-cruise. First boot after an update compiles for 10-20 minutes.

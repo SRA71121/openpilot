@@ -2130,7 +2130,8 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
     p.setBrush(QColor(0x5A, 0x63, 0x6D));
     p.drawRect(QRect(cx - 2, full.top(), 4, barH));
     if (rw == 0 && s.eco_regen_kw_shown >= 1.0f) {
-      // big enough to read at a glance: the digits fill most of the bar's height, with a thin black outline
+      // big enough to read at a glance: the digits fill most of the bar's height. Dec 27: the outline pulses blue on the
+      // battery icon's beat (faster with stronger regen), and stays dark blue at its dimmest so the digits read on the green
       const QFont f = InterFont(62, QFont::ExtraBold);
       const QFontMetrics fm(f);
       QPainterPath path;
@@ -2139,7 +2140,8 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
       const int tx = ecoMotorCx > 0 ? ecoMotorCx - fm.horizontalAdvance(regen_txt) / 2 : cx + 18;
       path.addText(tx, full.center().y() + fm.capHeight() / 2.0, f, regen_txt);
       p.setBrush(Qt::NoBrush);
-      p.setPen(QPen(Qt::black, 6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      const QColor edge(8 + int(22 * pulse), 40 + int(80 * pulse), 120 + int(135 * pulse));
+      p.setPen(QPen(edge, 7.0 + 4.0 * pulse, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
       p.drawPath(path);
       p.setPen(Qt::NoPen);
       p.setBrush(QColor(0x39, 0xFF, 0x14));

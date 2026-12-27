@@ -206,7 +206,8 @@ inline QString otherReadme(Readme r) {
       "&bull; The ECO score is a running average, so it reacts over a few seconds, not instantly.<br>");
     case REGEN_COACH: return page(r,
       "While you slow down, the bottom edge of the screen shows how you're stopping: green from the left means regen (the motor "
-      "braking and charging the battery); red picking up where the green ends means the friction brakes are working.",
+      "braking and charging the battery); red picking up where the green ends means the friction brakes are working. The number is how much power the motor is putting back, "
+      "and its blue edge pulses faster the more you make.",
       eco + "Regen Coach.",
       "Keep it green: start slowing earlier and more gently so regen does the work.",
       "&bull; Below about 5 mph the car always finishes the stop on the friction brakes, so a little red right at a stop is normal.<br>");

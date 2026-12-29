@@ -1,5 +1,6 @@
 Smart Eco Cruise (Dec 28, 2026)
 ========================
+* Battery Gauge: the car's real charge percentage and the miles left, in the lower left corner. Miles are based on your own driving
 * Regen and brakes: new bottom strip. Regen runs from the center to the left with a blue current into the battery, brakes run to the right
 * Tire pressure: read from the car. Warns if a tire is still low after 3 miles, or above your safe range when cold
 * Tire pressure: adding air is logged by itself, with the date, time, mileage and outside temperature

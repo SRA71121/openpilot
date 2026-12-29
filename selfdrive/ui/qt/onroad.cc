@@ -1702,8 +1702,10 @@ void AnnotatedCameraWidget::updateFrogPilotWidgets(QPainter &p) {
     if (scene.smart_eco_score_ui && scene.eco_alive && scene.eco_score >= 0) {
       drawEcoScore(p);
     }
-    if (scene.eco_regen_coach && scene.eco_alive && scene.eco_coach_frame > 0 && uiState()->sm->frame - scene.eco_coach_frame < 2 * UI_FREQ) {
-      drawRegenCoach(p);
+    const bool slowing = scene.eco_regen_coach && scene.eco_alive && scene.eco_coach_frame > 0 &&
+                         uiState()->sm->frame - scene.eco_coach_frame < 2 * UI_FREQ;
+    if (slowing || batteryShown()) {
+      drawRegenCoach(p, slowing);
     }
     // Seatbelt Watch takes the top spot (drawn below); the turn signal and high beam banners wait until it's gone
     if (scene.seatbelt_seats.isEmpty()) {
@@ -1969,7 +1971,7 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
   const int scoreW = nWide == 0 ? 420 : 340, wideW = 620;
   const int h = 104;
   const int w = (showScore ? scoreW : 0) + nWide * wideW;
-  const bool statusBar = alwaysOnLateral || conditionalExperimental || roadNameUI;
+  const bool statusBar = alwaysOnLateral || conditionalExperimental || roadNameUI || batteryShown();
   int x = UI_BORDER_SIZE + btn_size + 40 + (onroadAdjustableProfiles ? 250 : 0) + (statusBar ? 25 : 0);
   if (rightHandDM) x = width() - x - w;
   const int y = height() - h - (statusBar ? 60 : 25);
@@ -2048,12 +2050,13 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
   p.restore();
 }
 
-void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
+void AnnotatedCameraWidget::drawRegenCoach(QPainter &p, bool slowing) {
   // Smart Eco fork: the bottom strip while slowing down (Stephen's design, Dec 28 2026).
   // Regen: green runs from the center to the left, farther with stronger regen, with "Regen" and the kW in the center. A blue
   // current flows along the bottom edge into the battery at the far left.
   // Friction brakes: red runs from the center to the right, farther with more pressure, and the center says "Brakes".
   // The two overlap for as long as the car uses both. Nothing here pulses.
+  // The battery, its charge and the miles left stay up the whole drive; the rest only while slowing.
   const UIScene &s = uiState()->scene;
 
   static QElapsedTimer clock;
@@ -2063,8 +2066,8 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
   const double dt = std::min(since, 0.1);
   t = std::fmod(t + dt, 3600.0);
   const double ease = 1.0 - std::exp(-dt / 0.12);
-  const bool braking = s.eco_brake_p > 2.0f;
-  regen += (std::clamp(double(s.eco_regen_frac), 0.0, 1.0) - regen) * ease;
+  const bool braking = slowing && s.eco_brake_p > 2.0f;
+  regen += ((slowing ? std::clamp(double(s.eco_regen_frac), 0.0, 1.0) : 0.0) - regen) * ease;
   brake += ((braking ? std::clamp(s.eco_brake_p / 60.0, 0.06, 1.0) : 0.0) - brake) * ease;
 
   p.save();
@@ -2076,16 +2079,18 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
   const QColor green(0x39, 0xFF, 0x14), edge(0x0B, 0x1A, 0x10);
 
   p.setPen(Qt::NoPen);
-  p.setBrush(QColor(0x2A, 0x2F, 0x35));
-  p.drawRect(full);
+  if (slowing) {
+    p.setBrush(QColor(0x2A, 0x2F, 0x35));
+    p.drawRect(full);
+  }
 
   const double greenRight = cx - gap;
-  const double gw = regen > 0.02 ? (greenRight - left) * regen : 0.0;
+  const double gw = slowing && regen > 0.02 ? (greenRight - left) * regen : 0.0;
   if (gw > 0) {
     p.setBrush(green);
     p.drawRect(QRectF(greenRight - gw, top, gw, barH));
   }
-  if (brake > 0.01) {
+  if (slowing && brake > 0.01) {
     p.setBrush(QColor(0xFF, 0x2D, 0x2D));
     p.drawRect(QRectF(cx + gap, top, (left + full.width() - cx - gap) * brake, barH));
   }
@@ -2106,7 +2111,7 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
   };
 
   // the current: a jagged line drawn three times, dark to bright
-  const double feeding = std::clamp(regen / 0.15, 0.0, 1.0);   // fades in and out with regen
+  const double feeding = slowing ? std::clamp(regen / 0.15, 0.0, 1.0) : 0.0;   // fades in and out with regen
   const double flow = t * 430.0;
   auto jag = [](double n) {   // steady random -0.5 to 0.5 for each point, so the shape travels instead of flickering
     const double v = std::sin(n * 127.1 + 311.7) * 43758.5453;
@@ -2122,7 +2127,7 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
     }
   };
 
-  // The charge level isn't known yet (eco_soc < 0): the battery shows a bolt instead of a level, and no miles
+  // The car didn't give its charge level (eco_soc < 0): the battery shows a bolt instead of a level, and no miles
   const double soc = s.eco_soc;
   const bool known = soc >= 0.0;
   const int pct = known ? std::clamp(int(std::round(soc)), 0, 100) : -1;
@@ -2234,7 +2239,7 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
     p.drawArc(QRectF(c.x() - 22, c.y() - 22, 44, 44), int(134 * 16), int(92 * 16));
     p.drawLine(QPointF(c.x(), c.y() - 7.5), QPointF(c.x(), c.y() + 1.5));
     p.drawPoint(QPointF(c.x(), c.y() + 7.5));
-  } else if (s.eco_regen_kw_shown >= 1.0f && regen > 0.02) {
+  } else if (slowing && s.eco_regen_kw_shown >= 1.0f && regen > 0.02) {
     drawWords(tr("Regen %1 kW").arg(qRound(s.eco_regen_kw_shown)), cx, top + 38, 48, QFont::ExtraBold, green, QColor(0x0B, 0x2A, 0x04), 9, true);
   }
   p.restore();
@@ -2546,13 +2551,21 @@ void AnnotatedCameraWidget::drawStatusBar(QPainter &p) {
     newStatus = conditionalStatusMap[status != STATUS_DISENGAGED ? conditionalStatus : 0];
   }
 
+  // Smart Eco fork: the battery and miles left sit at the left end. Text stays centered on the screen when it fits beside
+  // them, and moves over when it's too long.
+  auto textArea = [&](const QString &text) {
+    constexpr int batteryW = 420;
+    const bool tight = batteryShown() && QFontMetrics(InterFont(40, QFont::Bold)).horizontalAdvance(text) > statusBarRect.width() - 2 * batteryW;
+    return tight ? statusBarRect.adjusted(batteryW, 0, -20, 0) : statusBarRect;
+  };
+
   // Smart Eco fork: the Brake Clean / Auto-Tune line borrows this bar while it has something to say
   const QString note = uiState()->scene.bottom_note;
   if (!note.isEmpty()) {
     p.setFont(InterFont(40, QFont::Bold));
     p.setPen(Qt::white);
     p.setRenderHint(QPainter::TextAntialiasing);
-    p.drawText(QRect(statusBarRect.left(), currentRect.bottom() - 50, statusBarRect.width(), 50), Qt::AlignCenter, note);
+    p.drawText(QRect(textArea(note).left(), currentRect.bottom() - 50, textArea(note).width(), 50), Qt::AlignCenter, note);
     p.restore();
     return;
   }
@@ -2600,14 +2613,14 @@ void AnnotatedCameraWidget::drawStatusBar(QPainter &p) {
 
   // Draw the status text
   p.setOpacity(statusTextOpacity);
-  QRect textRect = p.fontMetrics().boundingRect(statusBarRect, Qt::AlignCenter | Qt::TextWordWrap, newStatus);
+  QRect textRect = p.fontMetrics().boundingRect(textArea(newStatus), Qt::AlignCenter | Qt::TextWordWrap, newStatus);
   textRect.moveBottom(statusBarRect.bottom() - 50);
   p.drawText(textRect, Qt::AlignCenter | Qt::TextWordWrap, newStatus);
 
   // Draw the road name with the calculated opacity
   if (!roadName.isEmpty()) {
     p.setOpacity(roadNameOpacity);
-    textRect = p.fontMetrics().boundingRect(statusBarRect, Qt::AlignCenter | Qt::TextWordWrap, roadName);
+    textRect = p.fontMetrics().boundingRect(textArea(roadName), Qt::AlignCenter | Qt::TextWordWrap, roadName);
     textRect.moveBottom(statusBarRect.bottom() - 50);
     p.drawText(textRect, Qt::AlignCenter | Qt::TextWordWrap, roadName);
   }

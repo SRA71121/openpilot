@@ -319,6 +319,8 @@ static void update_state(UIState *s) {
     scene.eco_regen_frac = eco.getRegenFrac();
     scene.eco_brake_p = eco.getBrakePressure();
     scene.eco_regen_limited = eco.getRegenLimited();
+    scene.eco_soc = scene.eco_battery ? eco.getBatteryPct() : -1.0f;
+    scene.eco_miles_left = eco.getMilesLeft();
     if (scene.eco_regen_frac > 0.08f || scene.eco_brake_p > 2.0f || scene.eco_regen_limited > 0) {
       scene.eco_coach_frame = sm.frame;  // keep the regen coach up ~2 s after braking ends
     }
@@ -535,6 +537,7 @@ void ui_update_frogpilot_params(UIState *s) {
   scene.eco_regen_coach = params.getBool("SmartEcoCruise") && params.getBool("SmartEcoRegenCoach");
   scene.eco_show_score = params.getBool("SmartEcoShowScore");
   scene.eco_show_motor = params.getBool("SmartEcoShowMotor");
+  scene.eco_battery = params.getBool("SmartEcoCruise") && params.getBool("SmartEcoBattery");
   scene.eco_show_eff = params.getBool("SmartEcoShowEfficiency");
 
   bool custom_theme = params.getBool("CustomTheme");

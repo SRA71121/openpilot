@@ -4,6 +4,7 @@ Same rules as car_codes.py: runs once, only when asked, inside the fingerprintin
 diagnostic-only mode. Read requests only (UDS 0x22). The requests and formulas come from OVMS's 2017-18 Bolt support
 (vehicle_boltev.cpp), so on a 2022 every number is unproven until it's checked against the car; the raw bytes are kept for that.
 """
+import json
 import time
 
 TX_ADDR = 0x7E4            # battery system, answers on 0x7EC
@@ -86,5 +87,30 @@ def run_requested_test(params, logcan, sendcan, set_obd_multiplexing, query_clas
     except Exception as e:
       result = {"time": time.time(), "error": f"{type(e).__name__}: {e}"[:160]}
     params.put("PackTestReport", format_report(result))
+  except Exception:
+    pass
+
+
+def run_start_read(params, params_memory, logcan, sendcan, set_obd_multiplexing, query_class=None) -> None:
+  """Charge level, capacity and battery temperature at every start, for the battery on the driving screen (charge_gauge.py).
+  Same window and rules as the test above. One short try each, on the OBD2 port that answered on Dec 28; if the first doesn't
+  answer, the rest aren't asked, so a silent car costs about 0.2 s. Never raises."""
+  try:
+    params_memory.remove("PackStart")
+    if not params.get_bool("SmartEcoCruise"):
+      return
+    if query_class is None:
+      from openpilot.selfdrive.car.isotp_parallel_query import IsoTpParallelQuery as query_class
+    set_obd_multiplexing(params, True)
+    got = {}
+    for pid in (CHARGE, CAPACITY, TEMP):
+      did = pid.to_bytes(2, "big")
+      q = query_class(sendcan, logcan, BUSES[0], [TX_ADDR], [b"\x22" + did], [b"\x62" + did], response_pending_timeout=0.3)
+      for payload in q.get_data(0.2, total_timeout=0.5).values():
+        got[pid] = decode(pid, bytes(payload))
+      if got.get(CHARGE) is None:
+        return
+    now = time.time()
+    params_memory.put("PackStart", json.dumps({"id": f"{now:.1f}", "soc": round(got[CHARGE], 1), "ah": got.get(CAPACITY), "temp_c": got.get(TEMP)}))
   except Exception:
     pass

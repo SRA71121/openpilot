@@ -56,13 +56,17 @@
     </div>
   </div>
 
-  {% if trip.odo_start is not none or trip.v_start is not none or trip.v_end is not none %}
+  {% if trip.odo_start is not none or trip.v_start is not none or trip.v_end is not none or trip.soc_start is not none %}
   <div class="card">
     <h2>Mileage and battery</h2>
     <div class="stats">
       {% if trip.odo_start is not none and trip.odo_end is not none %}
       <div class="stat"><div class="v">{{ '{:,.0f}'.format(trip.odo_start) }}</div><div class="l">miles at the start</div></div>
       <div class="stat"><div class="v">{{ '{:,.0f}'.format(trip.odo_end) }}</div><div class="l">miles at the end</div></div>
+      {% endif %}
+      {% if trip.soc_start is not none and trip.soc_end is not none %}
+      <div class="stat"><div class="v">{{ '%.0f' % trip.soc_start }}%</div><div class="l">charge at the start</div></div>
+      <div class="stat"><div class="v">{{ '%.0f' % trip.soc_end }}%</div><div class="l">charge at the end</div></div>
       {% endif %}
       {% if trip.v_start is not none %}<div class="stat"><div class="v">{{ '%.0f' % trip.v_start }} V</div><div class="l">before leaving</div></div>{% endif %}
       {% if trip.v_end is not none %}<div class="stat"><div class="v">{{ '%.0f' % trip.v_end }} V</div><div class="l">on arrival, still settling</div></div>{% endif %}

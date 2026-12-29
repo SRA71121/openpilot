@@ -269,7 +269,8 @@ typedef struct UIScene {
   bool eco_detail = false;
   bool eco_regen_coach = true;
   float eco_regen_frac = 0.0f, eco_brake_p = 0.0f;
-  float eco_soc = -1.0f, eco_miles_left = -1.0f;   // battery charge (0-100) and miles left, -1 = not known; nothing sets them yet
+  float eco_soc = -1.0f, eco_miles_left = -1.0f;   // battery charge (0-100) and miles left, -1 = not known
+  bool eco_battery = true;                         // Battery Gauge setting
   int eco_regen_limited = 0;   // 1 battery full, 2 battery cold (regen held low while the driver asks for more)
   uint64_t eco_coach_frame = 0;
   bool eco_show_score = true, eco_show_motor = true, eco_show_eff = true;

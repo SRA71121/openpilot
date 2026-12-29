@@ -6,6 +6,8 @@ The Listening Test (Dec 28) heard the port 60 of 60 seconds in Park. It isn't le
 needs, and it keeps the comma's load down.
   start  after the car turns on, before leaving: cold tires, rested battery voltage
   warm   after 3 miles (again at 4, 6 and 10 if nothing came through): tires that should have warmed up by now
+  power  every 2 minutes after that, 3 s: what the heater and electronics are drawing, for the charge level. Only if the
+         warm listen heard the battery while driving, and it stops for good after two quiet tries
   park   each time the car is put in Park after a drive: battery voltage on arrival
 Only the third CAN connection moves; steering and the camera are on the other two. Still, it never starts while openpilot is
 controlling speed.
@@ -13,6 +15,9 @@ controlling speed.
 START_S = 12.0           # after smart_ecod starts, so the car's own startup is over
 WINDOW_S = 25.0          # longest listen
 PARK_S = 8.0
+POWER_S = 3.0
+POWER_EVERY_S = 120.0
+POWER_N = 20             # battery readings that count as heard
 TIRE_SETTLE = 2          # tire messages wanted before a window can end
 VOLT_N = 40              # battery readings wanted (about 2 s of them)
 WARM_MI = (3.0, 4.0, 6.0, 10.0)
@@ -27,18 +32,21 @@ class CarListen:
     self.t0 = 0.0
     self.start_done = False
     self.warm_i = 0
+    self.t_power = None      # next power listen; None until the battery has been heard on the move
+    self.quiet = 0
     self.moved_mi = 0.0       # at the last Park listen
     self.was_parked = True
     self._clear()
 
   def _clear(self):
-    self.tires, self.tire_n, self.volts = None, 0, []
+    self.tires, self.tire_n, self.volts, self.hv_n = None, 0, [], 0
 
   def heard_tires(self, psi4):
     if any(p is not None for p in psi4):
       self.tires, self.tire_n = psi4, self.tire_n + 1
 
   def heard_battery(self, volts, amps, standstill):
+    self.hv_n += 1
     if standstill and abs(amps) <= REST_AMPS and 200.0 < volts < 450.0:
       self.volts = (self.volts + [volts])[-200:]
 
@@ -65,19 +73,31 @@ class CarListen:
       if just_parked and miles - self.moved_mi >= MIN_TRIP_MI:
         self.moved_mi = miles
         return self._open("park", now)
+      if self.t_power is not None and now >= self.t_power and not standstill:
+        return self._open("power", now)
       return False, None
 
-    if self.kind == "park":
+    if self.kind == "power":
+      done = now - self.t0 >= POWER_S
+    elif self.kind == "park":
       done = now - self.t0 >= PARK_S or not parked
     else:
-      enough = self.tire_n >= TIRE_SETTLE and (self.kind == "warm" or len(self.volts) >= VOLT_N or not standstill)
+      enough = self.tire_n >= TIRE_SETTLE and (self.hv_n >= POWER_N if self.kind == "warm" else len(self.volts) >= VOLT_N or not standstill)
       done = enough or now - self.t0 >= WINDOW_S
     if not done and not busy:
       return True, None
     kind, self.kind = self.kind, None
     if kind == "start":
       self.start_done = True
+    heard = self.hv_n >= POWER_N
     res = self._result(kind, miles)
+    if kind == "warm" and heard and not standstill and self.t_power is None:
+      self.t_power = now + POWER_EVERY_S
+    elif kind == "power":
+      if not busy:             # cut short because openpilot took the speed says nothing about the port
+        self.quiet = 0 if heard else self.quiet + 1
+      self.t_power = now + POWER_EVERY_S if self.quiet < 2 else None
+      return False, None
     if kind == "warm" and res["psi"] is not None:
       self.warm_i = len(WARM_MI)
     return False, res

@@ -78,6 +78,8 @@ class TripLog:
     self.rest_h: Optional[float] = None
     self.odo_start: Optional[float] = None
     self.odo_end: Optional[float] = None
+    self.soc_start: Optional[float] = None
+    self.soc_end: Optional[float] = None
     self.start_pos: Optional[List[float]] = None
     self.end_pos: Optional[List[float]] = None
     self.bins: Dict[str, dict] = {}
@@ -207,12 +209,13 @@ class TripLog:
       "event_count": len(self.events),
       "v_start": self.v_start, "v_end": self.v_end, "v_rest": self.v_rest, "rest_h": self.rest_h,
       "odo_start": self.odo_start, "odo_end": self.odo_end,
+      "soc_start": self.soc_start, "soc_end": self.soc_end,
       "events": self.events,
     }
 
   _FIELDS = ("start_epoch", "end_epoch", "dist_m", "time_s", "moving_s", "drive_kwh", "measured_kwh", "measured_s",
              "won_back_kwh", "lost_kwh", "over_target_s", "eco_score", "start_pos", "end_pos", "bins", "events",
-             "v_start", "v_end", "v_rest", "rest_h", "odo_start", "odo_end")
+             "v_start", "v_end", "v_rest", "rest_h", "odo_start", "odo_end", "soc_start", "soc_end")
 
   def to_dict(self) -> dict:
     return {k: getattr(self, k) for k in self._FIELDS}

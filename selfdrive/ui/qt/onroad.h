@@ -221,7 +221,8 @@ private:
   void drawSLCConfirmation(QPainter &p);
   void drawStatusBar(QPainter &p);
   void drawEcoScore(QPainter &p);
-  void drawRegenCoach(QPainter &p);
+  void drawRegenCoach(QPainter &p, bool slowing);
+  bool batteryShown() const { return scene.eco_alive && scene.eco_soc >= 0.0f; }   // Smart Eco fork: the battery stays up while driving
   void drawPassingAlert(QPainter &p);
   void drawTurnSignalReminder(QPainter &p);
   void drawHighBeamReminder(QPainter &p);

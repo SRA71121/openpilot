@@ -84,6 +84,8 @@ struct SmartEcoState @0x80ae746ee2596b11 {
   brakePressure @30 :Float32;      # driver's hydraulic brake pressure (raw, 0 = friction brakes not working)
   regenLimited @31 :UInt8;         # regen held low while the driver asks for more: 0 no, 1 battery full, 2 battery cold
   wheelKw @32 :Float32;            # motor torque x speed: power at the wheels (regen negative); -999 if unknown
+  batteryPct @33 :Float32;         # big battery charge, 0-100: the car's own number at the start, counted from there; -1 if unknown
+  milesLeft @34 :Float32;          # at the last ~30 miles' real mi/kWh; -1 if unknown
 }
 
 struct CustomReserved5 @0xa5cd762cd951a455 {

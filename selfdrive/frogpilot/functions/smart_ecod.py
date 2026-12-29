@@ -36,6 +36,7 @@ from openpilot.selfdrive.frogpilot.functions import maintenance as mt
 from openpilot.selfdrive.frogpilot.functions.rain_auto import RainAuto
 from openpilot.selfdrive.frogpilot.functions.listen_test import ListenTest, tire_psi
 from openpilot.selfdrive.frogpilot.functions.car_listen import CarListen, TripOdometer
+from openpilot.selfdrive.frogpilot.functions import charge_gauge as cg
 from openpilot.selfdrive.frogpilot.functions.auto_tune import Recorder
 from openpilot.selfdrive.frogpilot.functions.brake_clean import PadCounter
 
@@ -59,6 +60,7 @@ ODO_ADDR = 288               # 0x120: the car's odometer, once a second
 WIPER_STALE_S = 60.0         # treat the wiper signal as off if it hasn't been seen in this long (as raind did)
 RAIN_EVERY = 4               # rain mode logic at 5 Hz, as raind ran it
 TEMP_SAVE_S = 60.0
+GAUGE_SAVE_S = 60.0          # charge level kept for a restart mid-drive
 REGEN_FULL_N = 2000.0        # regen force that fills the coach's green bar (pedal regen caps near 1500 N)
 STALE_S = 0.5
 TIRE_MSG = "SmartEcoTires"
@@ -110,9 +112,10 @@ def main():
   extras = {"temp": mt.OutsideTemp(params.get("OutsideTempLast", encoding="utf8")), "temp_save": 0.0, "odo": mt.CarOdometer(),
             "pads": PadCounter(), "presses": 0, "drive_id": int(time.time()), "tune": Recorder(time.time()), "tune_msg": "", "tune_t": 0.0, "limit": 0.0,
             "listen": ListenTest(start_t), "obd_parser": None, "car": CarListen(start_t), "car_parser": None, "car_on": False,
-            "trip_odo": TripOdometer(), "tire_n": 0,
+            "trip_odo": TripOdometer(), "tire_n": 0, "gauge_save": start_t,
             "rain": RainAuto(), "rain_on": params.get_bool("RainAutoWipers"), "rain_mode": params.get_bool("RainMode"),
             "wiper": False, "wiper_t": -1e9, "light": 100.0, "frame": 0, "mem": Params("/dev/shm/params")}
+  extras["gauge"] = make_gauge(params, extras["mem"])
   last_reload = start_t
   hv_seen = False
   rk = Ratekeeper(RATE_HZ, print_delay_threshold=None)
@@ -139,6 +142,8 @@ def main():
       extras["mem"].put_bool("ObdListen", False)
       extras["mem"].remove("ListenTestRequest")
     try:
+      if extras["gauge"].soc is not None:
+        params.put("BatteryGauge", extras["gauge"].to_json())
       heard = extras["car"].flush(trip.miles)
       if heard is not None:
         save_heard(extras, trip, heard)
@@ -182,6 +187,36 @@ def step_listen_test(params, ex, now, check, can_strs, parked):
     ex["mem"].remove("ListenTestRequest")
 
 
+def make_gauge(params, mem):
+  """This drive's charge level, from what the car answered at the start. A blank gauge (no number) if anything is wrong."""
+  try:
+    saved = cg.parse(params.get("BatteryGauge", encoding="utf8"))
+    start = cg.parse(mem.get("PackStart", encoding="utf8"))
+    g = cg.ChargeGauge(start, saved, None if saved.get("mi") else cg.history_from(trips.load_trips()))
+    cloudlog.info(f"smart_ecod: battery {start}, last drive counted off by {g.drift}")
+    return g
+  except Exception:
+    cloudlog.exception("smart_ecod: battery gauge failed to start")
+    return cg.ChargeGauge({}, {})
+
+
+def step_gauge(params, ex, now, dt, v, drive_kw, trip):
+  """Count the charge and the miles left. Never allowed to stop the eco loop. Returns (percent, miles), -1 = not known."""
+  try:
+    g = ex["gauge"]
+    if g.soc is None:
+      return -1.0, -1.0
+    g.update(now, dt, v, drive_kw)
+    trip.soc_start, trip.soc_end = g.start_soc, round(g.soc, 1)
+    if now - ex["gauge_save"] > GAUGE_SAVE_S:
+      ex["gauge_save"] = now
+      params.put("BatteryGauge", g.to_json())
+    return g.soc, float(g.shown_mi if g.shown_mi is not None else -1.0)
+  except Exception:
+    cloudlog.exception("smart_ecod: battery gauge failed")
+    return -1.0, -1.0
+
+
 def save_heard(ex, trip, res):
   """Tire pressures go to the service reminders, battery voltage to the trip log."""
   cloudlog.info(f"smart_ecod: heard {json.dumps(res)}")
@@ -209,7 +244,9 @@ def step_car_listen(ex, now, can_strs, trip, parked, standstill, long_active):
       if TIRE_ADDR in heard:
         car_l.heard_tires([tire_psi(int(p.vl[TIRE_MSG][k])) for k in ("TireLF", "TireLR", "TireRF", "TireRR")])
       if HV_ADDR in heard:
-        car_l.heard_battery(float(p.vl[HV_MSG]["HVBatteryVoltage"]), float(p.vl[HV_MSG]["HVBatteryCurrent"]), standstill)
+        volts, amps = float(p.vl[HV_MSG]["HVBatteryVoltage"]), float(p.vl[HV_MSG]["HVBatteryCurrent"])
+        car_l.heard_battery(volts, amps, standstill)
+        ex["gauge"].heard(now, volts, amps)
     test = ex["listen"].active
     on, res = car_l.update(now, trip.miles, parked, standstill, long_active or test)
     if on != ex["car_on"]:
@@ -371,6 +408,7 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
                         float(llk.positionGeodetic.value[2]) if pos is not None and llk.gpsOK and len(llk.positionGeodetic.value) > 2 else None,
                         torque.kw(now) if torque is not None else None, brake["p"] if now - brake["t"] < STALE_S else 0.0, monitor.model.m)
     trip.eco_score = score.trip_score
+    battery_pct, miles_left = step_gauge(params, extras, now, dt, inp.v_ego, o.drive_kw, trip)
     if now - last_checkpoint > CHECKPOINT_S:
       last_checkpoint = now
       try:
@@ -403,7 +441,8 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
     s.brakePressure = brake["p"] if now - brake["t"] < STALE_S else 0.0
     paddle = brake["paddle"] and now - brake["paddle_t"] < STALE_S
     limited = brake["regen_limit"].update(now, inp.v_ego, wheel_kw, paddle, s.brakePressure)
-    s.regenLimited = brake["regen_limit"].kind(limited, brake["outside_c"], now - start_t)
+    s.regenLimited = brake["regen_limit"].kind(limited, brake["outside_c"], now - start_t, extras["gauge"].soc, extras["gauge"].temp_c)
+    s.batteryPct, s.milesLeft = battery_pct, miles_left
     s.roadLoadKw = o.road_load_kw
     s.gradePct = o.grade_pct
     s.overTarget = o.over_target

@@ -50,7 +50,7 @@ private:
   std::set<QString> longitudinalTuneKeys = {"AccelerationProfile", "EcoTime30", "EcoTime60", "DecelerationProfile", "AggressiveAcceleration", "SmoothBraking", "StoppingDistance", "EarlyStopEase", "NightFollowGap", "NightGapSeconds"};
   std::set<QString> mtscKeys = {"DisableMTSCSmoothing", "MTSCAggressiveness", "MTSCCurvatureCheck", "MTSCLimit"};
   std::set<QString> qolKeys = {"DisableOnroadUploads", "HigherBitrate", "NavChill", "PauseLateralOnSignal", "ReverseCruise", "SetSpeedOffset"};
-  std::set<QString> smartEcoKeys = {"SmartEcoScoreUI", "SmartEcoRegenCoach", "SmartEcoShowScore", "SmartEcoShowMotor", "SmartEcoShowEfficiency", "SmartEcoRegenCurves", "SmartEcoSmoothFollow", "SmartEcoPassingBoost", "SmartEcoPassingBoostKw", "RainAutoWipers", "SmartEcoLimiter", "SmartEcoGlide", "SmartEcoGlideBand", "SmartEcoSagBand"};
+  std::set<QString> smartEcoKeys = {"SmartEcoScoreUI", "SmartEcoRegenCoach", "SmartEcoShowScore", "SmartEcoShowMotor", "SmartEcoBattery", "SmartEcoShowEfficiency", "SmartEcoRegenCurves", "SmartEcoSmoothFollow", "SmartEcoPassingBoost", "SmartEcoPassingBoostKw", "RainAutoWipers", "SmartEcoLimiter", "SmartEcoGlide", "SmartEcoGlideBand", "SmartEcoSagBand"};
   std::set<QString> followWarningKeys = {"FollowWarningGap", "FollowWarningRedGap", "FollowWarningSpeed"};
   std::set<QString> driverRemindersKeys = {"TurnSignalReminder", "HighBeamReminderOn", "FollowWarning", "WindshieldCheck", "SeatbeltWatch", "GreenLightAlert"};
   std::set<QString> seatbeltWatchKeys = {"SeatbeltStyle"};

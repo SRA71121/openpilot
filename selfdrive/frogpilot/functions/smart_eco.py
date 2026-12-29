@@ -273,6 +273,8 @@ class RegenLimit:
   HOLD_OUT_S = 2.0
   COLD_C = 0.0
   COLD_START_S = 15 * 60.0
+  FULL_SOC = 90.0
+  COLD_BATTERY_C = 15.0
   NONE, FULL, COLD = 0, 1, 2
 
   def __init__(self):
@@ -294,9 +296,15 @@ class RegenLimit:
       self._limited = False
     return self._limited
 
-  def kind(self, limited: bool, outside_c: Optional[float], drive_s: float) -> int:
+  def kind(self, limited: bool, outside_c: Optional[float], drive_s: float, soc: Optional[float] = None,
+           battery_c: Optional[float] = None) -> int:
     if not limited:
       return self.NONE
+    if soc is not None:              # the car told us its charge and battery temperature at the start: no need to guess
+      if soc >= self.FULL_SOC:
+        return self.FULL
+      if battery_c is not None:
+        return self.COLD if battery_c < self.COLD_BATTERY_C else self.NONE
     if outside_c is not None and outside_c < self.COLD_C and drive_s < self.COLD_START_S:
       return self.COLD
     return self.FULL

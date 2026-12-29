@@ -1,0 +1,185 @@
+import json
+import unittest
+
+from openpilot.selfdrive.frogpilot.functions.tests import test_consolidation as tc  # noqa: F401  stubs the device-only modules
+from openpilot.selfdrive.frogpilot.functions import charge_gauge as cg
+from openpilot.selfdrive.frogpilot.functions import pack_test as pt
+from openpilot.selfdrive.frogpilot.functions import smart_ecod
+from openpilot.selfdrive.frogpilot.functions import smart_eco_trips as trips
+from openpilot.selfdrive.frogpilot.functions.car_listen import CarListen
+from openpilot.selfdrive.frogpilot.functions.smart_eco import RegenLimit
+
+START = {"id": "a", "soc": 98.5, "ah": 182.61, "temp_c": 8}     # Dec 28, 2026
+
+
+def drive(g, t, miles, kw, mph=50, heater=0.0, listen_every=None, listen_s=3.0):
+  v = mph / 2.23694
+  n = int(miles / mph * 3600 * 20)
+  seen = []
+  for i in range(n):
+    t += 0.05
+    if listen_every and (i * 0.05) % listen_every < listen_s:
+      g.heard(t, 380.0, -(kw + heater) * 1000 / 380.0)
+    g.update(t, 0.05, v, kw)
+    seen.append(g.shown_mi)
+  return t, seen
+
+
+class Gauge(unittest.TestCase):
+  def test_dec_28(self):
+    g = cg.ChargeGauge(START, {})
+    self.assertAlmostEqual(g.full_kwh, 63.9, delta=0.1)
+    g.update(1, 0.05, 0, 0)
+    self.assertAlmostEqual(g.shown_mi, 0.985 * 63.9 * 3.8, delta=1)
+
+  def test_commute_counts_down(self):
+    g = cg.ChargeGauge(START, {})
+    drive(g, 0, 30, 10.0)                                          # 0.6 h at 10 + 0.6 kW = 6.4 kWh
+    self.assertAlmostEqual(g.soc, 98.5 - 6.36 / 63.9 * 100, delta=0.1)
+    self.assertAlmostEqual(g.drift or 0, 0)
+
+  def test_heater_is_learned_and_counted(self):
+    real = 98.5 - 0.6 * 14.5 / 63.9 * 100                          # 4.5 kW of heat the motor numbers can't see
+    blind, listening = cg.ChargeGauge(START, {}), cg.ChargeGauge(START, {})
+    drive(blind, 0, 30, 10.0, heater=4.5)
+    drive(listening, 0, 30, 10.0, heater=4.5, listen_every=120)
+    self.assertAlmostEqual(listening.soc, real, delta=0.1)
+    self.assertGreater(blind.soc, real + 3)
+    self.assertLess(listening.miles, blind.miles)
+
+  def test_regen_puts_charge_back(self):
+    g = cg.ChargeGauge({**START, "soc": 60}, {})
+    drive(g, 0, 5, -8.0, mph=40)
+    self.assertGreater(g.soc, 61)
+
+  def test_miles_move_one_at_a_time(self):
+    g = cg.ChargeGauge({**START, "soc": 70}, {})
+    t, seen = drive(g, 0, 40, 22.0, mph=65)
+    steps = [b - a for a, b in zip(seen, seen[1:], strict=False)]
+    self.assertTrue(set(steps) <= {-1, 0, 1})
+    self.assertLess(seen[-1], seen[0])
+    before = seen[-1]
+    _, seen = drive(g, t, 0.1, -50, mph=40)                        # one strong stop
+    self.assertLessEqual(max(seen) - before, 1)
+
+  def test_gentle_driving_makes_them_climb(self):
+    g = cg.ChargeGauge({**START, "soc": 70}, {"mi": 30, "kwh": 30 / 3.0, "soc": 90, "id": "old"})
+    _, seen = drive(g, 0, 12, 4.0, mph=35)
+    self.assertGreater(seen[-1], seen[0])
+
+  def test_restart_mid_drive_and_new_start(self):
+    g = cg.ChargeGauge(START, {})
+    drive(g, 0, 20, 12.0)
+    saved = json.loads(g.to_json())
+    self.assertAlmostEqual(cg.ChargeGauge(START, saved).soc, saved["soc"])       # same start: carries on
+    nxt = cg.ChargeGauge({**START, "id": "b", "soc": 89.0}, saved)                # next start: the car's number wins
+    self.assertEqual(nxt.soc, 89.0)
+    self.assertAlmostEqual(nxt.drift, saved["soc"] - 89.0, delta=0.06)
+    self.assertIsNone(cg.ChargeGauge({**START, "id": "c", "soc": 100}, saved).drift)   # charged
+
+  def test_never_guesses(self):
+    for start in ({}, {"id": "a", "soc": None}, {"id": "a", "soc": 300}, {"id": "a", "soc": "x"}, {"soc": True}):
+      g = cg.ChargeGauge(start, {"soc": 50, "id": "z"})
+      self.assertIsNone(g.soc)
+      g.update(1, 0.05, 20, 10)
+      json.loads(g.to_json())
+    for raw in (None, "", "{", "[1]", "3"):
+      self.assertEqual(cg.parse(raw), {})
+
+  def test_history(self):
+    mi, kwh = cg.history_from([{"miles": 30, "drive_kwh": 7.0, "minutes": 40}, {"miles": 0.4, "drive_kwh": 1, "minutes": 5}])
+    self.assertAlmostEqual(cg.ChargeGauge(START, {}, (mi, kwh)).mi_per_kwh, 30 / 7.4, delta=0.01)
+
+  def test_empty(self):
+    g = cg.ChargeGauge({**START, "soc": 1.0}, {})
+    drive(g, 0, 20, 30.0)
+    self.assertEqual((g.soc, g.miles), (0.0, 0.0))
+
+
+class StartRead(unittest.TestCase):
+  def ask(self, answers, on=True):
+    sent, params, mem = [], tc.FakeParams("/cg"), tc.FakeParams("/cgm")
+    params.put_bool("SmartEcoCruise", on)
+    mem.put("PackStart", "old")
+
+    class Q:
+      def __init__(self, sendcan, logcan, bus, addrs, request, response, **kw):
+        self.pid = int.from_bytes(request[0][1:3], "big")
+        sent.append((bus, addrs[0], request[0][0]))
+
+      def get_data(self, timeout, total_timeout):
+        return {(0x7E4, None): bytes.fromhex(answers[self.pid])} if self.pid in answers else {}
+    pt.run_start_read(params, mem, None, None, lambda *a: None, Q)
+    return cg.parse(mem.get("PackStart")), sent, mem.get("PackStart")
+
+  def test_real_answers(self):
+    d, sent, _ = self.ask({0x8334: "fa", 0x45F9: "4755", 0x434F: "30"})
+    self.assertEqual((d["soc"], d["ah"], d["temp_c"]), (98.5, 182.61, 8))
+    self.assertEqual(set(sent), {(1, 0x7E4, 0x22)})                # read only, battery module only
+    self.assertEqual(len(sent), 3)
+
+  def test_silent_car_asks_once_and_clears_the_old_number(self):
+    _, sent, raw = self.ask({})
+    self.assertEqual((len(sent), raw), (1, None))
+    self.assertEqual(self.ask({0x8334: "fa"}, on=False)[1:], ([], None))
+
+  def test_charge_without_the_rest(self):
+    d, _, _ = self.ask({0x8334: "80"})
+    self.assertAlmostEqual(cg.ChargeGauge(d, {}).full_kwh, cg.FULL_KWH)
+
+
+class Wiring(unittest.TestCase):
+  def test_step(self):
+    params, mem = tc.FakeParams("/cgw"), tc.FakeParams("/cgwm")
+    mem.put("PackStart", json.dumps(START))
+    ex = {"gauge": smart_ecod.make_gauge(params, mem), "gauge_save": 0.0}
+    trip = trips.TripLog(1.0)
+    for i in range(1300):
+      pct, mi = smart_ecod.step_gauge(params, ex, i * 0.05, 0.05, 20.0, 12.0, trip)
+    self.assertTrue(97 < pct < 98.5 and mi > 200)
+    self.assertEqual(trip.soc_start, 98.5)
+    self.assertEqual(json.loads(params.get("BatteryGauge"))["id"], "a")
+    ex["gauge"] = None                                            # broken gauge: no number, no crash
+    self.assertEqual(smart_ecod.step_gauge(params, ex, 0, 0.05, 0, 0, trip), (-1.0, -1.0))
+
+  def test_cold_and_full_use_the_battery(self):
+    k = RegenLimit().kind
+    self.assertEqual(k(True, 10, 5000, 98.0, 8), RegenLimit.FULL)
+    self.assertEqual(k(True, 10, 5000, 60.0, 8), RegenLimit.COLD)
+    self.assertEqual(k(True, -20, 60, 60.0, 25), RegenLimit.NONE)
+    self.assertEqual(k(False, -20, 60, 60.0, 0), RegenLimit.NONE)
+    self.assertEqual(k(True, -5, 60), RegenLimit.COLD)             # no answer from the car: as before
+
+
+class PowerListens(unittest.TestCase):
+  def go(self, hear_after_warm=True, hear_moving=True, busy=False):
+    c, t, opened, kinds, last = CarListen(0.0), 0.0, 0.0, [], None
+    for i in range(20 * 60 * 40):
+      t += 0.05
+      mi = t / 60 * 0.8
+      if c.kind and (c.kind == "start" or (hear_moving and (c.kind == "warm" or hear_after_warm))):
+        c.heard_battery(380, -20, False)
+        if i % 20 == 0:
+          c.heard_tires([38.0] * 4)
+      on, _ = c.update(t, mi, False, False, busy and t > 400)
+      opened += 0.05 * on
+      if c.kind != last:
+        last = c.kind
+        kinds += [last] if last else []
+    return kinds, opened
+
+  def test_light_and_regular(self):
+    kinds, opened = self.go()
+    self.assertGreater(kinds.count("power"), 15)
+    self.assertLess(opened, 75)                                   # of 40 minutes
+
+  def test_not_heard_on_the_move(self):
+    self.assertNotIn("power", self.go(hear_moving=False)[0])
+    self.assertEqual(self.go(hear_after_warm=False)[0].count("power"), 2)
+
+  def test_not_while_openpilot_has_speed(self):
+    self.assertLess(self.go(busy=True)[0].count("power"), 3)
+
+
+if __name__ == "__main__":
+  unittest.main()

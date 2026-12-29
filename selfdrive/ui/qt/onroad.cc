@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -2140,8 +2141,71 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p, bool slowing) {
   const QRectF body(left + 14, top + 5, bw, bh);
   const double tip = body.right() + 3, midY = body.center().y();
 
+  // Miles left. While the heater or A/C is running they take its color, with an arrow pointing at them and "Heater on" or
+  // "A/C on" next to it (Stephen's design, Dec 28 2026). It fades in and out, and gets livelier the harder it's working.
+  static double climate = 0.0, strength = 0.0;
+  static int climateMode = 0;
+  const bool wanted = known && s.eco_climate > 0 && (climateMode == s.eco_climate || climate < 0.02);
+  if (wanted) climateMode = s.eco_climate;
+  climate += ((wanted ? 1.0 : 0.0) - climate) * (1.0 - std::exp(-dt / 0.25));
+  strength += ((wanted ? std::clamp(double(s.eco_climate_level), 0.0, 1.0) : strength) - strength) * (1.0 - std::exp(-dt / 0.6));
   if (known && s.eco_miles_left >= 0.0f) {
-    drawWords(tr("%1 mi").arg(qRound(s.eco_miles_left)), tip + 27, top + 38.5, 46, QFont::Bold, Qt::white, edge, 9, false);
+    const bool heat = climateMode != 2;
+    const QColor tint = heat ? QColor(255, 58, 48) : QColor(80, 176, 255);
+    auto blend = [&](int from, int to) { return int(from + (to - from) * std::clamp(climate, 0.0, 1.0)); };
+    const QString miles = tr("%1 mi").arg(qRound(s.eco_miles_left));
+    const double mx = tip + 27;
+    if (climate > 0.02) {
+      const QString word = heat ? tr("Heater on") : tr("A/C on");
+      const double ax = mx + QFontMetrics(InterFont(46, QFont::Bold)).horizontalAdvance(miles) + 24, wx = ax + 58;
+      const double ww = QFontMetrics(InterFont(42, QFont::Bold)).horizontalAdvance(word);
+      // a soft wavy line, brightest in the middle: a glow under a thin bright core
+      auto drawWisp = [&](const std::function<QPointF(double)> &at, double alpha, double w, const QColor &glow, const QColor &core) {
+        constexpr int N = 10;
+        for (int layer = 0; layer < 2; layer++) {
+          QColor c = layer == 0 ? glow : core;
+          for (int i = 0; i < N; i++) {
+            c.setAlpha(int(255 * std::clamp(alpha * (layer == 0 ? 0.35 : 1.0) * std::sin(M_PI * (i + 0.5) / N), 0.0, 1.0)));
+            p.setPen(QPen(c, layer == 0 ? w * 2.4 : w, Qt::SolidLine, Qt::RoundCap));
+            p.drawLine(at(double(i) / N), at(double(i + 1) / N));
+          }
+        }
+      };
+      if (heat) {   // heat rising off the words: a few wisps at the outer edges, then all across
+        const double pos[] = {0.03, 0.97, 0.2, 0.8, 0.36, 0.64, 0.5, 0.12, 0.88};
+        for (int i = 0; i < 9; i++) {
+          const double a = std::clamp(2.2 + strength * 6.8 - i, 0.0, 1.0) * climate;
+          if (a <= 0.0) continue;
+          const double u = std::fmod(t * (0.35 + 0.35 * strength) + i * 0.37, 1.0), y0 = top + 12 - u * 6, rise = 20 + 16 * strength;
+          const double sway = -t * (2.6 + 2.6 * strength) + i * 1.9;
+          drawWisp([&](double q) { return QPointF(wx + ww * pos[i] + std::sin(q * 6.6 + sway) * (3 + 2 * strength) * (0.4 + q), y0 - rise * q); },
+                   a * (0.6 + 0.4 * strength) * (0.6 + 0.4 * std::sin(M_PI * u)), 2.6 + 1.2 * strength, QColor(255, 60, 20), QColor(255, 140, 90));
+        }
+      }
+      p.setOpacity(std::clamp(climate, 0.0, 1.0));
+      QPolygonF arrow;
+      arrow << QPointF(ax, top + 24) << QPointF(ax + 22, top + 10) << QPointF(ax + 22, top + 18.5) << QPointF(ax + 44, top + 18.5)
+            << QPointF(ax + 44, top + 29.5) << QPointF(ax + 22, top + 29.5) << QPointF(ax + 22, top + 38);
+      p.setBrush(edge);
+      p.setPen(QPen(edge, 8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      p.drawPolygon(arrow);
+      p.setPen(Qt::NoPen);
+      p.setBrush(tint);
+      p.drawPolygon(arrow);
+      drawWords(word, wx, top + 38, 42, QFont::Bold, tint, edge, 9, false);
+      p.setOpacity(1.0);
+      if (!heat) {   // cool air blowing across the words toward the miles
+        const double row[] = {18, 32, 7, 25, 40};
+        for (int i = 0; i < 5; i++) {
+          const double a = std::clamp(2.0 + strength * 3.0 - i, 0.0, 1.0) * climate;
+          if (a <= 0.0) continue;
+          const double u = std::fmod(t * (0.4 + 0.3 * strength) + i * 0.23, 1.0), x0 = wx + ww + 8 - (ww + 76) * u;
+          drawWisp([&](double q) { return QPointF(x0 + 62 * q, top + row[i] + std::sin(q * 5.2 + u * 7) * 3.2); },
+                   a * (0.75 + 0.25 * strength) * std::sin(M_PI * u), 2.2 + 0.7 * strength, QColor(30, 110, 255), QColor(190, 232, 255));
+        }
+      }
+    }
+    drawWords(miles, mx, top + 38.5, 46, QFont::Bold, QColor(blend(255, tint.red()), blend(255, tint.green()), blend(255, tint.blue())), edge, 9, false);
   }
 
   if (feeding > 0.0 && greenRight > tip + 60) {
@@ -2554,7 +2618,7 @@ void AnnotatedCameraWidget::drawStatusBar(QPainter &p) {
   // Smart Eco fork: the battery and miles left sit at the left end. Text stays centered on the screen when it fits beside
   // them, and moves over when it's too long.
   auto textArea = [&](const QString &text) {
-    constexpr int batteryW = 420;
+    const int batteryW = uiState()->scene.eco_climate > 0 ? 700 : 420;   // room for "Heater on" too
     const bool tight = batteryShown() && QFontMetrics(InterFont(40, QFont::Bold)).horizontalAdvance(text) > statusBarRect.width() - 2 * batteryW;
     return tight ? statusBarRect.adjusted(batteryW, 0, -20, 0) : statusBarRect;
   };

@@ -321,6 +321,8 @@ static void update_state(UIState *s) {
     scene.eco_regen_limited = eco.getRegenLimited();
     scene.eco_soc = scene.eco_battery ? eco.getBatteryPct() : -1.0f;
     scene.eco_miles_left = eco.getMilesLeft();
+    scene.eco_climate = eco.getClimateMode();
+    scene.eco_climate_level = eco.getClimateLevel();
     if (scene.eco_regen_frac > 0.08f || scene.eco_brake_p > 2.0f || scene.eco_regen_limited > 0) {
       scene.eco_coach_frame = sm.frame;  // keep the regen coach up ~2 s after braking ends
     }

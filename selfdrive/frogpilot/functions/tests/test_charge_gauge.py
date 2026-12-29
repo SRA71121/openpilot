@@ -135,12 +135,13 @@ class Wiring(unittest.TestCase):
     ex = {"gauge": smart_ecod.make_gauge(params, mem), "gauge_save": 0.0}
     trip = trips.TripLog(1.0)
     for i in range(1300):
-      pct, mi = smart_ecod.step_gauge(params, ex, i * 0.05, 0.05, 20.0, 12.0, trip)
+      pct, mi, mode, _ = smart_ecod.step_gauge(params, ex, i * 0.05, 0.05, 20.0, 12.0, trip, -5.0)
     self.assertTrue(97 < pct < 98.5 and mi > 200)
+    self.assertEqual(mode, cg.NONE)                                # never heard the battery: no claim about the heater
     self.assertEqual(trip.soc_start, 98.5)
     self.assertEqual(json.loads(params.get("BatteryGauge"))["id"], "a")
     ex["gauge"] = None                                            # broken gauge: no number, no crash
-    self.assertEqual(smart_ecod.step_gauge(params, ex, 0, 0.05, 0, 0, trip), (-1.0, -1.0))
+    self.assertEqual(smart_ecod.step_gauge(params, ex, 0, 0.05, 0, 0, trip), (-1.0, -1.0, 0, 0.0))
 
   def test_cold_and_full_use_the_battery(self):
     k = RegenLimit().kind
@@ -170,15 +171,59 @@ class PowerListens(unittest.TestCase):
 
   def test_light_and_regular(self):
     kinds, opened = self.go()
-    self.assertGreater(kinds.count("power"), 15)
-    self.assertLess(opened, 75)                                   # of 40 minutes
+    self.assertGreater(kinds.count("power"), 65)                  # about every 30 s for 40 minutes
+    self.assertLess(opened, 130)                                  # 5% of the time
 
-  def test_not_heard_on_the_move(self):
-    self.assertNotIn("power", self.go(hear_moving=False)[0])
-    self.assertEqual(self.go(hear_after_warm=False)[0].count("power"), 2)
+  def test_stops_when_the_port_goes_quiet(self):
+    self.assertEqual(self.go(hear_moving=False)[0].count("power"), 2)
 
   def test_not_while_openpilot_has_speed(self):
-    self.assertLess(self.go(busy=True)[0].count("power"), 3)
+    self.assertLess(self.go(busy=True)[0].count("power"), 14)
+
+
+class Climate(unittest.TestCase):
+  def listen(self, g, t, motor_kw, battery_kw, outside_c, n=30):
+    for _ in range(n):
+      t += 0.05
+      g.heard(t, 391.5, -battery_kw * 1000 / 391.5)
+      g.update(t, 0.05, 16.0, motor_kw)
+      out = g.step_climate(t, outside_c)
+    return t, out
+
+  def test_dec_28_heater_run(self):                               # 10:09:45 PM, 35 mph: 6.0 kW at the wheels, 15.6 from the battery
+    g = cg.ChargeGauge(START, {})
+    t, (mode, level) = self.listen(g, 0, 6.0 / 0.88, 15.6, -4)
+    self.assertEqual(mode, cg.HEAT)
+    self.assertGreater(level, 0.9)
+    t, (mode, level) = self.listen(g, t + 30, 6.8, 7.4, -4)       # heater off again
+    self.assertEqual((mode, level), (cg.NONE, 0.0))
+    self.assertAlmostEqual(g.aux_kw, 0.6, delta=0.05)
+
+  def test_hysteresis_and_low_heat(self):
+    g = cg.ChargeGauge(START, {})
+    t, (mode, _) = self.listen(g, 0, 6, 8.0, -4)
+    self.assertEqual(mode, cg.NONE)                               # 2 kW: not enough to say
+    t, (mode, _) = self.listen(g, t + 30, 6, 9.0, -4)
+    self.assertEqual(mode, cg.HEAT)
+    t, (mode, low) = self.listen(g, t + 30, 6, 8.0, -4)
+    self.assertEqual(mode, cg.HEAT)                               # doesn't flicker around the line
+    self.assertLess(low, 0.3)
+
+  def test_summer_and_in_between(self):
+    for c, want in ((32, cg.AC), (18, cg.NONE), (None, cg.NONE), (5, cg.HEAT)):
+      g = cg.ChargeGauge(START, {})
+      self.assertEqual(self.listen(g, 0, 6, 9.5, c)[1][0], want)
+
+  def test_hard_driving_says_nothing(self):
+    g = cg.ChargeGauge(START, {})
+    self.assertEqual(self.listen(g, 0, 60, 66, -4)[1][0], cg.NONE)
+
+  def test_goes_away_when_it_can_no_longer_tell(self):
+    g = cg.ChargeGauge(START, {})
+    t, _ = self.listen(g, 0, 6, 15, -4)
+    self.assertEqual(g.step_climate(t + 100, -4)[0], cg.HEAT)
+    self.assertEqual(g.step_climate(t + 200, -4)[0], cg.NONE)
+    self.assertEqual(cg.ChargeGauge({}, {}).step_climate(0, -4), (cg.NONE, 0.0))
 
 
 if __name__ == "__main__":

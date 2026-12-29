@@ -19,6 +19,7 @@ struct FrogPilotCarControl @0x81c2f05a394cf4af {
   laneHoldSteadyLine @5 :UInt8;   # Turn Lane Hold only: the line it built the stand-in lane on, 1 left, 2 right
   laneHoldLaneWidth @6 :Float32;  # Turn Lane Hold / Line Gap Hold: stand-in lane width, m
   laneHoldGapLeftLine @7 :Float32;  # Line Gap Hold only: stand-in left line, m from the car (+ = right); right = left + width
+  nightSteering @8 :Float32;      # Night Steering: 0 day numbers .. 1 night numbers
 }
 
 struct FrogPilotDeviceState @0xaedffd8f31e7b55d {
@@ -86,6 +87,8 @@ struct SmartEcoState @0x80ae746ee2596b11 {
   wheelKw @32 :Float32;            # motor torque x speed: power at the wheels (regen negative); -999 if unknown
   batteryPct @33 :Float32;         # big battery charge, 0-100: the car's own number at the start, counted from there; -1 if unknown
   milesLeft @34 :Float32;          # at the last ~30 miles' real mi/kWh; -1 if unknown
+  climateMode @35 :UInt8;          # power the motor doesn't explain: 0 none or can't tell, 1 heater, 2 A/C
+  climateLevel @36 :Float32;       # how hard it's working, 0-1
 }
 
 struct CustomReserved5 @0xa5cd762cd951a455 {

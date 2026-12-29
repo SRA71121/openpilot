@@ -200,21 +200,22 @@ def make_gauge(params, mem):
     return cg.ChargeGauge({}, {})
 
 
-def step_gauge(params, ex, now, dt, v, drive_kw, trip):
-  """Count the charge and the miles left. Never allowed to stop the eco loop. Returns (percent, miles), -1 = not known."""
+def step_gauge(params, ex, now, dt, v, drive_kw, trip, outside_c=None):
+  """Count the charge and the miles left, and notice the heater or A/C. Never allowed to stop the eco loop.
+  Returns (percent, miles, 0 none / 1 heater / 2 A/C, how hard it's working 0-1); -1 = not known."""
   try:
     g = ex["gauge"]
     if g.soc is None:
-      return -1.0, -1.0
+      return -1.0, -1.0, 0, 0.0
     g.update(now, dt, v, drive_kw)
     trip.soc_start, trip.soc_end = g.start_soc, round(g.soc, 1)
     if now - ex["gauge_save"] > GAUGE_SAVE_S:
       ex["gauge_save"] = now
       params.put("BatteryGauge", g.to_json())
-    return g.soc, float(g.shown_mi if g.shown_mi is not None else -1.0)
+    return (g.soc, float(g.shown_mi if g.shown_mi is not None else -1.0), *g.step_climate(now, outside_c))
   except Exception:
     cloudlog.exception("smart_ecod: battery gauge failed")
-    return -1.0, -1.0
+    return -1.0, -1.0, 0, 0.0
 
 
 def save_heard(ex, trip, res):
@@ -408,7 +409,7 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
                         float(llk.positionGeodetic.value[2]) if pos is not None and llk.gpsOK and len(llk.positionGeodetic.value) > 2 else None,
                         torque.kw(now) if torque is not None else None, brake["p"] if now - brake["t"] < STALE_S else 0.0, monitor.model.m)
     trip.eco_score = score.trip_score
-    battery_pct, miles_left = step_gauge(params, extras, now, dt, inp.v_ego, o.drive_kw, trip)
+    battery_pct, miles_left, climate, climate_level = step_gauge(params, extras, now, dt, inp.v_ego, o.drive_kw, trip, brake["outside_c"])
     if now - last_checkpoint > CHECKPOINT_S:
       last_checkpoint = now
       try:
@@ -443,6 +444,7 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
     limited = brake["regen_limit"].update(now, inp.v_ego, wheel_kw, paddle, s.brakePressure)
     s.regenLimited = brake["regen_limit"].kind(limited, brake["outside_c"], now - start_t, extras["gauge"].soc, extras["gauge"].temp_c)
     s.batteryPct, s.milesLeft = battery_pct, miles_left
+    s.climateMode, s.climateLevel = climate, climate_level
     s.roadLoadKw = o.road_load_kw
     s.gradePct = o.grade_pct
     s.overTarget = o.over_target

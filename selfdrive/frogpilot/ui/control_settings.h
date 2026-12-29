@@ -30,6 +30,7 @@ private:
   void updateMetric();
   void updateState(const UIState &s);
   void updateToggles();
+  void updateNightSteeringRows();
 
   ButtonControl *slcPriorityButton;
 
@@ -46,7 +47,7 @@ private:
   std::set<QString> experimentalModeActivationKeys = {"ExperimentalModeViaDistance", "ExperimentalModeViaLKAS", "ExperimentalModeViaScreen"};
   std::set<QString> fireTheBabysitterKeys = {"NoLogging", "MuteOverheated", "NoUploads", "OfflineMode"};
   std::set<QString> laneChangeKeys = {"LaneChangeTime", "LaneDetection", "LaneDetectionWidth", "OneLaneChange"};
-  std::set<QString> lateralTuneKeys = {"ForceAutoTune", "NNFF", "SteerRatio", "UseLateralJerk", "LatJerkLookahead", "SteeringFriction", "SteerCorrection", "LaneOffsetButtons", "LaneHold", "LaneHoldArm", "LaneHoldTime", "TurnLaneHold", "CurveCentering"};
+  std::set<QString> lateralTuneKeys = {"ForceAutoTune", "NNFF", "SteerRatio", "UseLateralJerk", "LatJerkLookahead", "SteeringFriction", "SteerCorrection", "NightSteering", "NightSteeringFriction", "NightCurveEntry", "LaneOffsetButtons", "LaneHold", "LaneHoldArm", "LaneHoldTime", "TurnLaneHold", "CurveCentering"};
   std::set<QString> longitudinalTuneKeys = {"AccelerationProfile", "EcoTime30", "EcoTime60", "DecelerationProfile", "AggressiveAcceleration", "SmoothBraking", "StoppingDistance", "EarlyStopEase", "NightFollowGap", "NightGapSeconds"};
   std::set<QString> mtscKeys = {"DisableMTSCSmoothing", "MTSCAggressiveness", "MTSCCurvatureCheck", "MTSCLimit"};
   std::set<QString> qolKeys = {"DisableOnroadUploads", "HigherBitrate", "NavChill", "PauseLateralOnSignal", "ReverseCruise", "SetSpeedOffset"};

@@ -263,6 +263,7 @@ def manager_init() -> None:
     ("LatJerkLookahead", "2.0"),
     ("SteeringFriction", "0.12"),
     ("SteerCorrection", "0.10"),
+    ("NightSteering", "0"),   # its two numbers stay unset until it's first switched on, then start as a copy of day
     ("LaneOffsetButtons", "0"),
     ("LaneOffset", "0"),
     ("CurveCentering", "0"),

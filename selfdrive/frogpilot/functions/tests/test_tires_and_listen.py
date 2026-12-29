@@ -159,7 +159,7 @@ class Listen(unittest.TestCase):
     self.assertEqual(out, [])
     t, out, on = self.go(c, t, 60, miles=30.0, parked=True, still=True)
     self.assertEqual([(r["kind"], r["volts"]) for r in out], [("park", 376.0)])
-    self.assertLess(on, 9)
+    self.assertLess(on, 14)   # the Park listen, and a couple of short power checks
 
   def test_never_while_openpilot_has_speed(self):
     c = CarListen(0.0)

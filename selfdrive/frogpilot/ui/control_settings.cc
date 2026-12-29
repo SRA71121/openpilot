@@ -62,6 +62,10 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
                          "Raise it if the steering feels choppy or notchy through curves; lower it if the wheel feels twitchy or darty on straights. "
                          "Works with Force Auto Tune on or off: it's the minimum, so a higher learned value still wins.\n\nDefault: 0.12 (stock was 0.05).", ""},
     {"SteerCorrection", "Steering Correction", "How hard openpilot works to fix a steady miss, like a curve it's under-turning or a steady crosswind. 0.10 = stock. Higher fixes those sooner; too high can feel like the wheel hunts. Raise in small steps. Takes effect the next time you start the car.", ""},
+    {"NightSteering", "Night Steering", "Gives the steering its own Steering Friction and Curve Entry after dark. Both start as a copy of your day numbers, and your day numbers are never changed. "
+                      "The camera decides when it's dark. The change-over takes about 5 seconds and only happens on a straight road, never in a curve.", ""},
+    {"NightSteeringFriction", "  Night Steering Friction", "Steering Friction after dark. Raise it one tap at a time if the steering feels choppy in curves at night; lower it if the wheel feels twitchy on straights.", ""},
+    {"NightCurveEntry", "  Night Curve Entry", "Curve Entry after dark. Higher = starts turning in earlier and rounder. Lower = waits and turns in later. Needs Use Lateral Jerk on.", ""},
     {"CurveCentering", "Curve Centering", "Keeps the car from drifting wide in curves. When the camera sees a curve coming up (about 3 seconds ahead), "
                        "it eases the car about 6 inches toward the inside of the curve, holds it there through the curve, and eases back once the road straightens. "
                        "If a tire still gets within a foot of a line, it steers back firmer. Only above about 20 mph with both lane lines clearly visible. "
@@ -114,7 +118,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     {"SmartEcoScoreUI", "Show Eco Bar", "Show a slim see-through bar along the bottom of the driving screen with your live 0-10 efficiency score.", ""},
     {"SmartEcoRegenCoach", "Regen Coach", "While you're slowing down, the bottom edge of the screen shows how you're stopping: green from the center to the left = regen (the motor braking and charging the battery); red from the center to the right = the friction brakes are working. Keep it green. Below about 5 mph the car always finishes the stop on the friction brakes, so a little red right at a stop is normal.", ""},
     {"SmartEcoShowScore", "Eco Bar: Eco Score", "Show the live 0-10 eco score in the eco bar.", ""},
-    {"SmartEcoBattery", "Battery Gauge", "Show the big battery's charge and the miles left in the lower left corner. The charge is the car's own number, read each time you start the car, then counted down (and up, with regen) as you drive. The miles are based on how you've really been driving over about the last 30 miles, everything included.\n\nRed at 15% and under, flashing red at 5%. If the car doesn't give its number, nothing is shown.", ""},
+    {"SmartEcoBattery", "Battery Gauge", "Show the big battery's charge and the miles left in the lower left corner. The charge is the car's own number, read each time you start the car, then counted down (and up, with regen) as you drive. The miles are based on how you've really been driving over about the last 30 miles, everything included.\n\n\"Heater on\" or \"A/C on\" shows next to the miles while it's using a lot of power. It's checked about every 30 seconds, and it shows neither between about 60 and 70 degrees, when there's no telling which one it is.\n\nRed at 15% and under, flashing red at 5%. If the car doesn't give its number, nothing is shown.", ""},
     {"SmartEcoShowMotor", "Eco Bar: Motor Output", "Show motor output (kW) in the eco bar: power at the wheels, from the car's own motor torque and speed. Shows power only: regen is shown by the green number at the bottom of the screen.\n\n"
                                                    "Why it doesn't match the Bolt's power display: the comma shows power at the wheels, from the motor's own torque and speed. "
                                                    "The Bolt's display shows power leaving the battery, which also covers the motor and inverter losses and everything else "
@@ -327,6 +331,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
         for (auto &[key, toggle] : toggles) {
           toggle->setVisible(lateralTuneKeys.find(key.c_str()) != lateralTuneKeys.end());
         }
+        updateNightSteeringRows();
       });
       toggle = lateralTuneToggle;
     } else if (param == "LatJerkLookahead") {
@@ -336,7 +341,7 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 30, 150, std::map<int, QString>(), this, false, " kW", 1, 5);
 
     } else if (param == "SteerCorrection") {
-      FrogPilotParamValueControl *steerCorrection = new FrogPilotParamValueControl(param, title, desc, icon, 0.10, 0.50, std::map<int, QString>(), this, false, "", 1, 0.05);
+      FrogPilotParamValueControl *steerCorrection = new FrogPilotParamValueControl(param, title, desc, icon, 0.10, 0.50, std::map<int, QString>(), this, false, "", 1, 0.01);
       QObject::connect(steerCorrection, &FrogPilotParamValueControl::valueChanged, this, [this]() {
         if (started) {
           showCarRestartNote(this);
@@ -344,7 +349,10 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
       });
       toggle = steerCorrection;
 
-    } else if (param == "SteeringFriction") {
+    } else if (param == "NightCurveEntry") {
+      toggle = new FrogPilotParamValueControl(param, title, desc, icon, 1.0, 2.5, std::map<int, QString>(), this, false, " s", 1, 0.1);
+
+    } else if (param == "SteeringFriction" || param == "NightSteeringFriction") {
       toggle = new FrogPilotParamValueControl(param, title, desc, icon, 0.05, 0.20, std::map<int, QString>(), this, false, "", 1, 0.01);
 
     } else if (param == "SteerRatio") {
@@ -808,6 +816,15 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
     }
   });
 
+  // Smart Eco fork: Night Steering's numbers start as a copy of day the first time it's switched on
+  QObject::connect(toggles["NightSteering"], &ToggleControl::toggleFlipped, [this](bool state) {
+    if (state) {
+      if (params.get("NightSteeringFriction").empty()) params.putFloat("NightSteeringFriction", params.getFloat("SteeringFriction"));
+      if (params.get("NightCurveEntry").empty()) params.putFloat("NightCurveEntry", params.getFloat("LatJerkLookahead"));
+    }
+    updateNightSteeringRows();
+  });
+
   std::set<std::string> rebootKeys = {"AlwaysOnLateral", "HigherBitrate", "NNFF", "UseLateralJerk", "LatJerkLookahead"};
   for (const std::string &key : rebootKeys) {
     QObject::connect(toggles[key], &ToggleControl::toggleFlipped, [this, key]() {
@@ -832,6 +849,13 @@ FrogPilotControlsPanel::FrogPilotControlsPanel(SettingsWindow *parent) : FrogPil
 
 void FrogPilotControlsPanel::updateState(const UIState &s) {
   started = s.scene.started;
+}
+
+// Smart Eco fork: the two night numbers only show while Night Steering is on
+void FrogPilotControlsPanel::updateNightSteeringRows() {
+  const bool on = params.getBool("NightSteering");
+  toggles["NightSteeringFriction"]->setVisible(on);
+  toggles["NightCurveEntry"]->setVisible(on);
 }
 
 void FrogPilotControlsPanel::updateToggles() {

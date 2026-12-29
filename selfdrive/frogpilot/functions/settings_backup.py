@@ -7,7 +7,7 @@ writes only when a value actually changed.
 """
 from typing import Dict, Optional
 
-KEYS = ("SteerRatio", "SteerRatioStock", "SteeringFriction", "Battery12VCorrection")
+KEYS = ("SteerRatio", "SteerRatioStock", "SteeringFriction", "NightSteeringFriction", "NightCurveEntry", "Battery12VCorrection")
 
 
 class SettingsBackup:

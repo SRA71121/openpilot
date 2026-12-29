@@ -49,6 +49,8 @@ from openpilot.selfdrive.frogpilot.functions.lane_hold import LaneHold, ARMING, 
 from openpilot.selfdrive.frogpilot.functions.lane_widen import GAP_MAX_S, MAX_HOLD_S, LaneWiden, ahead_index
 from openpilot.selfdrive.frogpilot.functions.curve_guard import CurveGuard
 from openpilot.selfdrive.frogpilot.functions.blindspot_guard import BlindSpotGuard
+from openpilot.selfdrive.frogpilot.functions.night_steer import MAX_ENTRY, MAX_FRICTION, MIN_ENTRY, NightSteer, is_straight, night_value
+from openpilot.selfdrive.modeld.constants import ModelConstants
 
 LANE_CHANGE_JERK = 0.6  # m/s^3: Smart Eco fork, how quickly a lane change may build sideways force (gentle, not a dart)
 
@@ -243,6 +245,8 @@ class Controls:
     self.seatbelt_watch_on = False
     self.hb_shown = None
     self.hb_dark = False
+    self.night_steer = NightSteer()   # Smart Eco fork: day/night steering numbers, changed over only on a straight
+    self.night_entry_set = False
     self.hb_dark_frame = 0
 
     self.drive_distance = 0
@@ -338,6 +342,7 @@ class Controls:
     elif self.CP.lateralTuning.which() == 'torque':
       self.LaC = LatControlTorque(self.CP, self.CI)
       self.LaC.set_friction_floor(self.steering_friction)
+    self.day_curve_entry = getattr(self.LaC, "friction_look_ahead_v", [0.0, 0.0])[1]
 
     self.initialized = False
     self.state = State.disabled
@@ -1068,6 +1073,7 @@ class Controls:
         step = LANE_CHANGE_JERK / max(CS.vEgo, 9.0) ** 2 * DT_CTRL
         self.desired_curvature = clip(self.desired_curvature, prev_curvature - step, prev_curvature + step)
       actuators.curvature = self.desired_curvature
+      self.update_night_steer(CS, CC, model_v2)
       actuators.steer, actuators.steeringAngleDeg, lac_log = self.LaC.update(CC.latActive, CS, self.VM, lp,
                                                                              self.steer_limited, self.desired_curvature,
                                                                              self.sm['liveLocationKalman'],
@@ -1292,6 +1298,7 @@ class Controls:
     self.CC = CC
 
     # Publish FrogPilot variables
+    self.FPCC.nightSteering = float(self.night_steer.blend)
     fpcs_send = messaging.new_message('frogpilotCarControl')
     fpcs_send.valid = CS.canValid
     fpcs_send.frogpilotCarControl = self.FPCC
@@ -1434,6 +1441,31 @@ class Controls:
       if show:
         self.events.add(EventName.turnSignalStillOn)   # the chime, once
 
+  def apply_night_steer(self):
+    # Smart Eco fork: puts today's mix of the day and night steering numbers into the steering controller
+    lac = getattr(self, "LaC", None)
+    if not hasattr(lac, "set_friction_floor"):
+      return
+    night = night_value(self.night_friction_raw, self.steering_friction, 0.0, MAX_FRICTION)
+    lac.set_friction_floor(self.night_steer.mix(self.steering_friction, night))
+    if self.day_curve_entry > 0.0 and (self.night_steer.blend > 0.0 or self.night_entry_set):
+      entry = night_value(self.night_curve_entry_raw, self.day_curve_entry, MIN_ENTRY, MAX_ENTRY)
+      lac.set_curve_entry(self.night_steer.mix(self.day_curve_entry, entry))
+      self.night_entry_set = self.night_steer.blend > 0.0
+
+  def update_night_steer(self, CS, CC, model_v2):
+    # Smart Eco fork: ease between the day and night steering numbers, only on a straight road (see night_steer.py)
+    want = self.night_steer_on and self.hb_dark
+    if self.night_steer.blend == (1.0 if want else 0.0):
+      return   # nothing to change over, which is nearly always
+    lp = self.sm['liveParameters']
+    measured = -self.VM.calc_curvature(math.radians(CS.steeringAngleDeg - lp.angleOffsetDeg), CS.vEgo, lp.roll)
+    straight = not (CS.leftBlinker or CS.rightBlinker) and model_v2.meta.laneChangeState == LaneChangeState.off and \
+      is_straight(self.desired_curvature * CS.vEgo ** 2, measured * CS.vEgo ** 2, model_v2.acceleration.y, ModelConstants.T_IDXS)
+    before = self.night_steer.blend
+    if self.night_steer.update(DT_CTRL, want, CC.latActive, straight) != before:
+      self.apply_night_steer()
+
   def update_high_beam_reminder(self, CS):
     # Smart Eco fork: day "High beams on"; night manual: vehicle ahead -> please use automatic, or a 60 s nudge; 5 s, one chime
     show = None
@@ -1557,8 +1589,11 @@ class Controls:
     self.steer_ratio = self.params.get_float("SteerRatio") if lateral_tune else stock_steer_ratio
     self.use_custom_steer_ratio = self.steer_ratio != stock_steer_ratio
     self.steering_friction = self.params.get_float("SteeringFriction") if lateral_tune else 0.0
-    if hasattr(getattr(self, "LaC", None), "set_friction_floor"):
-      self.LaC.set_friction_floor(self.steering_friction)
+    # Smart Eco fork: Night Steering has its own Steering Friction and Curve Entry; unset = same as day
+    self.night_steer_on = lateral_tune and self.params.get_bool("NightSteering")
+    self.night_friction_raw = self.params.get("NightSteeringFriction")
+    self.night_curve_entry_raw = self.params.get("NightCurveEntry")
+    self.apply_night_steer()
 
     self.frogpilot_variables.lock_doors = self.params.get_bool("LockDoors")
     self.frogpilot_variables.long_pitch = self.params.get_bool("LongPitch")

@@ -141,6 +141,11 @@ class LatControlTorque(LatControl):
     self.friction_floor = max(float(floor), 0.0)
     self.torque_params.friction = max(self.base_friction, self.friction_floor)
 
+  def set_curve_entry(self, hwy):
+    # Smart Eco fork: Night Steering moves "Curve Entry" while driving (day uses the value read at start)
+    if hasattr(self, "friction_look_ahead_v"):
+      self.friction_look_ahead_v = [round(hwy * 0.7, 2), hwy]
+
   def update(self, active, CS, VM, params, steer_limited, desired_curvature, llk, model_data=None):
     pid_log = log.ControlsState.LateralTorqueState.new_message()
     nn_log = None

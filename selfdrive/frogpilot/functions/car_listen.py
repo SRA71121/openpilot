@@ -6,8 +6,8 @@ The Listening Test (Dec 28) heard the port 60 of 60 seconds in Park. It isn't le
 needs, and it keeps the comma's load down.
   start  after the car turns on, before leaving: cold tires, rested battery voltage
   warm   after 3 miles (again at 4, 6 and 10 if nothing came through): tires that should have warmed up by now
-  power  every 2 minutes after that, 3 s: what the heater and electronics are drawing, for the charge level. Only if the
-         warm listen heard the battery while driving, and it stops for good after two quiet tries
+  power  every 30 seconds, about 1 s: what the heater, A/C and electronics are drawing, for the charge level and the
+         "Heater on" note. Only once an earlier listen heard the battery, and it stops for good after two quiet tries
   park   each time the car is put in Park after a drive: battery voltage on arrival
 Only the third CAN connection moves; steering and the camera are on the other two. Still, it never starts while openpilot is
 controlling speed.
@@ -16,7 +16,8 @@ START_S = 12.0           # after smart_ecod starts, so the car's own startup is 
 WINDOW_S = 25.0          # longest listen
 PARK_S = 8.0
 POWER_S = 3.0
-POWER_EVERY_S = 120.0
+POWER_EVERY_S = 30.0
+POWER_ENOUGH = 30        # it comes 40 times a second (Dec 28, 35 mph)
 POWER_N = 20             # battery readings that count as heard
 TIRE_SETTLE = 2          # tire messages wanted before a window can end
 VOLT_N = 40              # battery readings wanted (about 2 s of them)
@@ -32,7 +33,7 @@ class CarListen:
     self.t0 = 0.0
     self.start_done = False
     self.warm_i = 0
-    self.t_power = None      # next power listen; None until the battery has been heard on the move
+    self.t_power = None      # next power listen; None until the battery has been heard
     self.quiet = 0
     self.moved_mi = 0.0       # at the last Park listen
     self.was_parked = True
@@ -57,7 +58,7 @@ class CarListen:
       if not self.start_done:
         # The port is often heard by itself for the first seconds of a start; those readings already counted
         if self.tire_n >= TIRE_SETTLE and len(self.volts) >= VOLT_N:
-          self.start_done = True
+          self.start_done, self.t_power = True, now + POWER_EVERY_S
           return False, self._result("start", miles)
         if busy or now - self.start_t < START_S:
           return False, None
@@ -73,12 +74,12 @@ class CarListen:
       if just_parked and miles - self.moved_mi >= MIN_TRIP_MI:
         self.moved_mi = miles
         return self._open("park", now)
-      if self.t_power is not None and now >= self.t_power and not standstill:
+      if self.t_power is not None and now >= self.t_power:
         return self._open("power", now)
       return False, None
 
     if self.kind == "power":
-      done = now - self.t0 >= POWER_S
+      done = now - self.t0 >= POWER_S or self.hv_n >= POWER_ENOUGH
     elif self.kind == "park":
       done = now - self.t0 >= PARK_S or not parked
     else:
@@ -91,7 +92,7 @@ class CarListen:
       self.start_done = True
     heard = self.hv_n >= POWER_N
     res = self._result(kind, miles)
-    if kind == "warm" and heard and not standstill and self.t_power is None:
+    if kind in ("start", "warm") and heard and self.t_power is None:
       self.t_power = now + POWER_EVERY_S
     elif kind == "power":
       if not busy:             # cut short because openpilot took the speed says nothing about the port

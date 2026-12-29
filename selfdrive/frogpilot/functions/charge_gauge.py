@@ -17,7 +17,12 @@ MEMORY_MI = 30.0         # how much driving the miles are based on
 START_MI_PER_KWH = 3.8   # until there's any driving to go on
 AUX_KW = 0.6             # electronics alone, parked (Dec 26 and 28: 0.3 to 0.6)
 FRESH_S = 0.6            # a battery reading newer than this is used as is
-AUX_TAU_S = 3.0
+CALM_KW = 20.0           # the rest is only worked out while the motor isn't working hard: its own losses would drown it out
+NEW_LISTEN_S = 5.0       # a reading after this long a gap starts a new average
+STALE_S = 180.0          # nothing heard for this long (openpilot has the speed): stop saying the heater is on
+HEAT_C, AC_C = 15.5, 21.0          # colder than 60 F it's heat, warmer than 70 F it's A/C, in between there's no telling
+NONE, HEAT, AC = 0, 1, 2
+ON_OFF = {HEAT: (2.5, 1.5, 8.0), AC: (1.5, 1.0, 3.5)}   # kW besides the motor: note comes on, goes off, full strength
 MILE_STEP_S = 4.0        # the miles move one at a time, no faster than this
 
 
@@ -55,7 +60,9 @@ class ChargeGauge:
     k = min(MEMORY_MI / mi, 1.0)
     self.mi, self.kwh = mi * k, kwh * k
     self.aux_kw = AUX_KW
-    self.aux_known = False
+    self.aux_sum, self.aux_n = 0.0, 0
+    self.t_aux = -1e9
+    self.climate, self.climate_level = NONE, 0.0
     self.kw_read, self.t_read = 0.0, -1e9
     self.shown_mi, self.t_mi = None, -1e9
 
@@ -69,10 +76,14 @@ class ChargeGauge:
       return
     if now - self.t_read <= FRESH_S:
       kw = self.kw_read
-      if abs(drive_kw) < 40.0:
-        extra = min(max(kw - drive_kw, 0.0), 12.0)
-        self.aux_kw += (extra - self.aux_kw) * (min(dt / AUX_TAU_S, 1.0) if self.aux_known else 1.0)
-        self.aux_known = True
+      if abs(drive_kw) < CALM_KW:
+        if now - self.t_aux > NEW_LISTEN_S:
+          self.aux_sum, self.aux_n = 0.0, 0
+        self.aux_sum += min(max(kw - drive_kw, 0.0), 14.0)
+        self.aux_n += 1
+        self.t_aux = now
+        if self.aux_n >= 8:
+          self.aux_kw = self.aux_sum / self.aux_n
     else:
       kw = drive_kw + self.aux_kw
     kwh, mi = kw * dt / 3600.0, max(v, 0.0) * dt / 1609.344
@@ -86,6 +97,20 @@ class ChargeGauge:
     elif abs(target - self.shown_mi) >= 1.0 and now - self.t_mi >= MILE_STEP_S:
       self.shown_mi += 1 if target > self.shown_mi else -1
       self.t_mi = now
+
+  def step_climate(self, now, outside_c):
+    """Heater or A/C, and how hard it's working (0-1). The car doesn't say, so it's the power nothing else explains."""
+    kind = NONE if outside_c is None else HEAT if outside_c < HEAT_C else AC if outside_c > AC_C else NONE
+    if self.soc is None or now - self.t_aux > STALE_S or kind == NONE:
+      self.climate = NONE
+    else:
+      on, off, _ = ON_OFF[kind]
+      if self.climate != kind:
+        self.climate = NONE
+      if self.aux_n >= 8:        # not in the middle of a new reading
+        self.climate = kind if self.aux_kw >= (off if self.climate == kind else on) else NONE
+    self.climate_level = 0.0 if self.climate == NONE else min(max((self.aux_kw - AUX_KW) / ON_OFF[self.climate][2], 0.05), 1.0)
+    return self.climate, self.climate_level
 
   @property
   def mi_per_kwh(self):

@@ -1,5 +1,8 @@
 Smart Eco Cruise (Dec 28, 2026)
 ========================
+* Heater on / A/C on: shows next to the miles left, which take its color, while it's using up range
+* Night Steering (off by default): its own Steering Friction and Curve Entry after dark. Changes over only on a straight, never in a curve
+* Steering Correction: moves in steps of 0.01 instead of 0.05
 * Battery Gauge: the car's real charge percentage and the miles left, in the lower left corner. Miles are based on your own driving
 * Regen and brakes: new bottom strip. Regen runs from the center to the left with a blue current into the battery, brakes run to the right
 * Tire pressure: read from the car. Warns if a tire is still low after 3 miles, or above your safe range when cold

@@ -892,6 +892,7 @@ void FrogPilotControlsPanel::addAutoTune() {
       head.arg(tr("What this is for"), tr("Helping the comma learn the limits of your car.")) +
       head.arg(tr("Don't be an impediment to traffic"), tr("If someone is behind you, drive normally and try that speed later.")) +
       head.arg(tr("Do it safely, or don't do it"), tr("Never be a danger to yourself or anyone else on the road. You can skip any speed.")) +
+      head.arg(tr("Do it in daylight"), tr("Holding a speed takes your attention, so do it when you can see everything around you. Pick a dry, calm day: wind and wet roads throw the numbers off.")) +
       head.arg(tr("Highway speeds are for highways only"), tr("Nowhere else. Always stay within the speed limit.")) +
       head.arg(tr("Where to do each speed"), tr("10 and 20: a neighborhood. 30: a bigger neighborhood street. 40: a city street. 50: a county road. "
                                                 "60: a county road or highway. 70 and up: highway only.")),

@@ -161,7 +161,7 @@ inline QString powerCeiling() {
          "change the numbers. You will need to adjust them so the limits fit your car.<br>" +
          h("Auto-Tune: let the comma find your numbers") +
          mark("<b>Don't be an impediment to traffic. Do it safely, or don't do it.</b>") + " Never be a danger to yourself or anyone else. Highway speeds "
-         "are for highways only, always within the speed limit.<br>"
+         "are for highways only, always within the speed limit. Do it in daylight, when you can see everything around you.<br>"
          "Tap START on Auto-Tune, then hold each speed for about 15 seconds, any order, over as many drives as you like. 10 and 20: a neighborhood. "
          "30: a bigger neighborhood street. 40: a city street. 50: a county road. 60: a county road or highway. 70 and up: highway only. The bottom of the "
          "screen says what's left. You can skip any speed; it estimates the rest from the ones you did (at least 4, with one at 30 or under and one at 50 or "

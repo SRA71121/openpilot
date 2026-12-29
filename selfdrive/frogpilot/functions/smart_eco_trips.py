@@ -72,6 +72,12 @@ class TripLog:
     self.lost_kwh = 0.0
     self.over_target_s = 0.0
     self.eco_score: Optional[float] = None
+    self.v_start: Optional[float] = None   # big battery, before leaving
+    self.v_end: Optional[float] = None     # on arrival, still settling
+    self.v_rest: Optional[float] = None    # read before the next drive
+    self.rest_h: Optional[float] = None
+    self.odo_start: Optional[float] = None
+    self.odo_end: Optional[float] = None
     self.start_pos: Optional[List[float]] = None
     self.end_pos: Optional[List[float]] = None
     self.bins: Dict[str, dict] = {}
@@ -199,11 +205,14 @@ class TripLog:
       "over_target_min": self.over_target_s / 60.0,
       "eco_score": self.eco_score,
       "event_count": len(self.events),
+      "v_start": self.v_start, "v_end": self.v_end, "v_rest": self.v_rest, "rest_h": self.rest_h,
+      "odo_start": self.odo_start, "odo_end": self.odo_end,
       "events": self.events,
     }
 
   _FIELDS = ("start_epoch", "end_epoch", "dist_m", "time_s", "moving_s", "drive_kwh", "measured_kwh", "measured_s",
-             "won_back_kwh", "lost_kwh", "over_target_s", "eco_score", "start_pos", "end_pos", "bins", "events")
+             "won_back_kwh", "lost_kwh", "over_target_s", "eco_score", "start_pos", "end_pos", "bins", "events",
+             "v_start", "v_end", "v_rest", "rest_h", "odo_start", "odo_end")
 
   def to_dict(self) -> dict:
     return {k: getattr(self, k) for k in self._FIELDS}
@@ -303,6 +312,24 @@ def recover_unfinished(data_dir: str = DATA_DIR) -> Optional[dict]:
   if not d:
     return None
   return finalize(TripLog.from_dict(d), data_dir)
+
+
+REST_MIN_S = 3600.0
+
+
+def note_rested(volts: float, now: float, data_dir: str = DATA_DIR) -> bool:
+  """Before this drive's first move: the same voltage is the last drive's rested reading, if the car sat an hour or more."""
+  tdir = os.path.join(data_dir, "trips")
+  try:
+    path = os.path.join(tdir, max(n for n in os.listdir(tdir) if n.endswith(".json")))
+  except (OSError, ValueError):
+    return False
+  d = _read_json(path, None)
+  if not d or d.get("v_rest") is not None or now - d.get("end_epoch", now) < REST_MIN_S:
+    return False
+  d["v_rest"], d["rest_h"] = volts, round((now - d["end_epoch"]) / 3600.0, 1)
+  _write_json(path, d)
+  return True
 
 
 def load_routes(data_dir: str = DATA_DIR) -> List[dict]:

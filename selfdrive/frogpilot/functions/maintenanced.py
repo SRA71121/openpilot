@@ -20,6 +20,7 @@ from openpilot.selfdrive.frogpilot.functions import auto_tune as at
 from openpilot.selfdrive.frogpilot.functions import maintenance as mt
 from openpilot.selfdrive.frogpilot.functions.smart_eco import read_season_bands, season_for_month, season_param_prefix, seasonal_bands
 from openpilot.selfdrive.frogpilot.functions.smart_eco_12v import current_install_t
+from openpilot.selfdrive.frogpilot.functions.tire_watch import NOTE_S
 
 CFG_KEYS = ["MaintEnabled", "MaintTireRotInterval", "MaintTireRotCustom", "MaintCabinCustom", "MaintPressureWeeks", "MaintCabinInterval", "MaintBrakeFluidYears",
             "MaintWipersMonths", "MaintLugTorque", "MaintPressureTarget", "MaintTireMaxPsi", "MaintPlacardPsi", "MaintWindshieldMonths",
@@ -47,6 +48,8 @@ class Maintenance:
     self.cfg = read_cfg(self.params)
     self.last_pub = None
     self.last_clean = None
+    self.note_until = 0.0
+    self.drive_t = time.time()
     self.tune_pub = None
     self.toggles_flag = False
     self.started_prev = False
@@ -103,7 +106,10 @@ class Maintenance:
     started = self.sm["deviceState"].started if self.sm.seen["deviceState"] else False
     if started and not self.started_prev:
       mt.new_drive(self.state)
+      self.drive_t = now
       self.dirty = True
+    elif self.started_prev and not started:
+      self.dirty = mt.drive_ended(self.state, now) or self.dirty
     self.started_prev = started
 
     if self.tick % 10 == 0:
@@ -140,6 +146,16 @@ class Maintenance:
       params_memory.put_bool("BrakeCleanDone", True)          # the alert on the driving screen (controlsd)
       params_memory.put("PhoneNotifyNote", "Monthly brake clean complete|" + mt.clean_text(self.state["clean_log"][-1]) + "\nReady to move forward.")
       cloudlog.info("maintenanced: brake clean complete")
+    changed, note = mt.tire_reading(self.state, self.cfg, params_memory.get("CarTires", encoding="utf8"), now, self.km,
+                                    self.outside.c if self.outside.t > self.drive_t else None)
+    self.dirty = self.dirty or changed
+    if note:                           # one line at the bottom of the driving screen; the card waits for Park
+      params_memory.put("TireNote", note)
+      self.note_until = now + NOTE_S
+    elif self.note_until and now > self.note_until:
+      params_memory.put("TireNote", "")
+      self.note_until = 0.0
+
     live = mt.clean_live(self.state, self.cfg)
     if live != self.last_clean:
       params_memory.put("BrakeClean", live)

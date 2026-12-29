@@ -34,7 +34,8 @@ from openpilot.selfdrive.frogpilot.functions.smart_eco import EcoInputs, EcoScor
 from openpilot.selfdrive.frogpilot.functions import smart_eco_trips as trips
 from openpilot.selfdrive.frogpilot.functions import maintenance as mt
 from openpilot.selfdrive.frogpilot.functions.rain_auto import RainAuto
-from openpilot.selfdrive.frogpilot.functions.listen_test import ListenTest
+from openpilot.selfdrive.frogpilot.functions.listen_test import ListenTest, tire_psi
+from openpilot.selfdrive.frogpilot.functions.car_listen import CarListen, TripOdometer
 from openpilot.selfdrive.frogpilot.functions.auto_tune import Recorder
 from openpilot.selfdrive.frogpilot.functions.brake_clean import PadCounter
 
@@ -108,7 +109,8 @@ def main():
   # Outside temperature and automatic rain mode (formerly maintenanced and raind)
   extras = {"temp": mt.OutsideTemp(params.get("OutsideTempLast", encoding="utf8")), "temp_save": 0.0, "odo": mt.CarOdometer(),
             "pads": PadCounter(), "presses": 0, "drive_id": int(time.time()), "tune": Recorder(time.time()), "tune_msg": "", "tune_t": 0.0, "limit": 0.0,
-            "listen": ListenTest(start_t), "obd_parser": None,
+            "listen": ListenTest(start_t), "obd_parser": None, "car": CarListen(start_t), "car_parser": None, "car_on": False,
+            "trip_odo": TripOdometer(), "tire_n": 0,
             "rain": RainAuto(), "rain_on": params.get_bool("RainAutoWipers"), "rain_mode": params.get_bool("RainMode"),
             "wiper": False, "wiper_t": -1e9, "light": 100.0, "frame": 0, "mem": Params("/dev/shm/params")}
   last_reload = start_t
@@ -133,9 +135,15 @@ def main():
           profiles_raw, model_raw, bands, score, start_t, last_reload, hv_seen, last_checkpoint, last_t, extras)
   finally:
     extras["mem"].put("AutoTuneMsg", "")
-    if extras["listen"].active:
+    if extras["listen"].active or extras["car_on"]:
       extras["mem"].put_bool("ObdListen", False)
       extras["mem"].remove("ListenTestRequest")
+    try:
+      heard = extras["car"].flush(trip.miles)
+      if heard is not None:
+        save_heard(extras, trip, heard)
+    except Exception:
+      cloudlog.exception("smart_ecod: last listen failed")
     try:
       trips.finalize(trip)
     except Exception:
@@ -172,6 +180,51 @@ def step_listen_test(params, ex, now, check, can_strs, parked):
     ex["listen"].active = False
     ex["mem"].put_bool("ObdListen", False)
     ex["mem"].remove("ListenTestRequest")
+
+
+def save_heard(ex, trip, res):
+  """Tire pressures go to the service reminders, battery voltage to the trip log."""
+  cloudlog.info(f"smart_ecod: heard {json.dumps(res)}")
+  if res["psi"] is not None:
+    ex["tire_n"] += 1
+    ex["mem"].put("CarTires", json.dumps({"id": f"{ex['drive_id']}-{ex['tire_n']}", **{k: res[k] for k in ("kind", "psi", "mi")}}))
+  if res["volts"] is not None:
+    if res["kind"] == "start" and trip.miles < 0.05:
+      trip.v_start = res["volts"]
+      trips.note_rested(res["volts"], time.time())
+    elif res["kind"] == "park":
+      trip.v_end = res["volts"]
+
+
+def step_car_listen(ex, now, can_strs, trip, parked, standstill, long_active):
+  """Tire pressures and the big battery's voltage, a few seconds at a time (car_listen.py). Never allowed to stop the eco loop."""
+  try:
+    mem, car_l = ex["mem"], ex["car"]
+    if can_strs and (car_l.kind is not None or not car_l.start_done):
+      if ex["car_parser"] is None:
+        from opendbc.can.parser import CANParser
+        ex["car_parser"] = CANParser(ECO_DBC, [(TIRE_MSG, 0), (HV_MSG, 0)], OBD_BUS)
+      p = ex["car_parser"]
+      heard = p.update_strings(can_strs)
+      if TIRE_ADDR in heard:
+        car_l.heard_tires([tire_psi(int(p.vl[TIRE_MSG][k])) for k in ("TireLF", "TireLR", "TireRF", "TireRR")])
+      if HV_ADDR in heard:
+        car_l.heard_battery(float(p.vl[HV_MSG]["HVBatteryVoltage"]), float(p.vl[HV_MSG]["HVBatteryCurrent"]), standstill)
+    test = ex["listen"].active
+    on, res = car_l.update(now, trip.miles, parked, standstill, long_active or test)
+    if on != ex["car_on"]:
+      ex["car_on"] = on
+      if not test:                 # the Listening Test has the port now; it switches back when it's done
+        mem.put_bool("ObdListen", on)
+    odo = ex["trip_odo"]
+    trip.odo_start, trip.odo_end = odo.first_mi, odo.now_mi
+    if res is not None:
+      save_heard(ex, trip, res)
+  except Exception:
+    cloudlog.exception("smart_ecod: car listen failed")
+    if ex and ex.get("car_on"):
+      ex["car_on"] = False
+      ex["mem"].put_bool("ObdListen", False)
 
 
 def step_clean_and_tune(params, ex, now, dt, reload_now, cs, cc, pitch, alt, wheel_kw, user_p, mass_kg):
@@ -218,6 +271,7 @@ def update_extras(params, ex, now, start_t, updated, vl, sm):
       mem.put("OutsideTempC", f"{ex['temp'].c:.1f}")
 
     if ODO_ADDR in updated:
+      ex["trip_odo"].update(int(vl[ODO_MSG]["OdometerRaw"]))
       km = ex["odo"].update(int(vl[ODO_MSG]["OdometerRaw"]), now)
       if km is not None:   # at most every 30 s, and only when it has moved
         params.put("CarOdometer", json.dumps({"km": round(km, 2), "comma_km": round(params.get_float("FrogPilotKilometers"), 2)}))
@@ -282,8 +336,10 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
       if not hv_seen and now - start_t > PROBE_S:
         cloudlog.warning("smart_ecod: no power signals on bus; using power estimate only")
         can_sock = None  # stop paying the CAN-drain cost
-    step_listen_test(params, extras, now, reload_now and can_sock is not None, can_strs,
-                     sm["carState"].gearShifter == car.CarState.GearShifter.park and sm["carState"].standstill)
+    parked = sm["carState"].gearShifter == car.CarState.GearShifter.park and sm["carState"].standstill
+    step_listen_test(params, extras, now, reload_now and can_sock is not None and not extras["car_on"], can_strs, parked)
+    if can_sock is not None:
+      step_car_listen(extras, now, can_strs, trip, parked, bool(sm["carState"].standstill), bool(sm["carControl"].longActive))
     update_extras(params, extras, now, start_t, updated, hv_parser.vl if hv_parser is not None else {}, sm)
 
     cs = sm["carState"]

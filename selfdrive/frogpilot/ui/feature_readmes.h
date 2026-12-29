@@ -433,7 +433,7 @@ inline QString otherReadme(Readme r) {
       rem + "Seatbelt Watch. Pick a Banner Style and enter the names.",
       "Nothing to do. Buckle up and it clears.",
       "&bull; Only the two front belts are reported by the car.<br>"
-      "&bull; The car can't tell if anyone is in the passenger seat, so the passenger door is the clue: riding alone, it never goes off.<br>"
+      "&bull; The passenger side only goes off if that belt was buckled first and then comes off while moving. Opening that door, or a bag on the seat, never sets it off.<br>"
       "&bull; Display only: it never touches the car. The \"Pull Over\" style is just words.<br>");
   }
 }

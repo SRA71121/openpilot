@@ -1,5 +1,9 @@
-Smart Eco Cruise (Dec 27, 2026)
+Smart Eco Cruise (Dec 28, 2026)
 ========================
+* Tire pressure: read from the car. Warns if a tire is still low after 3 miles, or above your safe range when cold
+* Tire pressure: adding air is logged by itself, with the date, time, mileage and outside temperature
+* Trips: mileage at the start and end, and the big battery's voltage before leaving, on arrival and before the next drive
+* Seatbelt Watch: the passenger side only goes off if that belt was buckled first. Opening the door no longer sets it off
 * Brake Clean: now about once a month, and done after 10 real brake presses instead of 30 minutes. You do it, or let the car do it
 * Brake Clean by the car: also slows for lower speed limits ahead, with your speed limit settings left off. Saves the date and mileage
 * Brake Clean: fixed a hard stop building up brake pressure too slowly while the old mode was on. Hard braking is always normal now

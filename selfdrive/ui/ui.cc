@@ -398,7 +398,8 @@ static void update_state(UIState *s) {
           scene.brake_clean_begun = true;
         }
       }
-      QString note = QString::fromStdString(mem.get("AutoTuneMsg"));
+      QString note = QString::fromStdString(mem.get("TireNote"));
+      if (note.isEmpty()) note = QString::fromStdString(mem.get("AutoTuneMsg"));
       if (note.isEmpty() && scene.brake_clean && !scene.brake_clean_begun) {
         note = clean.startsWith("car") ? QObject::tr("Brake clean in progress. Use autopilot to begin testing")
                                        : QObject::tr("Brake clean in progress. Use the brake pedal to begin");

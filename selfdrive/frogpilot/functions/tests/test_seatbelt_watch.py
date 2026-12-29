@@ -38,12 +38,24 @@ class TestSeatbeltWatch(unittest.TestCase):
     self.assertEqual(run(w, 5, v_ego=0, driver_latched=False)[-1][0], "")
     self.assertEqual(run(w, 1, driver_latched=False)[-1][0], "D")
 
-  def test_passenger_never_buckles(self):
+  def test_package_loaded_never_triggers(self):              # Dec 28: opened and closed the door, nobody got in
     w = sw.SeatbeltWatch()
     door_cycle(w)
-    out = run(w, 2)
-    self.assertEqual(out[0][0], "P")
-    self.assertTrue(out[0][2])
+    self.assertTrue(all(s == "" and not c for s, _, c in run(w, 60)))
+
+  def test_door_clears_it(self):
+    w = sw.SeatbeltWatch()
+    run(w, 5, pass_latched=True)
+    run(w, 1)
+    self.assertEqual(run(w, 1, v_ego=0, pass_door_open=True)[-1][0], "")
+    self.assertTrue(all(s == "" for s, _, _ in run(w, 30)))
+
+  def test_rebuckle_then_off_again(self):
+    w = sw.SeatbeltWatch()
+    run(w, 5, pass_latched=True)
+    run(w, 1)
+    run(w, 1, pass_latched=True)
+    self.assertEqual(run(w, 1)[-1][0], "P")
 
   def test_passenger_unbuckles_moving(self):
     w = sw.SeatbeltWatch()

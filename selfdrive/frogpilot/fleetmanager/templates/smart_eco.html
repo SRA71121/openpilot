@@ -56,6 +56,22 @@
     </div>
   </div>
 
+  {% if trip.odo_start is not none or trip.v_start is not none or trip.v_end is not none %}
+  <div class="card">
+    <h2>Mileage and battery</h2>
+    <div class="stats">
+      {% if trip.odo_start is not none and trip.odo_end is not none %}
+      <div class="stat"><div class="v">{{ '{:,.0f}'.format(trip.odo_start) }}</div><div class="l">miles at the start</div></div>
+      <div class="stat"><div class="v">{{ '{:,.0f}'.format(trip.odo_end) }}</div><div class="l">miles at the end</div></div>
+      {% endif %}
+      {% if trip.v_start is not none %}<div class="stat"><div class="v">{{ '%.0f' % trip.v_start }} V</div><div class="l">before leaving</div></div>{% endif %}
+      {% if trip.v_end is not none %}<div class="stat"><div class="v">{{ '%.0f' % trip.v_end }} V</div><div class="l">on arrival, still settling</div></div>{% endif %}
+      {% if trip.v_rest is not none %}<div class="stat"><div class="v">{{ '%.0f' % trip.v_rest }} V</div><div class="l">before the next drive, {{ '%.0f' % trip.rest_h }} h later</div></div>{% endif %}
+    </div>
+    <div class="note">Read from the car. If you charged in between, the reading before the next drive includes it.</div>
+  </div>
+  {% endif %}
+
   <div class="card">
     <h2>Energy balance</h2>
     <div class="stats">

@@ -13,8 +13,10 @@ import time
 
 try:
   from openpilot.selfdrive.frogpilot.functions.brake_clean import PRESSES_NEEDED
+  from openpilot.selfdrive.frogpilot.functions import tire_watch as tw
 except ImportError:   # run on its own, outside openpilot
   PRESSES_NEEDED = 10
+  import tire_watch as tw
 
 KM_TO_MI = 0.621371
 DAY = 86400.0
@@ -409,6 +411,9 @@ def apply_action(s, action, now, km, temp_c=None):
       return False
     return True
   arg, _, value = arg.partition(":")   # done:pressure:<psi set, cold>
+  if kind == "nextdrive":
+    s["next_drive"] = sorted(set(s.get("next_drive", []) + [arg]))
+    return True
   if kind == "later" and arg == "brake_clean":   # comes back in a week
     s["items"]["brake_clean"]["later"] = now
     return True
@@ -439,6 +444,7 @@ def apply_action(s, action, now, km, temp_c=None):
         old["dated"] = True
       s["items"][arg].update({"t": now, "km": km})
       if arg == "pressure":
+        s["items"]["pressure"].pop("auto", None)
         s["items"]["pressure"]["temp_c"] = round(temp_c, 1) if temp_c is not None else None   # for the temperature-swing recheck
         try:
           s["items"]["pressure"]["set_psi"] = float(value) if value else None
@@ -546,10 +552,35 @@ def clean_live(s, cfg):
   return f"{c['mode']}:{c['n']}" if c and cfg.get("can_clean", True) else ""
 
 
+# ---- the car's own tire pressures (Dec 28 2026; see tire_watch.py) ----
+def tire_limits(cfg):
+  """(low, high) in psi: 2 under the door sticker, and the top of the safe range (None until the sidewall max is entered)."""
+  tmax = cfg.get("tire_max") or 0
+  return cfg["placard"] - tw.LOW_UNDER, safe_top(tmax, cfg["placard"]) if tmax > 0 else None
+
+
+def tire_reading(s, cfg, raw, now, km, temp_c):
+  """A new reading from smart_ecod; temp_c is this drive's outside temperature, None until it's known.
+  Returns (state changed, note for the driving screen or "")."""
+  settled = tw.settle(s, now, temp_c)
+  d = tw.parse(raw)
+  if not tw.take(s, d, now, odometer(s, km)):
+    return settled, ""
+  return True, tw.judge(s, d, temp_c, *tire_limits(cfg)) if cfg["on"].get("pressure", True) and cfg["enabled"] else ""
+
+
+def drive_ended(s, now):
+  if s.get("tires_now"):
+    tw.settle(s, now, None, last_call=True)
+    s["tires_now"]["parked_t"] = now
+    return True
+  return False
+
+
 def new_drive(s):
   """Called when a drive starts. Dec 14: answered reminders no longer come back as a pop-up every drive. Once the driver
   has answered one (Remind me later), it stays listed under Service until it's done, but doesn't pop up again."""
-  return
+  s["next_drive"] = []
 
 
 def _fmt_days(d):
@@ -586,7 +617,7 @@ def reminders(s, cfg, now, km):
     return out
 
   def add(item, title, text, done_label, done_action):
-    if item not in s["snoozed"] and cfg["on"].get(item, True):
+    if item not in s["snoozed"] and item not in s.get("next_drive", []) and cfg["on"].get(item, True):
       out.append({"id": item, "title": title, "text": text, "done": done_label, "action": done_action})
 
   left = tire_miles_left(s, cfg, km)
@@ -612,8 +643,20 @@ def reminders(s, cfg, now, km):
     add("after_rotation", "Re-check lug nut torque",
         f"{cfg['torque']:.0f} ft-lb. It's been 50 miles since the rotation.", "Checked", "done:after_rotation")
 
-  swing = temp_swing_f(s, cfg)
-  est = pressure_estimate(s, cfg)
+  live = tw.fresh(s, now)            # real readings: no need to guess from the weather
+  w = s.get("tires_now")
+  if live and cfg["on"].get("pressure", True):
+    low_at, high_at = tire_limits(cfg)
+    if w["low"]:
+      share = tw.cold_share(w)
+      add("tire_low", tw.low_title(w), f"{'It' if len(w['low']) == 1 else 'They'} should be at {low_at:g} or more by then, so "
+          f"{'it needs' if len(w['low']) == 1 else 'they need'} air." + (f" About {share:.0f} psi of that is just the cold." if share >= 1 else ""),
+          "Remind me next drive", "nextdrive:tire_low")
+    if w["high"]:
+      add("tire_high", tw.high_title(w), f"Your safe range tops out at {high_at:g} psi cold. Let some air out while they're cold, never hot.",
+          "Remind me next drive", "nextdrive:tire_high")
+  swing = temp_swing_f(s, cfg) if not live else None
+  est = pressure_estimate(s, cfg) if not live else None
   tmax = cfg.get("tire_max") or 0
   if est and tmax > 0 and est[3] >= tmax - NEAR_MAX_PSI:
     add("pressure", "Tire pressure may be near the max since your last check",
@@ -697,16 +740,17 @@ def status(s, cfg, now, km):
   st["pressure"] = days("pressure", cfg["pressure_days"])
   it = s["items"]["pressure"]
   last = ""
-  if it.get("set_psi") is not None or it.get("temp_c") is not None:   # a logged check: what it was set to, when, and how cold it was
+  if not it.get("auto") and (it.get("set_psi") is not None or it.get("temp_c") is not None):   # a logged check: what it was set to, when, and how cold it was
     when = time.localtime(it["t"])
     last = "Last check: " + ", ".join(([f"{it['set_psi']:g} psi"] if it.get("set_psi") is not None else []) +
                                       [f"{time.strftime('%b', when)} {when.tm_mday}", time.strftime("%I:%M %p", when).lstrip("0"),
                                        f"{c_to_f(it['temp_c']):.0f}\u00B0F outside" if it.get("temp_c") is not None else "temperature not read"] +
                                       ([f"{odometer_at(s, it['km']):,.0f} mi"] if o is not None and it.get("km") is not None else []))
-  est = pressure_estimate(s, cfg)
+  live = tw.fresh(s, now)
+  est = pressure_estimate(s, cfg) if not live else None
   if est:
     st["pressure"] += f" \u00B7 about {est[3]:.0f} psi now (estimate)"
-  if temp_swing_f(s, cfg):
+  if not live and temp_swing_f(s, cfg):
     st["pressure"] = ("May be low since last check" +
                       (f": about {est[3]:.0f} psi (estimate)" if est else ": recheck cold"))
   tmax = cfg.get("tire_max") or 0
@@ -714,8 +758,7 @@ def status(s, cfg, now, km):
     st["pressure"] = f"May be above safe range since last check: about {est[3]:.0f} psi (estimate)"
   if est and tmax > 0 and est[3] >= tmax - NEAR_MAX_PSI:
     st["pressure"] = f"May be near max since last check: about {est[3]:.0f} of {tmax:g} psi (estimate)"
-  if last:
-    st["pressure"] += "\n" + last
+  st["pressure"] = "\n".join([st["pressure"]] + tw.lines(s, *tire_limits(cfg)) + ([last] if last else []))
   st["monthly"] = days("monthly", MONTHLY_DAYS)
   cabin_left = cfg["cabin_mi"] - (km - s["items"]["cabin"]["km"]) * KM_TO_MI
   cabin_days = _days_left(s, "cabin", CABIN_MAX_DAYS, now)
@@ -748,10 +791,11 @@ def status(s, cfg, now, km):
   st["loadtest_replace"] = loadtest_grade(tests[-1])[2] if tests else False
   rated = [lt["rated"] for lt in tests if lt.get("rated")]
   st["loadtest_rated"] = str(rated[-1]) if rated else ""   # filled in for you next time
-  saved = s["snoozed"]
-  s["snoozed"] = []
+  saved, held = s["snoozed"], s.get("next_drive", [])
+  s["snoozed"], s["next_drive"] = [], []
   st["due"] = [r["id"] for r in reminders(s, cfg, now, km)]
-  s["snoozed"] = saved
+  st["due"] = ["pressure" if i in ("tire_low", "tire_high") else i for i in st["due"]]
+  s["snoozed"], s["next_drive"] = saved, held
   return st
 
 

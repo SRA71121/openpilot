@@ -2156,9 +2156,9 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p, bool slowing) {
     const QString miles = tr("%1 mi").arg(qRound(s.eco_miles_left));
     const double mx = tip + 27;
     if (climate > 0.02) {
-      const QString word = heat ? tr("Heater on") : tr("A/C on");
+      const QString modeWord = heat ? tr("Heater on") : tr("A/C on");
       const double ax = mx + QFontMetrics(InterFont(46, QFont::Bold)).horizontalAdvance(miles) + 24, wx = ax + 58;
-      const double ww = QFontMetrics(InterFont(42, QFont::Bold)).horizontalAdvance(word);
+      const double ww = QFontMetrics(InterFont(42, QFont::Bold)).horizontalAdvance(modeWord);
       // a soft wavy line, brightest in the middle: a glow under a thin bright core
       auto drawWisp = [&](const std::function<QPointF(double)> &at, double alpha, double w, const QColor &glow, const QColor &core) {
         constexpr int N = 10;
@@ -2192,7 +2192,7 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p, bool slowing) {
       p.setPen(Qt::NoPen);
       p.setBrush(tint);
       p.drawPolygon(arrow);
-      drawWords(word, wx, top + 38, 42, QFont::Bold, tint, edge, 9, false);
+      drawWords(modeWord, wx, top + 38, 42, QFont::Bold, tint, edge, 9, false);
       p.setOpacity(1.0);
       if (!heat) {   // cool air blowing across the words toward the miles
         const double row[] = {18, 32, 7, 25, 40};

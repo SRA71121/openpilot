@@ -226,7 +226,6 @@ private:
   void drawTurnSignalReminder(QPainter &p);
   void drawHighBeamReminder(QPainter &p);
   void drawSeatbeltWatch(QPainter &p);
-  int ecoMotorCx = -1;   // Smart Eco fork: center of the Motor output number, for the regen number below it
   void drawLaneHold(QPainter &p);
   void drawTurnSignals(QPainter &p);
 

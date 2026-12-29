@@ -1699,7 +1699,6 @@ void AnnotatedCameraWidget::updateFrogPilotWidgets(QPainter &p) {
       drawStatusBar(p);
     }
 
-    ecoMotorCx = -1;
     if (scene.smart_eco_score_ui && scene.eco_alive && scene.eco_score >= 0) {
       drawEcoScore(p);
     }
@@ -2035,7 +2034,6 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
     divider();
     // Smart Eco fork: power only - regen is shown by the green regen number, so this never goes negative
     drawPair(QRect(cx0, y, wideW, h), "Motor output", QString("%1 kW").arg(std::max(s.eco_kw_shown, 0.0f), 0, 'f', 1), Qt::white);
-    ecoMotorCx = cx0 + wideW / 2;   // the regen number lines up under this
     cx0 += wideW;
   }
   if (showEff) {
@@ -2051,127 +2049,193 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
 }
 
 void AnnotatedCameraWidget::drawRegenCoach(QPainter &p) {
-  // Smart Eco fork: regen coach along the bottom edge while slowing down. Green from the left = regen (fills at
-  // strong regen), with a battery at the far left whose outline pulses blue, faster with
-  // stronger regen. Red continues where the green ends = the friction brakes are working,
-  // marked with the brake warning symbol. Keep it green.
+  // Smart Eco fork: the bottom strip while slowing down (Stephen's design, Dec 28 2026).
+  // Regen: green runs from the center to the left, farther with stronger regen, with "Regen" and the kW in the center. A blue
+  // current flows along the bottom edge into the battery at the far left.
+  // Friction brakes: red runs from the center to the right, farther with more pressure, and the center says "Brakes".
+  // The two overlap for as long as the car uses both. Nothing here pulses.
   const UIScene &s = uiState()->scene;
+
+  static QElapsedTimer clock;
+  static double t = 0.0, regen = 0.0, brake = 0.0;
+  const double since = clock.isValid() ? clock.restart() / 1000.0 : (clock.start(), 10.0);
+  if (since > 0.5) regen = brake = 0.0;   // a new slowdown grows out from the center
+  const double dt = std::min(since, 0.1);
+  t = std::fmod(t + dt, 3600.0);
+  const double ease = 1.0 - std::exp(-dt / 0.12);
+  const bool braking = s.eco_brake_p > 2.0f;
+  regen += (std::clamp(double(s.eco_regen_frac), 0.0, 1.0) - regen) * ease;
+  brake += ((braking ? std::clamp(s.eco_brake_p / 60.0, 0.06, 1.0) : 0.0) - brake) * ease;
+
   p.save();
   p.setRenderHint(QPainter::Antialiasing);
   const int barH = 50;
   const QRect full(rect().left(), rect().bottom() - barH + 1, rect().width(), barH);
+  const double left = full.left(), top = full.top(), cx = left + full.width() / 2.0;
+  const double gap = 195;   // half the room kept for the words in the center
+  const QColor green(0x39, 0xFF, 0x14), edge(0x0B, 0x1A, 0x10);
+
   p.setPen(Qt::NoPen);
   p.setBrush(QColor(0x2A, 0x2F, 0x35));
   p.drawRect(full);
-  const int half = full.width() / 2;
-  const float regen = std::clamp(s.eco_regen_frac, 0.0f, 1.0f);
-  const int gw = int(half * regen);
-  const int rw = s.eco_brake_p > 2.0f ? std::max(int(half * std::clamp(s.eco_brake_p / 60.0f, 0.0f, 1.0f)), 120) : 0;
 
-  static QElapsedTimer clock;
-  static double beat = 0.0;
-  const double dt = clock.isValid() ? std::min(clock.restart() / 1000.0, 0.1) : (clock.start(), 0.0);
-  beat = std::fmod(beat + dt / (1.6 - 0.9 * regen), 1.0);
-  const double pulse = 0.5 - 0.5 * std::cos(beat * 2.0 * M_PI);
-
-  const QColor darkGreen(0x0B, 0x2A, 0x04);
+  const double greenRight = cx - gap;
+  const double gw = regen > 0.02 ? (greenRight - left) * regen : 0.0;
   if (gw > 0) {
-    const QRect g(full.left(), full.top(), gw, barH);
-    p.setBrush(QColor(0x39, 0xFF, 0x14));
-    p.drawRect(g);
-
-
-    // battery at the far left: fixed size, outline pulses dark green -> blue (not while the "Battery Full" tag is up)
-    if (gw > 74 && s.eco_regen_limited == 0) {
-      const QColor blue(30, 120, 255);
-      const QColor outline(darkGreen.red() + int((blue.red() - darkGreen.red()) * pulse),
-                           darkGreen.green() + int((blue.green() - darkGreen.green()) * pulse),
-                           darkGreen.blue() + int((blue.blue() - darkGreen.blue()) * pulse));
-      const int bw = 48, bh = 28;
-      const QRectF body(full.left() + 16, g.center().y() - bh / 2.0, bw, bh);
-      p.setPen(QPen(outline, 4.0 + 2.0 * pulse));
-      p.setBrush(Qt::NoBrush);
-      p.drawRoundedRect(body, 3, 3);
-      p.setPen(Qt::NoPen);
-      p.setBrush(outline);
-      p.drawRect(QRectF(body.right() + 2, body.center().y() - 6, 5, 12));
-      // yellow bolt with a thin dark edge, sized to sit inside the battery
-      QPolygonF bolt;
-      const double bx = body.left(), by = body.top();
-      bolt << QPointF(bx + bw * 0.56, by + bh * 0.16) << QPointF(bx + bw * 0.36, by + bh * 0.54) << QPointF(bx + bw * 0.50, by + bh * 0.54)
-           << QPointF(bx + bw * 0.44, by + bh * 0.84) << QPointF(bx + bw * 0.66, by + bh * 0.44) << QPointF(bx + bw * 0.52, by + bh * 0.44);
-      p.setPen(QPen(darkGreen, 2.0));
-      p.setBrush(QColor(0xFF, 0xD0, 0x00));
-      p.drawPolygon(bolt);
-    }
+    p.setBrush(green);
+    p.drawRect(QRectF(greenRight - gw, top, gw, barH));
   }
-  if (rw > 0) {
-    const QRect r(full.left() + gw, full.top(), std::min(rw, full.width() - gw), barH);  // red picks up where the green ends
-    p.setPen(Qt::NoPen);
+  if (brake > 0.01) {
     p.setBrush(QColor(0xFF, 0x2D, 0x2D));
-    p.drawRect(r);
-    // brake warning symbol: circle with "!" and arcs either side, at the end of the red
-    const QPointF c(r.right() - 44, r.center().y());
-    p.setPen(QPen(Qt::white, 4));
-    p.setBrush(Qt::NoBrush);
-    p.drawEllipse(c, 13, 13);
-    p.drawArc(QRectF(c.x() - 21, c.y() - 21, 42, 42), int(130 * 16), int(100 * 16));
-    p.drawArc(QRectF(c.x() - 21, c.y() - 21, 42, 42), int(-50 * 16), int(100 * 16));
-    p.setPen(QPen(Qt::white, 4, Qt::SolidLine, Qt::RoundCap));
-    p.drawLine(QPointF(c.x(), c.y() - 7), QPointF(c.x(), c.y() + 2));
-    p.drawPoint(QPointF(c.x(), c.y() + 7));
+    p.drawRect(QRectF(cx + gap, top, (left + full.width() - cx - gap) * brake, barH));
   }
 
-  // Regen number: fixed just right of the center line (center = full regen, the end of the regen range). Hidden the moment
-  // the friction brakes come in, so a regen number never shows while the brakes are doing the work.
-  {
-    const int cx = full.left() + half;
+  // words with a dark edge, readable on gray, green and white
+  auto drawWords = [&](const QString &text, double x, double baseline, int size, QFont::Weight weight, const QColor &color,
+                       const QColor &outline, double outlineW, bool centered) {
+    const QFont f = InterFont(size, weight);
+    if (centered) x -= QFontMetrics(f).horizontalAdvance(text) / 2.0;
+    QPainterPath path;
+    path.addText(QPointF(x, baseline), f, text);
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(outline, outlineW, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPath(path);
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor(0x5A, 0x63, 0x6D));
-    p.drawRect(QRect(cx - 2, full.top(), 4, barH));
-    if (rw == 0 && s.eco_regen_kw_shown >= 1.0f) {
-      // big enough to read at a glance: the digits fill most of the bar's height. Dec 27: the outline pulses blue on the
-      // battery icon's beat (faster with stronger regen), and stays dark blue at its dimmest so the digits read on the green
-      const QFont f = InterFont(62, QFont::ExtraBold);
-      const QFontMetrics fm(f);
-      QPainterPath path;
-      const QString regen_txt = QString("%1 kW").arg(qRound(s.eco_regen_kw_shown));
-      // Dec 18: centered under Motor output when that number is showing, else just right of the center line
-      const int tx = ecoMotorCx > 0 ? ecoMotorCx - fm.horizontalAdvance(regen_txt) / 2 : cx + 18;
-      path.addText(tx, full.center().y() + fm.capHeight() / 2.0, f, regen_txt);
-      p.setBrush(Qt::NoBrush);
-      const QColor edge(8 + int(22 * pulse), 40 + int(80 * pulse), 120 + int(135 * pulse));
-      p.setPen(QPen(edge, 7.0 + 4.0 * pulse, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-      p.drawPath(path);
-      p.setPen(Qt::NoPen);
-      p.setBrush(QColor(0x39, 0xFF, 0x14));
-      p.drawPath(path);
+    p.setBrush(color);
+    p.drawPath(path);
+  };
+
+  // the current: a jagged line drawn three times, dark to bright
+  const double feeding = std::clamp(regen / 0.15, 0.0, 1.0);   // fades in and out with regen
+  const double flow = t * 430.0;
+  auto jag = [](double n) {   // steady random -0.5 to 0.5 for each point, so the shape travels instead of flickering
+    const double v = std::sin(n * 127.1 + 311.7) * 43758.5453;
+    return v - std::floor(v) - 0.5;
+  };
+  auto drawCurrent = [&](const QPolygonF &line) {
+    const std::pair<double, QColor> layers[] = {{8.0, QColor(0, 30, 140, int(140 * feeding))}, {4.0, QColor(25, 95, 255, int(255 * feeding))},
+                                                {1.2, QColor(170, 210, 255, int(230 * feeding))}};
+    p.setBrush(Qt::NoBrush);
+    for (const auto &[w, c] : layers) {
+      p.setPen(QPen(c, w, Qt::SolidLine, Qt::FlatCap, Qt::RoundJoin));
+      p.drawPolyline(line);
+    }
+  };
+
+  // The charge level isn't known yet (eco_soc < 0): the battery shows a bolt instead of a level, and no miles
+  const double soc = s.eco_soc;
+  const bool known = soc >= 0.0;
+  const int pct = known ? std::clamp(int(std::round(soc)), 0, 100) : -1;
+  const bool low = known && pct <= 15;
+  const bool isFull = pct >= 100 || (s.eco_regen_limited == 1 && (!known || pct >= 95));
+  const bool isCold = s.eco_regen_limited == 2 && !low;   // running out matters more than reduced regen
+  const QString word = isFull ? tr("Full") : isCold ? tr("Cold") : QString();
+
+  const double bw = known ? 178 : 112, bh = 35;
+  const QRectF body(left + 14, top + 5, bw, bh);
+  const double tip = body.right() + 3, midY = body.center().y();
+
+  if (known && s.eco_miles_left >= 0.0f) {
+    drawWords(tr("%1 mi").arg(qRound(s.eco_miles_left)), tip + 27, top + 38.5, 46, QFont::Bold, Qt::white, edge, 9, false);
+  }
+
+  if (feeding > 0.0 && greenRight > tip + 60) {
+    QPolygonF line;
+    line << QPointF(greenRight - 1, top + 45);
+    for (double n = std::floor((greenRight - left + flow) / 12.0); left + n * 12.0 - flow > tip + 22; n -= 1.0) {
+      const double x = left + n * 12.0 - flow;
+      if (x < greenRight - 1) line << QPointF(x, top + 45.2 + jag(n) * 8.0);
+    }
+    line << QPointF(tip + 15, top + 40) << QPointF(tip + 7, midY);
+    drawCurrent(line);
+  }
+
+  // battery: white with a dark edge, colored up to the charge level
+  p.setPen(Qt::NoPen);
+  p.setBrush(edge);
+  p.drawRoundedRect(body.adjusted(-5, -4, 5, 4), 10, 10);
+  p.drawRect(QRectF(tip - 2, body.top() + 6, 14, bh - 12));
+  p.setBrush(QColor(0xF4, 0xF6, 0xF8));
+  p.drawRoundedRect(body, 7, 7);
+  p.drawRect(QRectF(tip, body.top() + 10, 8, bh - 20));
+
+  static QElapsedTimer blink;
+  if (!blink.isValid()) blink.start();
+  const bool lit = (blink.elapsed() / 500) % 2 == 0;
+  QColor charge(0x1F, 0xAE, 0x3C), empty(0xC9, 0xCE, 0xD4);
+  if (isFull) {
+    charge = lit ? QColor(0x2F, 0xD8, 0x4F) : QColor(0x13, 0x7A, 0x2A);
+  } else if (isCold) {
+    charge = QColor(0x2F, 0x7D, 0xFF);
+  } else if (low) {
+    charge = QColor(0xE0, 0x1B, 0x1B);
+    empty = QColor(0xF0, 0xB4, 0xB4);
+    if (pct <= 5) {   // the whole inside flashes: at 5% the charge itself is only a sliver
+      charge = lit ? QColor(0xFF, 0x1A, 0x1A) : QColor(0x8C, 0x10, 0x10);
+      if (lit) empty = charge;
     }
   }
+  const QRectF inside = body.adjusted(4, 4, -4, -4);
+  const double level = known ? inside.width() * pct / 100.0 : (word.isEmpty() ? 0.0 : inside.width());
+  p.setBrush(empty);
+  p.drawRoundedRect(inside, 4, 4);
+  if (level > 0.0) {
+    const QRectF charged(inside.left(), inside.top(), level, inside.height());
+    p.setBrush(charge);
+    p.drawRoundedRect(charged, std::min(4.0, level / 2.0), 4);
+    if (feeding > 0.0 && known && !isFull && !low) {   // soft light drifting in from the tip while power goes in
+      p.save();
+      p.setClipRect(charged);
+      for (int i = 0; i < 4; i++) {
+        const double u = std::fmod(t * 0.55 + i / 4.0, 1.0), x = charged.right() - level * u;
+        QLinearGradient light(x - 26, 0, x + 26, 0);
+        light.setColorAt(0.0, QColor(170, 255, 160, 0));
+        light.setColorAt(0.5, QColor(170, 255, 160, int(128 * feeding * std::sin(M_PI * u))));
+        light.setColorAt(1.0, QColor(170, 255, 160, 0));
+        p.setBrush(light);
+        p.drawRect(QRectF(x - 26, charged.top(), 52, charged.height()));
+      }
+      p.restore();
+    }
+  }
+  if (feeding > 0.0 && level < inside.width() - 12) {   // the current crosses the empty part, up to the charge
+    const double stop = known ? inside.left() + level : inside.left() + inside.width() * 0.68;
+    QPolygonF line;
+    line << QPointF(tip + 8, midY);
+    for (double n = std::floor((tip + 8 - left + flow) / 9.0); left + n * 9.0 - flow > stop + 3; n -= 1.0) {
+      const double x = left + n * 9.0 - flow;
+      if (x < tip + 7) line << QPointF(x, midY + jag(n) * 10.0);
+    }
+    line << QPointF(stop, midY);
+    drawCurrent(line);
+  }
+  if (known || !word.isEmpty()) {
+    const QString text = !known ? word : (word.isEmpty() ? QString() : word + " ") + QString("%1%").arg(pct);
+    const int size = word.isEmpty() ? 34 : 30;
+    drawWords(text, body.center().x(), midY + (word.isEmpty() ? 12 : 10.5), size, QFont::Bold, Qt::white, QColor(0x08, 0x21, 0x0E), 7, true);
+  } else {
+    const double bx = body.center().x() - 60, by = body.top() - 8;
+    QPolygonF bolt;
+    bolt << QPointF(bx + 65, by + 11) << QPointF(bx + 48, by + 28) << QPointF(bx + 59, by + 28)
+         << QPointF(bx + 55, by + 41) << QPointF(bx + 73, by + 22) << QPointF(bx + 62, by + 22);
+    p.setPen(QPen(edge, 4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(QColor(0xFF, 0xD0, 0x00));
+    p.drawPolygon(bolt);
+  }
 
-  // Regen held low while the driver asks for more: the battery icon with "Full" or "Cold" inside it, in place of the pulsing
-  // battery. Alternates every 0.3 s: dark fill with bright green (Full) or blue (Cold) lettering, then no fill with dark green
-  // (Full) or blue (Cold) lettering.
-  if (s.eco_regen_limited > 0) {
-    static QElapsedTimer blink;
-    if (!blink.isValid()) blink.start();
-    const bool filled = (blink.elapsed() / 300) % 2 == 0;
-    const bool cold = s.eco_regen_limited == 2;
-    const int bw = 112, bh = 34;
-    const QRectF body(full.left() + 16, full.center().y() - bh / 2.0, bw, bh);
-    const bool onGreen = gw >= body.right() + 12;   // dark green only reads on the green bar
-    const QColor dark(0x0B, 0x2A, 0x04);
-    const QColor bright = cold ? QColor(30, 120, 255) : QColor(0x39, 0xFF, 0x14);
-    const QColor c = (filled || cold || !onGreen) ? bright : dark;
-    p.setPen(QPen(c, 4.0));
-    p.setBrush(filled ? QBrush(dark) : QBrush(Qt::NoBrush));
-    p.drawRoundedRect(body, 4, 4);
-    p.setPen(Qt::NoPen);
-    p.setBrush(filled ? dark : c);
-    p.drawRect(QRectF(body.right() + 2, body.center().y() - 7, 6, 14));
-    p.setFont(InterFont(26, QFont::Bold));
-    p.setPen(c);
-    p.drawText(body, Qt::AlignCenter, cold ? tr("Cold") : tr("Full"));
+  // center: what's slowing the car. The brakes win the words the moment they work; the green still shows any regen.
+  if (braking) {
+    drawWords(tr("Brakes"), cx - 60, top + 42, 48, QFont::ExtraBold, Qt::white, QColor(0x3A, 0x06, 0x06), 9, false);
+    const QPointF c(cx - 100, top + barH / 2.0);
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(Qt::white, 4.5, Qt::SolidLine, Qt::RoundCap));
+    p.drawEllipse(c, 14, 14);
+    p.drawArc(QRectF(c.x() - 22, c.y() - 22, 44, 44), int(-46 * 16), int(92 * 16));
+    p.drawArc(QRectF(c.x() - 22, c.y() - 22, 44, 44), int(134 * 16), int(92 * 16));
+    p.drawLine(QPointF(c.x(), c.y() - 7.5), QPointF(c.x(), c.y() + 1.5));
+    p.drawPoint(QPointF(c.x(), c.y() + 7.5));
+  } else if (s.eco_regen_kw_shown >= 1.0f && regen > 0.02) {
+    drawWords(tr("Regen %1 kW").arg(qRound(s.eco_regen_kw_shown)), cx, top + 38, 48, QFont::ExtraBold, green, QColor(0x0B, 0x2A, 0x04), 9, true);
   }
   p.restore();
 }

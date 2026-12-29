@@ -214,12 +214,13 @@ inline QString otherReadme(Readme r) {
       "&bull; Motor output is the motor only, not heat, A/C or the 12V system.<br>"
       "&bull; The ECO score is a running average, so it reacts over a few seconds, not instantly.<br>");
     case REGEN_COACH: return page(r,
-      "While you slow down, the bottom edge of the screen shows how you're stopping: green from the left means regen (the motor "
-      "braking and charging the battery); red picking up where the green ends means the friction brakes are working. The number is how much power the motor is putting back, "
-      "and its blue edge pulses faster the more you make.",
+      "While you slow down, the bottom edge of the screen shows how you're stopping. Green runs from the center to the left: that's regen, the "
+      "motor braking and charging the battery, with the power in the center and a blue current flowing into the battery. Red runs from the center "
+      "to the right: that's the friction brakes, and the center says Brakes. You'll see both when the car uses both.",
       eco + "Regen Coach.",
       "Keep it green: start slowing earlier and more gently so regen does the work.",
-      "&bull; Below about 5 mph the car always finishes the stop on the friction brakes, so a little red right at a stop is normal.<br>");
+      "&bull; Below about 5 mph the car always finishes the stop on the friction brakes, so a little red right at a stop is normal.<br>"
+      "&bull; The battery says Full or Cold when the car is holding regen back.<br>");
     case SMOOTH_FOLLOW: return page(r,
       "When the car ahead keeps changing speed every few seconds, openpilot stops copying every change. It follows their average "
       "speed, keeps a little extra gap, and slows on regen only.",

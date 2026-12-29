@@ -1,5 +1,6 @@
 Smart Eco Cruise (Dec 28, 2026)
 ========================
+* Regen and brakes: new bottom strip. Regen runs from the center to the left with a blue current into the battery, brakes run to the right
 * Tire pressure: read from the car. Warns if a tire is still low after 3 miles, or above your safe range when cold
 * Tire pressure: adding air is logged by itself, with the date, time, mileage and outside temperature
 * Trips: mileage at the start and end, and the big battery's voltage before leaving, on arrival and before the next drive
@@ -17,7 +18,6 @@ Smart Eco Cruise (Dec 28, 2026)
 * Tire pressure: a warmer day no longer warns by itself, only if the estimate goes above your safe range. The row shows your last check
 * Odometer: read from the car by itself. Tire rotation shows the exact mileage it's due, and tire checks and 12V tests save the mileage
 * Cabin filter: shows when it went in and how many miles the last one gave you. 12V load tests save the time, mileage and temperature
-* Regen number: pulses blue around the edge, faster the more regen you're making
 * Battery Type switch (Settings, Service, 12V): Lead-acid or LiFePO4 sets the low warning and what counts as charging
 * 12V Correction: type what a meter reads on the battery and the comma's 12V warnings and tests match it
 * 12V load test: enter the rated and measured amps to see the true percentage. Results are kept with each battery

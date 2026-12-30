@@ -223,7 +223,8 @@ private:
   void drawEcoScore(QPainter &p);
   void drawRegenCoach(QPainter &p, bool slowing);
   void drawParkingBrake(QPainter &p);
-  static constexpr int BATTERY_ROOM = 94;   // Smart Eco fork: height kept for the battery in the lower left corner
+  void drawOutsideTemp(QPainter &p);
+  void placeWheelIcon();
   bool batteryShown() const { return scene.eco_alive && scene.eco_soc >= 0.0f; }   // Smart Eco fork: the battery stays up while driving
   void drawPassingAlert(QPainter &p);
   void drawTurnSignalReminder(QPainter &p);

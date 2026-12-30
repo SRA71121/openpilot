@@ -478,7 +478,7 @@ void ExperimentalButton::updateState(const UIState &s, bool leadInfo) {
   wheelIcon = scene.wheel_icon;
   wheelIconGif = 0;
 
-  y_offset = leadInfo ? 10 : 0;
+  y_offset = leadInfo && scene.map_open ? 10 : 0;   // Smart Eco fork: only in its upper right spot
 
   if (firefoxRandomEventTriggered) {
     static int rotationDegree = 0;
@@ -577,8 +577,10 @@ AnnotatedCameraWidget::AnnotatedCameraWidget(VisionStreamType type, QWidget* par
   recorder_btn = new ScreenRecorder(this);
   buttons_layout->addWidget(recorder_btn);
 
+  // Smart Eco fork: the steering wheel icon sits in the lower right, past the efficiency number (placeWheelIcon). Its old
+  // room stays empty so the record button doesn't move.
   experimental_btn = new ExperimentalButton(this);
-  buttons_layout->addWidget(experimental_btn);
+  buttons_layout->addSpacerItem(new QSpacerItem(btn_size, btn_size + 10, QSizePolicy::Fixed, QSizePolicy::Fixed));
 
   QVBoxLayout *top_right_layout = new QVBoxLayout();
   top_right_layout->setSpacing(0);
@@ -647,6 +649,7 @@ void AnnotatedCameraWidget::updateState(const UIState &s) {
 
   // update engageability/experimental mode button
   experimental_btn->updateState(s, leadInfo);
+  placeWheelIcon();
 
   // update DM icon
   auto dm_state = sm["driverMonitoringState"].getDriverMonitoringState();
@@ -660,6 +663,20 @@ void AnnotatedCameraWidget::updateState(const UIState &s) {
     map_settings_btn->setVisible(!hideBottomIcons && compass && !scene.hide_map_icon);
     main_layout->setAlignment(map_settings_btn, (rightHandDM ? Qt::AlignLeft : Qt::AlignRight) | (compass ? Qt::AlignTop : Qt::AlignBottom));
   }
+}
+
+void AnnotatedCameraWidget::placeWheelIcon() {
+  // Across from the driver-monitoring face, at the same height and distance from the edge. With the map open there's no
+  // room next to the numbers, so it goes back to the upper right.
+  const int edge = UI_BORDER_SIZE + (alwaysOnLateral || conditionalExperimental || roadNameUI ? 25 : 0);
+  const bool low = !mapOpen;
+  const int x = low && rightHandDM ? edge : width() - (low ? edge : UI_BORDER_SIZE) - btn_size;
+  const QPoint spot(x, low ? height() - edge - btn_size : UI_BORDER_SIZE);
+  if (experimental_btn->pos() != spot) experimental_btn->move(spot);
+
+  // what else can sit in the lower right (map button, lane position arrows, compass) goes above it
+  const int room = low && !onroadAdjustableProfiles ? btn_size + 30 : 0;
+  if (bottom_layout->contentsMargins().bottom() != room) bottom_layout->setContentsMargins(0, 0, 0, room);
 }
 
 void AnnotatedCameraWidget::drawHud(QPainter &p) {
@@ -1153,8 +1170,7 @@ void AnnotatedCameraWidget::drawDriverState(QPainter &painter, const UIState *s)
   offset += alwaysOnLateral || conditionalExperimental || roadNameUI ? 25 : 0;
   int x = rightHandDM ? width() - offset : offset;
   x += onroadAdjustableProfiles ? 250 : 0;
-  // Smart Eco fork: sits above the battery while that's showing
-  int y = height() - (batteryShown() ? std::max(offset, BATTERY_ROOM + btn_size / 2) : offset);
+  int y = height() - offset;
   float opacity = dmActive ? 0.65 : 0.2;
   drawIcon(painter, QPoint(x, y), dm_img, blackColor(70), opacity);
 
@@ -1706,6 +1722,7 @@ void AnnotatedCameraWidget::updateFrogPilotWidgets(QPainter &p) {
     }
     const bool slowing = scene.eco_regen_coach && scene.eco_alive && scene.eco_coach_frame > 0 &&
                          uiState()->sm->frame - scene.eco_coach_frame < 2 * UI_FREQ;
+    if (!slowing) drawOutsideTemp(p);   // while slowing it's drawn on the strip, under the brakes' red
     if (slowing || batteryShown()) {
       drawRegenCoach(p, slowing);
     }
@@ -1979,7 +1996,7 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
   const bool statusBar = alwaysOnLateral || conditionalExperimental || roadNameUI || batteryShown();
   int x = UI_BORDER_SIZE + btn_size + 40 + (onroadAdjustableProfiles ? 250 : 0) + (statusBar ? 25 : 0);
   if (rightHandDM) x = width() - x - w;
-  const int y = height() - h - (batteryShown() ? BATTERY_ROOM : statusBar ? 60 : 25);
+  const int y = height() - h - (statusBar ? 60 : 25);
 
   // no background at all: just the numbers floating over the road (Stephen's request); the dark outline below keeps them readable
 
@@ -2055,6 +2072,26 @@ void AnnotatedCameraWidget::drawEcoScore(QPainter &p) {
   p.restore();
 }
 
+void AnnotatedCameraWidget::drawOutsideTemp(QPainter &p) {
+  // Smart Eco fork: the car's outside temperature at the right end of the bottom bar, the size of the miles on the left
+  const UIScene &s = uiState()->scene;
+  if (!s.outside_temp_known) return;
+  p.save();
+  p.setRenderHint(QPainter::Antialiasing);
+  const QString text = QString::number(qRound(s.is_metric ? s.outside_temp_c : s.outside_temp_c * 1.8f + 32.0f)) + QChar(0x00B0);
+  const QFont font = InterFont(46, QFont::Bold);
+  QPainterPath path;
+  path.setFillRule(Qt::WindingFill);
+  path.addText(QPointF(rect().right() - 24 - QFontMetrics(font).horizontalAdvance(text), rect().bottom() - 7.5), font, text);
+  p.setBrush(Qt::NoBrush);
+  p.setPen(QPen(QColor(0x0B, 0x1A, 0x10), 9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+  p.drawPath(path);
+  p.setPen(Qt::NoPen);
+  p.setBrush(Qt::white);
+  p.drawPath(path);
+  p.restore();
+}
+
 void AnnotatedCameraWidget::drawParkingBrake(QPainter &p) {
   // Smart Eco fork: stopped with the parking brake on, in any gear (Stephen's idea, Dec 29 2026). Red, bottom center, where
   // "Regen" and "Brakes" show. Stays until it's released or the car moves. No sound, no flashing.
@@ -2119,6 +2156,8 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p, bool slowing) {
   if (slowing) {
     p.setBrush(QColor(0x2A, 0x2F, 0x35));
     p.drawRect(full);
+    drawOutsideTemp(p);   // the red may run over it: braking is brief (Stephen, Dec 29 2026)
+    p.setPen(Qt::NoPen);
   }
 
   const double greenRight = cx - gap;
@@ -2174,10 +2213,21 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p, bool slowing) {
   const bool isCold = s.eco_regen_limited == 2 && !low;   // running out matters more than reduced regen
   const QString word = isFull ? tr("Full") : isCold ? tr("Cold") : QString();
 
-  // Big enough to read from the driver's seat (Stephen, Dec 29 2026): taller than the strip, standing on the bottom edge
-  const double bw = known ? 300 : 190, bh = 76;
-  const QRectF body(left + 14, top + barH - 7 - bh, bw, bh);
+  // As big as fits inside the strip, with the percentage the size of the miles (Stephen, Dec 29 2026)
+  const double bw = known ? 196 : 112, bh = 42;
+  const QRectF body(left + 16, top + 4, bw, bh);
   const double tip = body.right() + 3, midY = body.center().y();
+
+  if (feeding > 0.0 && greenRight > tip + 60) {
+    QPolygonF line;
+    line << QPointF(greenRight - 1, top + 45);
+    for (double n = std::floor((greenRight - left + flow) / 12.0); left + n * 12.0 - flow > tip + 22; n -= 1.0) {
+      const double x = left + n * 12.0 - flow;
+      if (x < greenRight - 1) line << QPointF(x, top + 45.2 + jag(n) * 8.0);
+    }
+    line << QPointF(tip + 15, top + 40) << QPointF(tip + 7, midY);
+    drawCurrent(line);
+  }
 
   // Miles left. While the heater or A/C is running they take its color, with an arrow pointing at them and "Heater on" or
   // "A/C on" next to it (Stephen's design, Dec 28 2026). It fades in and out, and gets livelier the harder it's working.
@@ -2192,11 +2242,11 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p, bool slowing) {
     const QColor tint = heat ? QColor(255, 58, 48) : QColor(80, 176, 255);
     auto blend = [&](int from, int to) { return int(from + (to - from) * std::clamp(climate, 0.0, 1.0)); };
     const QString miles = tr("%1 mi").arg(qRound(s.eco_miles_left));
-    const double dashX = tip + 22, mx = dashX + 46, ht = midY - 24;   // battery - miles; ht: top of the "Heater on" row
+    const double dashX = tip + 22, mx = dashX + 42, ht = top;   // battery - miles; ht: top of the "Heater on" row
     if (climate > 0.02) {
       const QString modeWord = heat ? tr("Heater on") : tr("A/C on");
-      const double ax = mx + QFontMetrics(InterFont(60, QFont::Bold)).horizontalAdvance(miles) + 18, wx = ax + 54;
-      const double ww = QFontMetrics(InterFont(40, QFont::Bold)).horizontalAdvance(modeWord);
+      const double ax = mx + QFontMetrics(InterFont(46, QFont::Bold)).horizontalAdvance(miles) + 24, wx = ax + 58;
+      const double ww = QFontMetrics(InterFont(42, QFont::Bold)).horizontalAdvance(modeWord);
       // a soft wavy line, brightest in the middle: a glow under a thin bright core
       auto drawWisp = [&](const std::function<QPointF(double)> &at, double alpha, double w, const QColor &glow, const QColor &core) {
         constexpr int N = 10;
@@ -2230,7 +2280,7 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p, bool slowing) {
       p.setPen(Qt::NoPen);
       p.setBrush(tint);
       p.drawPolygon(arrow);
-      drawWords(modeWord, wx, ht + 38, 40, QFont::Bold, tint, edge, 9, false);
+      drawWords(modeWord, wx, ht + 38, 42, QFont::Bold, tint, edge, 9, false);
       p.setOpacity(1.0);
       if (!heat) {   // cool air blowing across the words toward the miles
         const double row[] = {18, 32, 7, 25, 40};
@@ -2244,27 +2294,17 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p, bool slowing) {
       }
     }
     p.setPen(QPen(edge, 15, Qt::SolidLine, Qt::FlatCap));   // the hyphen between the battery and the miles
-    p.drawLine(QPointF(dashX - 4, midY), QPointF(dashX + 32, midY));
+    p.drawLine(QPointF(dashX - 4, midY), QPointF(dashX + 30, midY));
     p.setPen(QPen(Qt::white, 7, Qt::SolidLine, Qt::FlatCap));
-    p.drawLine(QPointF(dashX, midY), QPointF(dashX + 28, midY));
-    drawWords(miles, mx, midY + 21.5, 60, QFont::Bold, QColor(blend(255, tint.red()), blend(255, tint.green()), blend(255, tint.blue())), edge, 9, false);
+    p.drawLine(QPointF(dashX, midY), QPointF(dashX + 26, midY));
+    drawWords(miles, mx, midY + 16.5, 46, QFont::Bold, QColor(blend(255, tint.red()), blend(255, tint.green()), blend(255, tint.blue())), edge, 9, false);
   }
 
-  if (feeding > 0.0 && greenRight > tip + 60) {
-    QPolygonF line;
-    line << QPointF(greenRight - 1, top + 45);
-    for (double n = std::floor((greenRight - left + flow) / 12.0); left + n * 12.0 - flow > tip + 22; n -= 1.0) {
-      const double x = left + n * 12.0 - flow;
-      if (x < greenRight - 1) line << QPointF(x, top + 45.2 + jag(n) * 8.0);
-    }
-    line << QPointF(tip + 15, top + 40) << QPointF(tip + 7, midY);
-    drawCurrent(line);
-  }
 
   // battery: white with a dark edge, colored up to the charge level
   p.setPen(Qt::NoPen);
   p.setBrush(edge);
-  p.drawRoundedRect(body.adjusted(-5, -4, 5, 4), 10, 10);
+  p.drawRoundedRect(body.adjusted(-4, -3, 4, 3), 9, 9);
   p.drawRect(QRectF(tip - 2, body.top() + bh * 0.2, 14, bh * 0.6));
   p.setBrush(QColor(0xF4, 0xF6, 0xF8));
   p.drawRoundedRect(body, 7, 7);
@@ -2286,7 +2326,7 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p, bool slowing) {
       if (lit) empty = charge;
     }
   }
-  const QRectF inside = body.adjusted(4, 4, -4, -4);
+  const QRectF inside = body.adjusted(3, 3, -3, -3);
   const double level = known ? inside.width() * pct / 100.0 : (word.isEmpty() ? 0.0 : inside.width());
   p.setBrush(empty);
   p.drawRoundedRect(inside, 4, 4);
@@ -2322,13 +2362,12 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p, bool slowing) {
   }
   if (known || !word.isEmpty()) {
     const QString text = !known ? word : (word.isEmpty() ? QString() : word + " ") + QString("%1%").arg(pct);
-    const int size = word.isEmpty() ? 68 : 50;
-    drawWords(text, body.center().x(), midY + size * 0.36, size, QFont::Bold, Qt::white, QColor(0x08, 0x21, 0x0E), 10, true);
+    const int size = word.isEmpty() ? 46 : 34;
+    drawWords(text, body.center().x(), midY + size * 0.36, size, QFont::Bold, Qt::white, QColor(0x08, 0x21, 0x0E), 8, true);
   } else {
     const double bx = -60, by = -25.5;   // drawn around the middle of the battery
     p.save();
     p.translate(body.center());
-    p.scale(1.8, 1.8);
     QPolygonF bolt;
     bolt << QPointF(bx + 65, by + 11) << QPointF(bx + 48, by + 28) << QPointF(bx + 59, by + 28)
          << QPointF(bx + 55, by + 41) << QPointF(bx + 73, by + 22) << QPointF(bx + 62, by + 22);
@@ -2664,9 +2703,9 @@ void AnnotatedCameraWidget::drawStatusBar(QPainter &p) {
   // Smart Eco fork: the battery and miles left sit at the left end. Text stays centered on the screen when it fits beside
   // them, and moves over when it's too long.
   auto textArea = [&](const QString &text) {
-    const int batteryW = uiState()->scene.eco_climate > 0 ? 890 : 620;   // room for "Heater on" too
+    const int batteryW = uiState()->scene.eco_climate > 0 ? 780 : 470;   // room for "Heater on" too
     const bool tight = batteryShown() && QFontMetrics(InterFont(40, QFont::Bold)).horizontalAdvance(text) > statusBarRect.width() - 2 * batteryW;
-    return tight ? statusBarRect.adjusted(batteryW, 0, -20, 0) : statusBarRect;
+    return tight ? statusBarRect.adjusted(batteryW, 0, -140, 0) : statusBarRect;
   };
 
   if (uiState()->scene.parking_brake) {   // Smart Eco fork: drawParkingBrake has the center while it's showing

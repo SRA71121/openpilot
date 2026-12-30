@@ -341,6 +341,7 @@ static void update_state(UIState *s) {
     scene.turn_signal_still_on = false;
     scene.high_beam_reminder = 0;
     scene.parking_brake = false;
+    scene.outside_temp_known = false;
     scene.lane_hold_state = 0;
     scene.seatbelt_seats.clear();
     scene.seatbelt_cam = false;
@@ -351,6 +352,11 @@ static void update_state(UIState *s) {
     scene.turn_signal_still_on = mem.getBool("TurnSignalStillOn");
     const std::string hb = mem.get("HighBeamReminder");
     scene.high_beam_reminder = hb == "day" ? 1 : hb == "nudge" ? 2 : hb == "lead" ? 3 : 0;
+    if (scene.outside_temp_ui) {
+      scene.outside_temp_c = QString::fromStdString(mem.get("OutsideTempNow")).toFloat(&scene.outside_temp_known);
+    } else {
+      scene.outside_temp_known = false;
+    }
     const QString sb = QString::fromStdString(mem.get("SeatbeltWatchStatus"));
     scene.seatbelt_seats = sb.size() > 1 ? sb.left(sb.size() - 1) : QString();
     scene.seatbelt_cam = sb.endsWith("1") && scene.seatbelt_style < 2;   // the full-screen styles (2-6) show no camera
@@ -539,6 +545,7 @@ void ui_update_frogpilot_params(UIState *s) {
   scene.smart_eco_score_ui = params.getBool("SmartEcoCruise") && params.getBool("SmartEcoScoreUI");
   scene.eco_detail = params.getBool("SmartEcoScoreDetail");
   scene.eco_regen_coach = params.getBool("SmartEcoCruise") && params.getBool("SmartEcoRegenCoach");
+  scene.outside_temp_ui = params.getBool("SmartEcoCruise") && params.getBool("SmartEcoOutsideTemp");
   scene.parking_brake_reminder = params.getBool("ParkingBrakeReminder");
   scene.eco_show_score = params.getBool("SmartEcoShowScore");
   scene.eco_show_motor = params.getBool("SmartEcoShowMotor");

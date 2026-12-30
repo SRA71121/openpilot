@@ -1,6 +1,8 @@
 Smart Eco Cruise (Dec 29, 2026)
 ========================
-* Battery Gauge: about twice the size, so you can read it from the driver's seat, with a hyphen before the miles left
+* Battery Gauge: the percentage is a third bigger, the same size as the miles, with a hyphen between them. It fills the bottom bar
+* Outside temperature: at the right end of the bottom bar, straight from the car (Settings, Controls, Smart Eco Cruise, Outside Temperature)
+* Steering wheel icon: now in the lower right, past the efficiency number, across from the face
 * Battery Gauge: the blue charging current runs through the whole battery, so you can see it near full too
 * Parking Brake Reminder: stopped with the parking brake on, a red brake symbol stays at the bottom center until you release it
 * Heater on / A/C on: takes three steady readings that agree, about a minute and a half, before it shows. One bad reading set it off

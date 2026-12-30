@@ -66,7 +66,7 @@ class FakeSM:
 
 
 def extras(rain_on=True):
-  return {"temp": mt.OutsideTemp(None), "temp_save": 0.0, "rain": RainAuto(), "rain_on": rain_on, "rain_mode": False,
+  return {"temp": mt.OutsideTemp(None), "temp_save": 0.0, "temp_shown": None, "rain": RainAuto(), "rain_on": rain_on, "rain_mode": False,
           "wiper": False, "wiper_t": -1e9, "light": 100.0, "frame": 0, "mem": FakeParams("/dev/shm/params")}
 
 
@@ -99,6 +99,7 @@ class TestSmartEcodExtras(unittest.TestCase):
     with mock.patch.object(smart_ecod.time, "time", return_value=100000.0):
       smart_ecod.update_extras(self.params, ex, 1000.0, 0.0, {smart_ecod.TEMP_ADDR}, vl, FakeSM())
     self.assertEqual(FakeParams.store[("/dev/shm/params", "OutsideTempC")], "6.5")
+    self.assertEqual(FakeParams.store[("/dev/shm/params", "OutsideTempNow")], "6.5")   # what the screen shows
     self.assertIn('"c": 6.5', FakeParams.store[("", "OutsideTempLast")])
 
   def test_rain_mode_turns_on_after_30s_of_wipers_in_daylight(self):

@@ -109,7 +109,7 @@ def main():
   start_t = time.monotonic()
   brake = {"p": 0.0, "t": -1.0, "paddle": False, "paddle_t": -1.0, "outside_c": None, "regen_limit": RegenLimit()}
   # Outside temperature and automatic rain mode (formerly maintenanced and raind)
-  extras = {"temp": mt.OutsideTemp(params.get("OutsideTempLast", encoding="utf8")), "temp_save": 0.0, "odo": mt.CarOdometer(),
+  extras = {"temp": mt.OutsideTemp(params.get("OutsideTempLast", encoding="utf8")), "temp_save": 0.0, "temp_shown": None, "odo": mt.CarOdometer(),
             "pads": PadCounter(), "presses": 0, "drive_id": int(time.time()), "tune": Recorder(time.time()), "tune_msg": "", "tune_t": 0.0, "limit": 0.0,
             "listen": ListenTest(start_t), "obd_parser": None, "car": CarListen(start_t), "car_parser": None, "car_on": False,
             "trip_odo": TripOdometer(), "tire_n": 0, "gauge_save": start_t,
@@ -300,8 +300,11 @@ def update_extras(params, ex, now, start_t, updated, vl, sm):
     mem = ex["mem"]
     if TEMP_ADDR in updated:
       v = vl[TEMP_MSG]
-      ex["temp"].update(time.time(), mt.outside_temp_from_bytes(v["OutsideTempB3"], v["OutsideTempB4"], v["OutsideTempB6"],
-                                                                  v["OutsideTempB7"]), time.time() - (now - start_t))
+      raw_c = mt.outside_temp_from_bytes(v["OutsideTempB3"], v["OutsideTempB4"], v["OutsideTempB6"], v["OutsideTempB7"])
+      ex["temp"].update(time.time(), raw_c, time.time() - (now - start_t))
+      if raw_c is not None and raw_c != ex["temp_shown"]:   # on screen as the car reads it, from the first reading on
+        ex["temp_shown"] = raw_c
+        mem.put("OutsideTempNow", f"{raw_c:.1f}")
     wall = time.time()
     if ex["temp"].c is not None and wall - ex["temp_save"] > TEMP_SAVE_S:
       ex["temp_save"] = wall

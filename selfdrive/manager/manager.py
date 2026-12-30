@@ -241,6 +241,7 @@ def manager_init() -> None:
     ("SmartEcoShowScore", "1"),
     ("SmartEcoShowMotor", "1"),
     ("SmartEcoBattery", "1"),
+    ("SmartEcoOutsideTemp", "1"),
     ("SmartEcoShowEfficiency", "1"),
     ("SmartEcoShowBattery", "0"),
     ("SmartEcoRegenCurves", "1"),

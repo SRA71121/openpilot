@@ -283,6 +283,7 @@ static void update_state(UIState *s) {
       scene.steering_angle_deg = carState.getSteeringAngleDeg();
     }
     scene.parked = carState.getGearShifter() == cereal::CarState::GearShifter::PARK;
+    scene.parking_brake = scene.parking_brake_reminder && carState.getParkingBrake() && carState.getStandstill();
   }
   if (sm.updated("controlsState")) {
     auto controlsState = sm["controlsState"].getControlsState();
@@ -339,6 +340,7 @@ static void update_state(UIState *s) {
     scene.passing_alongside = false;
     scene.turn_signal_still_on = false;
     scene.high_beam_reminder = 0;
+    scene.parking_brake = false;
     scene.lane_hold_state = 0;
     scene.seatbelt_seats.clear();
     scene.seatbelt_cam = false;
@@ -537,6 +539,7 @@ void ui_update_frogpilot_params(UIState *s) {
   scene.smart_eco_score_ui = params.getBool("SmartEcoCruise") && params.getBool("SmartEcoScoreUI");
   scene.eco_detail = params.getBool("SmartEcoScoreDetail");
   scene.eco_regen_coach = params.getBool("SmartEcoCruise") && params.getBool("SmartEcoRegenCoach");
+  scene.parking_brake_reminder = params.getBool("ParkingBrakeReminder");
   scene.eco_show_score = params.getBool("SmartEcoShowScore");
   scene.eco_show_motor = params.getBool("SmartEcoShowMotor");
   scene.eco_battery = params.getBool("SmartEcoCruise") && params.getBool("SmartEcoBattery");

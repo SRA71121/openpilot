@@ -562,6 +562,7 @@ std::unordered_map<std::string, uint32_t> keys = {
     {"TurnSignalReminder", PERSISTENT},
     {"HighBeamReminder", CLEAR_ON_MANAGER_START},
     {"HighBeamReminderOn", PERSISTENT},
+    {"ParkingBrakeReminder", PERSISTENT},
     {"SeatbeltWatch", PERSISTENT},
     {"SeatbeltWatchStatus", CLEAR_ON_MANAGER_START},
     {"SeatbeltStyle", PERSISTENT},

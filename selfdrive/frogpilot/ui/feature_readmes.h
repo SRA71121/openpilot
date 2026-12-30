@@ -20,7 +20,7 @@ enum Readme {
   LANE_HOLD, TURN_LANE_HOLD, POWER_CEILING,
   SMART_ECO, ECO_BAR, REGEN_COACH, SMOOTH_FOLLOW, PASSING_BOOST, REGEN_CURVES, HIGHWAY_GLIDE, NIGHT_GAP,
   STEER_CORRECTION, STEER_FRICTION, CURVE_CENTERING, LANE_POSITION, WAIT_AFTER_STOP,
-  TURN_SIGNAL_REMINDER, HIGH_BEAM_REMINDER, FOLLOW_WARNING, WINDSHIELD_CHECK, SEATBELT_WATCH,
+  TURN_SIGNAL_REMINDER, HIGH_BEAM_REMINDER, PARKING_BRAKE, FOLLOW_WARNING, WINDSHIELD_CHECK, SEATBELT_WATCH,
   BRAKE_CLEAN, TROUBLE_CODES, PASSING_EVENTS, BOLT_EV, BATTERY_12V, MONTHLY_CHECK, PHONE_NOTIFY, MY_SETTINGS, ECO_ACCEL, CURVE_ENTRY,
   README_COUNT
 };
@@ -53,6 +53,7 @@ inline QString name(Readme r) {
     case WAIT_AFTER_STOP: return QObject::tr("Wait After a Stop");
     case TURN_SIGNAL_REMINDER: return QObject::tr("Turn Signal Reminder");
     case HIGH_BEAM_REMINDER: return QObject::tr("High Beam Reminder");
+    case PARKING_BRAKE: return QObject::tr("Parking Brake Reminder");
     case FOLLOW_WARNING: return QObject::tr("Following Too Close Reminder");
     case WINDSHIELD_CHECK: return QObject::tr("Windshield View Check");
     case SEATBELT_WATCH: return QObject::tr("Seatbelt Watch");
@@ -79,7 +80,8 @@ inline Readme forParam(const QString &param) {
     {"SmartEcoScoreUI", ECO_BAR}, {"SmartEcoRegenCoach", REGEN_COACH}, {"SmartEcoSmoothFollow", SMOOTH_FOLLOW},
     {"SmartEcoPassingBoost", PASSING_BOOST}, {"SmartEcoRegenCurves", REGEN_CURVES}, {"SmartEcoGlide", HIGHWAY_GLIDE},
     {"NightFollowGap", NIGHT_GAP}, {"CurveCentering", CURVE_CENTERING}, {"LaneOffsetButtons", LANE_POSITION},
-    {"TurnSignalReminder", TURN_SIGNAL_REMINDER}, {"HighBeamReminderOn", HIGH_BEAM_REMINDER}, {"WindshieldCheck", WINDSHIELD_CHECK},
+    {"TurnSignalReminder", TURN_SIGNAL_REMINDER}, {"HighBeamReminderOn", HIGH_BEAM_REMINDER}, {"ParkingBrakeReminder", PARKING_BRAKE},
+    {"WindshieldCheck", WINDSHIELD_CHECK},
   };
   const auto it = m.find(param);
   return it == m.end() ? README_COUNT : it->second;
@@ -309,6 +311,12 @@ inline QString otherReadme(Readme r) {
       "with no car ahead (or 3 seconds in Park) also reminds you.",
       "&bull; The comma sees cars ahead in your lane, not oncoming cars.<br>"
       "&bull; A quick flash-to-pass never counts.<br>");
+    case PARKING_BRAKE: return page(r,
+      "When you're stopped with the parking brake on, a red brake symbol and \"Parking Brake\" stay at the bottom center of the screen.",
+      rem + "Parking Brake Reminder.",
+      "Handy at a drive-through or a long light, when you're looking up and not at the dash. It works in any gear, and goes away when you "
+      "release the parking brake or the car moves.",
+      "&bull; Display only: no sound, and it never sets or releases the brake.<br>");
     case FOLLOW_WARNING: return page(r,
       "Warns you when you're following too close, in two steps, whether openpilot is engaged, on Always On Lateral, or off.",
       rem + "Following Too Close Reminder, and set Yellow Below Gap and Red Below Gap.",

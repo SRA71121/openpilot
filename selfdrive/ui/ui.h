@@ -272,6 +272,8 @@ typedef struct UIScene {
   float eco_soc = -1.0f, eco_miles_left = -1.0f;   // battery charge (0-100) and miles left, -1 = not known
   int eco_climate = 0;                             // next to the miles: 1 "Heater on", 2 "A/C on"
   float eco_climate_level = 0.0f;
+  bool parking_brake = false;                      // Smart Eco fork: stopped with the parking brake on
+  bool parking_brake_reminder = true;
   bool eco_battery = true;                         // Battery Gauge setting
   int eco_regen_limited = 0;   // 1 battery full, 2 battery cold (regen held low while the driver asks for more)
   uint64_t eco_coach_frame = 0;

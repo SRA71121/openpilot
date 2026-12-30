@@ -190,39 +190,75 @@ class Climate(unittest.TestCase):
       out = g.step_climate(t, outside_c)
     return t, out
 
+  def listens(self, g, t, motor_kw, battery_kw, outside_c, times=3):
+    for _ in range(times):                                        # one about every 30 s
+      t, out = self.listen(g, t + 30, motor_kw, battery_kw, outside_c, n=40)
+    return t, out
+
   def test_dec_28_heater_run(self):                               # 10:09:45 PM, 35 mph: 6.0 kW at the wheels, 15.6 from the battery
     g = cg.ChargeGauge(START, {})
-    t, (mode, level) = self.listen(g, 0, 6.0 / 0.88, 15.6, -4)
+    t, (mode, _) = self.listens(g, 0, 6.0 / 0.88, 15.6, -4, 2)
+    self.assertEqual(mode, cg.NONE)                               # two aren't enough
+    t, (mode, level) = self.listens(g, t, 6.0 / 0.88, 15.6, -4, 1)
     self.assertEqual(mode, cg.HEAT)
     self.assertGreater(level, 0.9)
-    t, (mode, level) = self.listen(g, t + 30, 6.8, 7.4, -4)       # heater off again
+    t, (mode, _) = self.listens(g, t, 6.8, 7.4, -4, 1)            # heater off again
+    self.assertEqual(mode, cg.HEAT)
+    t, (mode, level) = self.listens(g, t, 6.8, 7.4, -4, 1)
     self.assertEqual((mode, level), (cg.NONE, 0.0))
     self.assertAlmostEqual(g.aux_kw, 0.6, delta=0.05)
 
+  def test_dec_29_one_bad_reading(self):                          # 10:29 AM: "Heater on" for half a minute with the heater off
+    g = cg.ChargeGauge(START, {})
+    t, _ = self.listens(g, 0, 10, 10.6, -4)
+    t, (mode, _) = self.listens(g, t, 10, 18, -4, 1)
+    self.assertEqual(mode, cg.NONE)
+    t, (mode, _) = self.listens(g, t, 10, 10.6, -4, 1)
+    t, (mode, _) = self.listens(g, t, 10, 18, -4, 2)
+    self.assertEqual(mode, cg.NONE)
+
+  def test_changing_power_is_not_a_reading(self):
+    g, t = cg.ChargeGauge(START, {}), 0.0
+    for k in range(20):                                           # every listen lands on a push of the pedal
+      t += 30
+      for i in range(40):
+        t += 0.05
+        g.heard(t, 391.5, -(5 + i * 0.4 + 6) * 1000 / 391.5)      # the battery's number runs ahead of the motor's
+        g.update(t, 0.05, 16.0, 5 + i * 0.4)
+        self.assertEqual(g.step_climate(t, -4)[0], cg.NONE)
+    self.assertEqual(g.reads, [])
+    self.assertEqual(g.aux_kw, cg.AUX_KW)
+
   def test_hysteresis_and_low_heat(self):
     g = cg.ChargeGauge(START, {})
-    t, (mode, _) = self.listen(g, 0, 6, 8.0, -4)
+    t, (mode, _) = self.listens(g, 0, 6, 8.0, -4)
     self.assertEqual(mode, cg.NONE)                               # 2 kW: not enough to say
-    t, (mode, _) = self.listen(g, t + 30, 6, 9.0, -4)
+    t, (mode, _) = self.listens(g, t, 6, 9.0, -4)
     self.assertEqual(mode, cg.HEAT)
-    t, (mode, low) = self.listen(g, t + 30, 6, 8.0, -4)
+    t, (mode, low) = self.listens(g, t, 6, 8.0, -4)
     self.assertEqual(mode, cg.HEAT)                               # doesn't flicker around the line
     self.assertLess(low, 0.3)
 
   def test_summer_and_in_between(self):
     for c, want in ((32, cg.AC), (18, cg.NONE), (None, cg.NONE), (5, cg.HEAT)):
       g = cg.ChargeGauge(START, {})
-      self.assertEqual(self.listen(g, 0, 6, 9.5, c)[1][0], want)
+      self.assertEqual(self.listens(g, 0, 6, 9.5, c)[1][0], want)
 
   def test_hard_driving_says_nothing(self):
     g = cg.ChargeGauge(START, {})
-    self.assertEqual(self.listen(g, 0, 60, 66, -4)[1][0], cg.NONE)
+    self.assertEqual(self.listens(g, 0, 60, 66, -4)[1][0], cg.NONE)
+
+  def test_a_listen_that_never_ends(self):
+    g = cg.ChargeGauge(START, {})
+    self.assertEqual(self.listen(g, 0, 6, 15, -4, n=900)[1][0], cg.HEAT)
 
   def test_goes_away_when_it_can_no_longer_tell(self):
     g = cg.ChargeGauge(START, {})
-    t, _ = self.listen(g, 0, 6, 15, -4)
+    t, _ = self.listens(g, 0, 6, 15, -4)
     self.assertEqual(g.step_climate(t + 100, -4)[0], cg.HEAT)
     self.assertEqual(g.step_climate(t + 200, -4)[0], cg.NONE)
+    t, (mode, _) = self.listens(g, t + 300, 6, 15, -4, 1)         # starts over after a long quiet
+    self.assertEqual(mode, cg.NONE)
     self.assertEqual(cg.ChargeGauge({}, {}).step_climate(0, -4), (cg.NONE, 0.0))
 
 

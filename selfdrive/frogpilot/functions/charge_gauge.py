@@ -17,8 +17,11 @@ MEMORY_MI = 30.0         # how much driving the miles are based on
 START_MI_PER_KWH = 3.8   # until there's any driving to go on
 AUX_KW = 0.6             # electronics alone, parked (Dec 26 and 28: 0.3 to 0.6)
 FRESH_S = 0.6            # a battery reading newer than this is used as is
+STEADY_KW, STEADY_S = 2.0, 1.0   # and has held within this much for this long: the two readings aren't taken at the same instant
 CALM_KW = 20.0           # the rest is only worked out while the motor isn't working hard: its own losses would drown it out
 NEW_LISTEN_S = 5.0       # a reading after this long a gap starts a new average
+LONG_LISTEN_N = 200      # so does a listen that never ends, after this many
+AGREE_ON, AGREE_OFF = 3, 2   # averages in a row, about 30 s apart, before the note comes on or goes off (one bad one did, Dec 29)
 STALE_S = 180.0          # nothing heard for this long (openpilot has the speed): stop saying the heater is on
 HEAT_C, AC_C = 15.5, 21.0          # colder than 60 F it's heat, warmer than 70 F it's A/C, in between there's no telling
 NONE, HEAT, AC = 0, 1, 2
@@ -62,6 +65,8 @@ class ChargeGauge:
     self.aux_kw = AUX_KW
     self.aux_sum, self.aux_n = 0.0, 0
     self.t_aux = -1e9
+    self.reads = []                        # the last few averages
+    self.level_kw, self.t_level = None, 0.0
     self.climate, self.climate_level = NONE, 0.0
     self.kw_read, self.t_read = 0.0, -1e9
     self.shown_mi, self.t_mi = None, -1e9
@@ -74,16 +79,21 @@ class ChargeGauge:
   def update(self, now, dt, v, drive_kw):
     if self.soc is None or dt <= 0:
       return
+    if self.level_kw is None or abs(drive_kw - self.level_kw) > STEADY_KW:
+      self.level_kw, self.t_level = drive_kw, now
     if now - self.t_read <= FRESH_S:
       kw = self.kw_read
-      if abs(drive_kw) < CALM_KW:
-        if now - self.t_aux > NEW_LISTEN_S:
+      if abs(drive_kw) < CALM_KW and now - self.t_level >= STEADY_S:
+        if now - self.t_aux > STALE_S:
+          self.reads = []
+        if now - self.t_aux > NEW_LISTEN_S or self.aux_n >= LONG_LISTEN_N:
           self.aux_sum, self.aux_n = 0.0, 0
         self.aux_sum += min(max(kw - drive_kw, 0.0), 14.0)
         self.aux_n += 1
         self.t_aux = now
         if self.aux_n >= 8:
           self.aux_kw = self.aux_sum / self.aux_n
+          self.reads = (self.reads if self.aux_n == 8 else self.reads[:-1])[-(AGREE_ON - 1):] + [self.aux_kw]
     else:
       kw = drive_kw + self.aux_kw
     kwh, mi = kw * dt / 3600.0, max(v, 0.0) * dt / 1609.344
@@ -107,9 +117,12 @@ class ChargeGauge:
       on, off, _ = ON_OFF[kind]
       if self.climate != kind:
         self.climate = NONE
-      if self.aux_n >= 8:        # not in the middle of a new reading
-        self.climate = kind if self.aux_kw >= (off if self.climate == kind else on) else NONE
-    self.climate_level = 0.0 if self.climate == NONE else min(max((self.aux_kw - AUX_KW) / ON_OFF[self.climate][2], 0.05), 1.0)
+      if self.climate == kind:
+        if len(self.reads) >= AGREE_OFF and max(self.reads[-AGREE_OFF:]) < off:
+          self.climate = NONE
+      elif len(self.reads) >= AGREE_ON and min(self.reads) >= on:
+        self.climate = kind
+    self.climate_level = 0.0 if self.climate == NONE else min(max((sorted(self.reads)[len(self.reads) // 2] - AUX_KW) / ON_OFF[self.climate][2], 0.05), 1.0)
     return self.climate, self.climate_level
 
   @property

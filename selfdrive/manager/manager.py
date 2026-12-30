@@ -248,6 +248,7 @@ def manager_init() -> None:
     ("SmartEcoPassingBoost", "1"),
     ("TurnSignalReminder", "1"),
     ("HighBeamReminderOn", "1"),
+    ("ParkingBrakeReminder", "1"),
     ("SeatbeltWatch", "0"),
     ("SeatbeltStyle", "0"),
     ("SeatbeltDriverName", "Dave"),

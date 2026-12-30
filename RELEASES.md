@@ -1,5 +1,9 @@
-Smart Eco Cruise (Dec 28, 2026)
+Smart Eco Cruise (Dec 29, 2026)
 ========================
+* Battery Gauge: about twice the size, so you can read it from the driver's seat, with a hyphen before the miles left
+* Battery Gauge: the blue charging current runs through the whole battery, so you can see it near full too
+* Parking Brake Reminder: stopped with the parking brake on, a red brake symbol stays at the bottom center until you release it
+* Heater on / A/C on: takes three steady readings that agree, about a minute and a half, before it shows. One bad reading set it off
 * Heater on / A/C on: shows next to the miles left, which take its color, while it's using up range
 * Night Steering (off by default): its own Steering Friction and Curve Entry after dark. Changes over only on a straight, never in a curve
 * Steering Correction: moves in steps of 0.01 instead of 0.05

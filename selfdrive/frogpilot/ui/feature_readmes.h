@@ -125,25 +125,26 @@ inline QString laneHold() {
 inline QString turnLaneHold() {
   return "<b style=\"font-size:60px; color:#FFFFFF;\">Ghost Lane README</b><br>" +
          h("What it does") +
-         "When the lane lines can't be trusted, openpilot can hunt sideways toward whatever lane it guesses. Ghost Lane draws faint "
-         "dashed ghost lines where your lane was and keeps the car in it instead. It covers:<br>"
-         "&bull; Gaps in the paint, worn or faint lines, and the dark.<br>"
-         "&bull; The far side of an intersection, where faint paint makes the lane look much wider.<br>"
-         "&bull; A turn lane opening beside you: it keeps the same distance from the line that stayed put.<br>"
-         "&bull; openpilot grabbing a line in the next lane.<br>" +
+         "When the lane lines suddenly vanish, like in an intersection, a gap in the paint or a crest in the road, the camera can lose its way "
+         "and swing the wheel. Ghost Lane remembers how the road was going and keeps the car from swinging away from it until the lines are back.<br>"
+         "It never steers by itself. It only limits how far the comma can turn the wheel while there's nothing to follow.<br>" +
          h("How to turn it on") +
          "Settings, Controls, Lateral Tuning, Ghost Lane.<br>" +
          h("How to use it") +
-         "Nothing to do. It works by itself on straight roads above about 20 mph. While it's working, the ghost lines show on the "
-         "road as faint dashed lines and a blue path shows where the car is being kept. There's no banner: the ghost lines are "
-         "the sign it's working.<br>" +
+         "Nothing to do. Keep your hands on the wheel: the lines are gone, so the road is yours to watch. Faint dashed ghost lines show "
+         "where your lane was while it's working. There's no banner and no sound.<br>" +
+         h("When it starts") +
+         "&bull; Both lines were clear on a straight road, and then both are gone.<br>"
+         "&bull; Above 15 mph, with no signal on and no hand turning the wheel.<br>" +
+         h("When it lets go") +
+         "&bull; Real paint is back.<br>"
+         "&bull; You steer, signal, or drop under 15 mph.<br>"
+         "&bull; The camera asks steadily for a real turn, like a roundabout. A confused camera jumps back and forth instead.<br>"
+         "&bull; After 6 seconds. The limit then eases off over another second and a half.<br>" +
          h("Things to know") +
-         "&bull; It holds where the car was before the lines went bad, not where it had started to drift.<br>"
-         "&bull; Up to 10 seconds through a gap, up to 15 seconds beside a turn lane, or until real paint is back.<br>"
-         "&bull; It lets go the moment you signal or steer, on a curve, or when time is up. Want the turn lane? Signal or steer "
-         "into it.<br>"
-         "&bull; If it still can't hold, the gap in the paint was longer than it can bridge.<br>"
-         "&bull; It can't help on snow-covered roads: with no lane to remember, there's nothing to hold.<br>"
+         "&bull; It doesn't start in curves, or with a curve coming up.<br>"
+         "&bull; It can't see where the lane went. If the road bends where the lines are missing, you steer.<br>"
+         "&bull; It doesn't do turn lanes yet.<br>"
          "&bull; It isn't the same as <b>Move Over</b>, where you choose the spot yourself.<br>" +
          footer();
 }

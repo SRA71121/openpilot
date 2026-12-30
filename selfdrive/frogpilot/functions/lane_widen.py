@@ -1,4 +1,6 @@
 """
+NOT USED since Dec 29 2026: ghost_lane.py replaced it. Kept for the turn lane step, which still needs the "one line pulled away" part.
+
 Smart Eco fork: Turn Lane Hold (Dec 19 2026) - keep the car in its lane when a turn lane opens beside it.
 
 Stephen's Dec 18 drive (8:26-8:27 PM): when a turn lane opened, the lane looked wider and openpilot slid toward the

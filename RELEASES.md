@@ -34,7 +34,8 @@ Smart Eco Cruise (Dec 29, 2026)
 * Listening Test (Settings, Vehicle): one minute in Park to see if tire pressures and battery power can be read the whole time
 * Battery Charge Test (Settings, Vehicle): asks the car for its battery's charge level and capacity, once, at the next start
 * Update safety net: if an update won't compile twice in a row, the comma goes back to the last working version by itself
-* Ghost Lane: not fixed yet. Leave it off for now.
+* Ghost Lane: rebuilt. When the lane lines vanish on a straight road, it stops the wheel from swinging. It never steers by itself. Off by
+  default. Try it in daylight first, hands on the wheel
 * Only install updates that say smart-eco-cruise. First boot after an update compiles for 10-20 minutes.
 
 Smart Eco Cruise (Dec 21, 2026)

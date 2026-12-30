@@ -69,6 +69,7 @@ class LatControlTorque(LatControl):
     self.torque_params = CP.lateralTuning.torque
     self.base_friction = self.torque_params.friction
     self.friction_floor = 0.0
+    self.ignore_plan = False   # Smart Eco fork: Ghost Lane - the camera's plan can't be trusted, follow only the desired curvature
     self.pid = PIDController(self.torque_params.kp, self.torque_params.ki,
                              k_f=self.torque_params.kf, pos_limit=self.steer_max, neg_limit=-self.steer_max)
     self.torque_from_lateral_accel = CI.torque_from_lateral_accel()
@@ -184,7 +185,10 @@ class LatControlTorque(LatControl):
       if self.use_nn or self.use_lateral_jerk:
         # prepare "look-ahead" desired lateral jerk
         lat_accel_friction_factor = self.lat_accel_friction_factor
-        if len(model_data.acceleration.y) == ModelConstants.IDX_N:
+        if self.ignore_plan:
+          lat_accel_friction_factor = 1.0
+          lookahead_lateral_jerk = 0.0
+        elif len(model_data.acceleration.y) == ModelConstants.IDX_N:
           lookahead = interp(CS.vEgo, self.friction_look_ahead_bp, self.friction_look_ahead_v)
           friction_upper_idx = next((i for i, val in enumerate(ModelConstants.T_IDXS) if val > lookahead), 16)
           predicted_lateral_jerk = get_predicted_lateral_jerk(model_data.acceleration.y, self.t_diffs)
@@ -217,6 +221,8 @@ class LatControlTorque(LatControl):
         future_rolls = [roll_pitch_adjust(interp(t, ModelConstants.T_IDXS, model_data.orientation.x) + roll, interp(t, ModelConstants.T_IDXS, model_data.orientation.y) + pitch) for t in adjusted_future_times]
         past_lateral_accels_desired = [self.lateral_accel_desired_deque[min(len(self.lateral_accel_desired_deque)-1, i)] for i in self.history_frame_offsets]
         future_planned_lateral_accels = [interp(t, ModelConstants.T_IDXS[:CONTROL_N], model_data.acceleration.y) for t in adjusted_future_times]
+        if self.ignore_plan:
+          future_planned_lateral_accels = [desired_lateral_accel] * len(future_planned_lateral_accels)
 
         # compute NNFF error response
         nnff_setpoint_input = [CS.vEgo, setpoint, lateral_jerk_setpoint, roll] \

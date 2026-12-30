@@ -1071,8 +1071,9 @@ void AnnotatedCameraWidget::drawLaneLines(QPainter &painter, const UIState *s) {
   painter.drawPath(path);
 
   // Smart Eco fork: Move Over / Ghost Lane - where the car is being held, over the model's own path.
-  // Faint and dashed while Move Over is counting down, solid once it (or Ghost Lane) has the wheel.
-  if (scene.lane_hold_state != 0 && scene.lane_hold_vertices.size() > 2) {
+  // Faint and dashed while Move Over is counting down, solid once it has the wheel.
+  // Ghost Lane (4) has no blue path: it doesn't hold the car to a spot, the dashed ghost lines below are its sign.
+  if (scene.lane_hold_state != 0 && scene.lane_hold_state != 4 && scene.lane_hold_vertices.size() > 2) {
     const bool arming = scene.lane_hold_state == 1;
     QLinearGradient hold_bg(0, height(), 0, 0);
     hold_bg.setColorAt(0.0, QColor(133, 183, 235, arming ? 60 : 150));

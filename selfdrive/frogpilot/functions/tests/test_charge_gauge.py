@@ -229,15 +229,24 @@ class Climate(unittest.TestCase):
     self.assertEqual(g.reads, [])
     self.assertEqual(g.aux_kw, cg.AUX_KW)
 
-  def test_hysteresis_and_low_heat(self):
+  def test_hysteresis_and_low_heat(self):                         # comes on at 3 kW besides the motor, goes off under 2.5
     g = cg.ChargeGauge(START, {})
     t, (mode, _) = self.listens(g, 0, 6, 8.0, -4)
     self.assertEqual(mode, cg.NONE)                               # 2 kW: not enough to say
-    t, (mode, _) = self.listens(g, t, 6, 9.0, -4)
+    t, (mode, _) = self.listens(g, t, 6, 8.9, -4)
+    self.assertEqual(mode, cg.NONE)                               # 2.9: still not enough
+    t, (mode, _) = self.listens(g, t, 6, 9.2, -4)
     self.assertEqual(mode, cg.HEAT)
-    t, (mode, low) = self.listens(g, t, 6, 8.0, -4)
-    self.assertEqual(mode, cg.HEAT)                               # doesn't flicker around the line
+    t, (mode, low) = self.listens(g, t, 6, 8.6, -4)
+    self.assertEqual(mode, cg.HEAT)                               # 2.6: doesn't flicker around the line
     self.assertLess(low, 0.3)
+    t, (mode, _) = self.listens(g, t, 6, 8.2, -4)
+    self.assertEqual(mode, cg.NONE)                               # 2.2: off
+
+  def test_dec_29_seat_heater_only(self):                         # 10:26-10:31 AM: about 2.2 kW besides the motor, cabin heat off
+    g = cg.ChargeGauge(START, {})
+    t, (mode, _) = self.listens(g, 0, 18.9, 21.1, 4.5, 5)
+    self.assertEqual(mode, cg.NONE)
 
   def test_summer_and_in_between(self):
     for c, want in ((32, cg.AC), (18, cg.NONE), (None, cg.NONE), (5, cg.HEAT)):

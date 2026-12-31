@@ -1,5 +1,6 @@
 Smart Eco Cruise (Dec 31, 2026)
 ========================
+* Heater on: needs a bit more power before it shows (3 kW besides the motor, off under 2.5). The seat heater alone read about 2.2
 * Trip Report, part 1: each drive now records GPS miles, hills, whole-car vs motor energy, regen, who drove, steering and tires at the end. Nothing new on screen yet
 * Battery Gauge: the percentage is a third bigger, the same size as the miles, with a hyphen between them. It fills the bottom bar
 * Outside temperature: at the right end of the bottom bar, straight from the car (Settings, Controls, Smart Eco Cruise, Outside Temperature)

@@ -25,7 +25,8 @@ AGREE_ON, AGREE_OFF = 3, 2   # averages in a row, about 30 s apart, before the n
 STALE_S = 180.0          # nothing heard for this long (openpilot has the speed): stop saying the heater is on
 HEAT_C, AC_C = 15.5, 21.0          # colder than 60 F it's heat, warmer than 70 F it's A/C, in between there's no telling
 NONE, HEAT, AC = 0, 1, 2
-ON_OFF = {HEAT: (2.5, 1.5, 8.0), AC: (1.5, 1.0, 3.5)}   # kW besides the motor: note comes on, goes off, full strength
+ON_OFF = {HEAT: (3.0, 2.5, 8.0), AC: (1.5, 1.0, 3.5)}   # kW besides the motor: note comes on, goes off, full strength.
+# Heat was 2.5 on, 1.5 off: on Dec 29 the seat heater alone read about 2.2 (mostly motor losses the estimate misses)
 MILE_STEP_S = 4.0        # the miles move one at a time, no faster than this
 
 

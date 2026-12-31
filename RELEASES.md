@@ -1,5 +1,10 @@
 Smart Eco Cruise (Dec 31, 2026)
 ========================
+* Battery: paper-thin edge, and the percentage fills it top to bottom in white with a thin dark outline
+* Battery: while regen is held back it flashes and says just Cold or Full, and Regen limited shows where Heater on goes
+* Regen: white arrows run toward the miles, faster with more regen; current runs along the top and bottom edges into the battery and around its edge
+* Miles left: when they go up, they turn green for a moment and a white +1 rises above them
+* Brakes: heat builds above the red the longer you brake while moving, and fades slowly. Nothing on a quick tap or while stopped
 * Heater on: needs a bit more power before it shows (3 kW besides the motor, off under 2.5). The seat heater alone read about 2.2
 * Trip Report, part 1: each drive now records GPS miles, hills, whole-car vs motor energy, regen, who drove, steering and tires at the end. Nothing new on screen yet
 * Battery Gauge: the percentage is a third bigger, the same size as the miles, with a hyphen between them. It fills the bottom bar

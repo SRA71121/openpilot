@@ -330,6 +330,7 @@ static void update_state(UIState *s) {
   }
   if (sm.updated("carState")) {
     const float v_ego = sm["carState"].getCarState().getVEgo();
+    scene.eco_v_ego = v_ego;
     scene.eco_stopped = v_ego < (scene.eco_stopped ? 0.9f : 0.3f);  // ~2 mph to wake, ~0.7 mph to sleep
   }
   scene.eco_alive = sm.alive("smartEcoState");

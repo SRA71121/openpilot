@@ -21,6 +21,11 @@ import os
 import time
 from typing import Dict, List, Optional, Tuple
 
+try:
+  from openpilot.selfdrive.frogpilot.functions.trip_detail import TripDetail
+except ImportError:            # tests run these files on their own
+  from trip_detail import TripDetail
+
 DATA_DIR = "/data/smart_eco"
 MPH = 2.23694           # m/s -> mph
 MI_PER_M = 1 / 1609.344
@@ -85,6 +90,7 @@ class TripLog:
     self.bins: Dict[str, dict] = {}
     self.events: List[dict] = []
     self._ev: Optional[dict] = None   # event being tracked
+    self.detail = TripDetail()        # for the Trip Report (trip_detail.py)
 
   def update(self, dt: float, v: float, a: float, drive_kw: float, target_kw: float,
              measured_kw: Optional[float] = None, pos: Optional[Tuple[float, float]] = None, blinker: bool = False):
@@ -180,6 +186,7 @@ class TripLog:
     """Close any event still open (call before saving a finished trip)."""
     if self._ev is not None:
       self._close_event()
+    self.detail.finish()
 
   # --- derived numbers ------------------------------------------------------
   @property
@@ -211,6 +218,7 @@ class TripLog:
       "odo_start": self.odo_start, "odo_end": self.odo_end,
       "soc_start": self.soc_start, "soc_end": self.soc_end,
       "events": self.events,
+      "detail": self.detail.summary(),
     }
 
   _FIELDS = ("start_epoch", "end_epoch", "dist_m", "time_s", "moving_s", "drive_kwh", "measured_kwh", "measured_s",
@@ -218,7 +226,9 @@ class TripLog:
              "v_start", "v_end", "v_rest", "rest_h", "odo_start", "odo_end", "soc_start", "soc_end")
 
   def to_dict(self) -> dict:
-    return {k: getattr(self, k) for k in self._FIELDS}
+    d = {k: getattr(self, k) for k in self._FIELDS}
+    d["detail"] = self.detail.to_dict()
+    return d
 
   @classmethod
   def from_dict(cls, d: dict) -> "TripLog":
@@ -229,6 +239,7 @@ class TripLog:
     # tolerate bins from an older format
     t.bins = {k: b for k, b in (t.bins or {}).items() if isinstance(b, dict)}
     t.events = t.events or []
+    t.detail = TripDetail.from_dict(d.get("detail"))
     return t
 
 
@@ -331,6 +342,31 @@ def note_rested(volts: float, now: float, data_dir: str = DATA_DIR) -> bool:
   if not d or d.get("v_rest") is not None or now - d.get("end_epoch", now) < REST_MIN_S:
     return False
   d["v_rest"], d["rest_h"] = volts, round((now - d["end_epoch"]) / 3600.0, 1)
+  _write_json(path, d)
+  return True
+
+
+NEXT_ODO_MI = 0.3        # the car hasn't moved since the last drive
+NEXT_SOC_UP = 1.5        # and hasn't gained more than this much charge (it wasn't plugged in)
+
+
+def note_next_start(soc: float, odo_mi: float, data_dir: str = DATA_DIR) -> bool:
+  """At a start, the car's own charge level is the last drive's real ending number, if nothing happened in between.
+  While driving, the comma only counts it down, so this is the one to trust."""
+  tdir = os.path.join(data_dir, "trips")
+  try:
+    path = os.path.join(tdir, max(n for n in os.listdir(tdir) if n.endswith(".json")))
+  except (OSError, ValueError):
+    return False
+  d = _read_json(path, None)
+  if not d or not isinstance(d.get("detail"), dict) or d["detail"].get("soc_end_car") is not None:
+    return False
+  odo_end, soc_end = d.get("odo_end"), d.get("soc_end")
+  if odo_end is None or abs(odo_mi - odo_end) > NEXT_ODO_MI:
+    return False
+  if soc_end is not None and soc > soc_end + NEXT_SOC_UP:
+    return False
+  d["detail"]["soc_end_car"] = round(soc, 1)
   _write_json(path, d)
   return True
 

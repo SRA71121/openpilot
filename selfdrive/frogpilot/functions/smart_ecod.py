@@ -103,7 +103,7 @@ def main():
   torque = MotorTorquePower() if hv_parser else None
 
   can_sock = messaging.sub_sock("can", timeout=0) if hv_parser else None
-  sm = messaging.SubMaster(["carState", "carControl", "liveLocationKalman", "wideRoadCameraState"])
+  sm = messaging.SubMaster(["carState", "carControl", "liveLocationKalman", "wideRoadCameraState", "gpsLocation"])
   pm = messaging.PubMaster(["smartEcoState"])
 
   start_t = time.monotonic()
@@ -114,7 +114,10 @@ def main():
             "listen": ListenTest(start_t), "obd_parser": None, "car": CarListen(start_t), "car_parser": None, "car_on": False,
             "trip_odo": TripOdometer(), "tire_n": 0, "gauge_save": start_t,
             "rain": RainAuto(), "rain_on": params.get_bool("RainAutoWipers"), "rain_mode": params.get_bool("RainMode"),
-            "wiper": False, "wiper_t": -1e9, "light": 100.0, "frame": 0, "mem": Params("/dev/shm/params")}
+            "wiper": False, "wiper_t": -1e9, "light": 100.0, "frame": 0, "mem": Params("/dev/shm/params"),
+            # Trip Report recording (trip_detail.py): lane position read twice a second, only the newest model frame
+            "model_sock": messaging.sub_sock("modelV2", conflate=True, timeout=0), "model_t": 0.0, "dark": False,
+            "detail_off": False, "next_start_done": False}
   extras["gauge"] = make_gauge(params, extras["mem"])
   last_reload = start_t
   hv_seen = False
@@ -222,6 +225,10 @@ def save_heard(ex, trip, res):
   """Tire pressures go to the service reminders, battery voltage to the trip log."""
   cloudlog.info(f"smart_ecod: heard {json.dumps(res)}")
   if res["psi"] is not None:
+    if res["kind"] == "start" and trip.miles < 0.05:
+      trip.detail.tires_start = res["psi"]
+    elif res["kind"] in ("warm", "park"):
+      trip.detail.tires_end = res["psi"]   # after driving: warmed up
     ex["tire_n"] += 1
     ex["mem"].put("CarTires", json.dumps({"id": f"{ex['drive_id']}-{ex['tire_n']}", **{k: res[k] for k in ("kind", "psi", "mi")}}))
   if res["volts"] is not None:
@@ -263,6 +270,38 @@ def step_car_listen(ex, now, can_strs, trip, parked, standstill, long_active):
     if ex and ex.get("car_on"):
       ex["car_on"] = False
       ex["mem"].put_bool("ObdListen", False)
+
+
+def step_trip_detail(ex, now, dt, sm, o, physics_kw, brake_bar, paddle, outside_c, climate, pitch, trip):
+  """Everything the Trip Report needs (trip_detail.py). Only reads. If it ever fails, it stops for this drive and the
+  rest of the eco loop carries on."""
+  if ex["detail_off"]:
+    return
+  try:
+    d, cs, cc = trip.detail, sm["carState"], sm["carControl"]
+    g = ex["gauge"]
+    d.update(dt, cs.vEgo, cs.aEgo, o.drive_kw, physics_kw, g.last_kw, bool(cc.latActive), bool(cc.longActive),
+             bool(cs.steeringPressed), brake_bar, paddle, outside_c, ex["dark"],
+             ex["wiper"] and now - ex["wiper_t"] <= WIPER_STALE_S, climate == cg.HEAT)
+    d.tilt(pitch, cs.aEgo, cs.vEgo)
+    if sm.updated["gpsLocation"]:
+      f = sm["gpsLocation"]
+      d.gps(now, f.latitude, f.longitude, f.altitude, f.accuracy, f.verticalAccuracy, f.speed, f.flags)
+    if now - ex["model_t"] >= 0.5:
+      ex["model_t"] = now
+      m = messaging.recv_one_or_none(ex["model_sock"])
+      if m is not None:
+        md = m.modelV2
+        if len(md.laneLines) >= 3 and len(md.laneLineProbs) >= 3 and len(md.laneLines[1].y) and len(md.laneLines[2].y):
+          off = (md.laneLines[1].y[0] + md.laneLines[2].y[0]) / 2.0
+          d.lane(off, md.laneLineProbs[1], md.laneLineProbs[2], bool(cc.latActive), cs.vEgo)
+    # drift is only set when the car answered this start and nothing was charged since (not a restart mid-drive)
+    if not ex["next_start_done"] and g.drift is not None and g.start_soc is not None and ex["trip_odo"].first_mi is not None:
+      ex["next_start_done"] = True
+      trips.note_next_start(g.start_soc, ex["trip_odo"].first_mi)
+  except Exception:
+    cloudlog.exception("smart_ecod: trip report recording failed; off for this drive")
+    ex["detail_off"] = True
 
 
 def step_clean_and_tune(params, ex, now, dt, reload_now, cs, cc, pitch, alt, wheel_kw, user_p, mass_kg):
@@ -352,6 +391,7 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
         profiles_raw, model_raw, bands = p_raw, m_raw, b_now
         monitor.reconfigure(parse_config(profiles_raw, model_raw, bands), car_mass)
       brake["outside_c"] = extras["temp"].current(time.time())   # the car's outside temperature, for "Battery Cold" vs "Battery Full"
+      extras["dark"] = extras["mem"].get_bool("IsDark")        # the comma's camera, same as Night Mode
       was_on = extras["rain_on"]
       extras["rain_on"] = params.get_bool("RainAutoWipers")
       if was_on and not extras["rain_on"]:
@@ -413,6 +453,9 @@ def _loop(params, monitor, measured, torque, brake, hv_parser, can_sock, sm, pm,
                         torque.kw(now) if torque is not None else None, brake["p"] if now - brake["t"] < STALE_S else 0.0, monitor.model.m)
     trip.eco_score = score.trip_score
     battery_pct, miles_left, climate, climate_level = step_gauge(params, extras, now, dt, inp.v_ego, o.drive_kw, trip, brake["outside_c"])
+    step_trip_detail(extras, now, dt, sm, o, o.estimated_kw - monitor.model.aux_kw, brake["p"] if now - brake["t"] < STALE_S else 0.0,
+                     brake["paddle"] and now - brake["paddle_t"] < STALE_S, brake["outside_c"], climate,
+                     inp.pitch if pitch_valid else None, trip)
     if now - last_checkpoint > CHECKPOINT_S:
       last_checkpoint = now
       try:

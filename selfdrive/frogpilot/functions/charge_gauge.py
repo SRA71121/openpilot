@@ -67,6 +67,7 @@ class ChargeGauge:
     self.t_aux = -1e9
     self.reads = []                        # the last few averages
     self.level_kw, self.t_level = None, 0.0
+    self.last_kw = None      # everything the battery gave this step, for the trip's whole-car energy
     self.climate, self.climate_level = NONE, 0.0
     self.kw_read, self.t_read = 0.0, -1e9
     self.shown_mi, self.t_mi = None, -1e9
@@ -78,6 +79,7 @@ class ChargeGauge:
 
   def update(self, now, dt, v, drive_kw):
     if self.soc is None or dt <= 0:
+      self.last_kw = None
       return
     if self.level_kw is None or abs(drive_kw - self.level_kw) > STEADY_KW:
       self.level_kw, self.t_level = drive_kw, now
@@ -96,6 +98,7 @@ class ChargeGauge:
           self.reads = (self.reads if self.aux_n == 8 else self.reads[:-1])[-(AGREE_ON - 1):] + [self.aux_kw]
     else:
       kw = drive_kw + self.aux_kw
+    self.last_kw = kw
     kwh, mi = kw * dt / 3600.0, max(v, 0.0) * dt / 1609.344
     self.soc = min(max(self.soc - kwh / self.full_kwh * 100.0, 0.0), 100.0)
     fade = math.exp(-mi / MEMORY_MI)

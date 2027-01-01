@@ -66,7 +66,7 @@ class TestPadHandoff(unittest.TestCase):
   def test_easy_slowdown_moves_to_the_pads_without_a_hole(self):
     h = bc.PadHandoff()
     worst, last = 9.0, 0
-    for _ in range(100):
+    for _ in range(int(bc.PULSE_ON_S / bc.RATE_S)):                # through the first pulse
       g, b = h.update(True, -1.0, 5610, 0, *self.ARGS)
       slowing = (6144 - g) / (6144 - 5610) * 1.0 + b / 100.0    # regen's share + the pads'
       worst = min(worst, slowing)
@@ -74,6 +74,21 @@ class TestPadHandoff(unittest.TestCase):
       last = b
     self.assertGreater(worst, 0.97)
     self.assertEqual((g, b), (6144, 100))
+
+  def test_pulses_pads_then_regen_and_each_one_counts_as_a_press(self):
+    # Jan 1 2027: pads about 1.8 s, regen about 1.5 s, again and again; each pulse is its own press
+    h, c = bc.PadHandoff(), bc.PadCounter()
+    brakes, presses = [], 0
+    for _ in range(int(20 / bc.RATE_S)):
+      g, b = h.update(True, -0.9, 5700, 0, *self.ARGS)
+      brakes.append(b)
+      slowing = (6144 - g) / (6144 - 5700) * 0.9 + b / 100.0
+      self.assertGreater(slowing, 0.85)                              # never a hole: regen covers the gaps
+      presses += c.update(bc.RATE_S, 20.0, 0.0, b, 0.0, 1700)
+    on = [b > bc.CMD_BRAKE for b in brakes]
+    starts = sum(1 for a, z in zip(on, on[1:]) if z and not a) + (1 if on[0] else 0)
+    self.assertGreaterEqual(starts, 5)
+    self.assertGreaterEqual(presses, 5)                              # about one press every 3.3 s
 
   def test_small_corrections_stay_on_regen(self):
     h = bc.PadHandoff()
@@ -134,6 +149,16 @@ class TestLimitDrop(unittest.TestCase):
     self.assertLess(h.at(815)[1], 42.5)                     # down by the sign
     self.assertLess(h.at(2290)[1], 40.6)
     self.assertGreater(h.at(2700)[1], 50)
+
+  def test_downhill_starts_slowing_right_away(self):
+    d = bc.LimitDrop()
+    self.assertIsNone(d.update(DT, True, True, False, 55 * MPH, 55 * MPH, 40 * MPH, 900.0, grade=0.0))   # flat: not yet
+    d = bc.LimitDrop()
+    self.assertAlmostEqual(d.update(DT, True, True, False, 55 * MPH, 55 * MPH, 40 * MPH, 900.0, grade=-0.05), 40 * MPH)
+    d = bc.LimitDrop()
+    self.assertIsNone(d.update(DT, True, True, False, 55 * MPH, 55 * MPH, 40 * MPH, 1500.0, grade=-0.05))  # too far yet
+    d = bc.LimitDrop()
+    self.assertIsNone(d.update(DT, False, True, False, 55 * MPH, 55 * MPH, 40 * MPH, 900.0, grade=-0.05))  # Brake Clean off
 
   def test_off_does_nothing(self):
     self.assertTrue(all(t is None for _, _, t in Hill(on=False).run(130).log))

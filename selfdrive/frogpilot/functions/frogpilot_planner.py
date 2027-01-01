@@ -1,3 +1,4 @@
+import math
 import datetime
 import cereal.messaging as messaging
 import numpy as np
@@ -60,6 +61,7 @@ class FrogPilotPlanner:
 
     # Smart Eco fork: Brake Clean by the car slows for lower speed limits ahead; Auto-Tune pauses the Power Ceiling
     self.limit_drop = brake_clean.LimitDrop()
+    self.drop_grade = 0.0
     self.clean_by_car = False
     self.auto_tuning = False
     self.map_limits = (0.0, None)
@@ -273,8 +275,15 @@ class FrogPilotPlanner:
         pass
     else:
       ahead_v = None
+    # how steep the road is (+ uphill), smoothed: downhill toward a lower limit starts the slowdown right away
+    try:
+      llk = sm['liveLocationKalman']
+      if sm.valid['liveLocationKalman'] and llk.calibratedOrientationNED.valid and len(llk.calibratedOrientationNED.value) == 3:
+        self.drop_grade += (math.tan(float(llk.calibratedOrientationNED.value[1])) - self.drop_grade) * 0.05
+    except Exception:
+      pass
     return self.limit_drop.update(DT_MDL, self.clean_by_car, enabled and self.CP.openpilotLongitudinalControl, bool(carState.gasPressed),
-                                  v_ego, here, ahead_v, dist)
+                                  v_ego, here, ahead_v, dist, self.drop_grade)
 
   def update_v_cruise(self, carState, controlsState, enabled, modelData, v_cruise, v_ego):
     # Offsets to adjust the max speed to match the cluster

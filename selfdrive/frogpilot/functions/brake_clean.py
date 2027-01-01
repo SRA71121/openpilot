@@ -6,6 +6,8 @@ time, and the driver picks who does it:
   you: brake with the pedal a little firmer than usual. The comma only counts, it never touches the brakes.
   car: with openpilot driving, real slowdowns go to the brake pads instead of regen (carcontroller), and the car also
        slows for drops in the speed limit ahead (55 to 40 at the bottom of a hill).
+       Jan 1 2027 (Stephen): the pads work in pulses, about 1.8 s on and 1.2 s off with regen between, so every pulse counts as
+       a press. Going downhill toward a lower limit it doesn't hold the set speed: it starts pulsing down to it right away.
 Either way it's done after PRESSES_NEEDED presses where the real brakes did the work, not after a time limit.
 
   PadCounter   (smart_ecod)     counts those presses, always, from the car's own messages
@@ -65,6 +67,8 @@ PAD_STEP = 5.0            # brake command change per update (25 a second)
 PAD_MAX_S = 10.0          # longest stretch on the pads before regen takes over, so a long hill doesn't heat them up
 PAD_REST_S = 20.0
 RATE_S = 0.04
+PULSE_ON_S = 1.8          # pads this long (a press needs HOLD_S of pad work)...
+PULSE_OFF_S = 1.5         # ...then regen this long (a press ends after GAP_S off, pads ramping down), so each pulse counts
 
 
 class PadHandoff:
@@ -74,6 +78,7 @@ class PadHandoff:
     self.mixing = False       # the pads are carrying some of regen's share right now
     self.pad_s = 0.0
     self.rest_s = 0.0
+    self.pulse_s = 0.0        # time into the current run of pulses
 
   def follow(self, brake):
     """Something else set the brakes this update (stopping, not driving)."""
@@ -89,6 +94,13 @@ class PadHandoff:
       self.pad_s = 0.0
       return gas, int(round(min(self.brake, max_brake)))
     blend = min(max((-accel - PAD_START) / PAD_BLEND, 0.0), 1.0) if on and self.rest_s <= 0.0 else 0.0
+    if blend > 0.0:          # pulses: pads, then regen, then pads again, for as long as this slowdown lasts
+      phase = self.pulse_s % (PULSE_ON_S + PULSE_OFF_S)
+      self.pulse_s += RATE_S
+      if phase >= PULSE_ON_S:
+        blend = 0.0
+    else:
+      self.pulse_s = 0.0
     if blend == 0.0 and (not self.mixing or self.brake <= brake):   # plain driving: hands off completely
       self.follow(brake)
       self.pad_s = max(self.pad_s - RATE_S, 0.0)
@@ -115,6 +127,8 @@ LEAD_S = 1.5
 UNKNOWN_S = 10.0
 GONE_S = 3.0              # the lower limit is no longer on the road ahead (turned off, or the map changed its mind)
 A_SLOW = -1.2             # the normal cruise slowing limit
+DOWNHILL_GRADE = 0.03     # 3% down or steeper = downhill
+DOWNHILL_LOOK_M = 1000.0  # downhill toward a lower limit this close: start slowing now instead of holding the set speed
 
 
 def parse_next_limit(raw):
@@ -144,8 +158,9 @@ class LimitDrop:
     self.gone_s = 0.0
     self.inside = False
 
-  def update(self, dt, on, engaged, gas_pressed, v_ego, limit, ahead, dist):
-    """limit: limit here (m/s, 0 unknown); ahead: next limit (m/s) or None, dist meters away. Returns the target or None."""
+  def update(self, dt, on, engaged, gas_pressed, v_ego, limit, ahead, dist, grade=0.0):
+    """limit: limit here (m/s, 0 unknown); ahead: next limit (m/s) or None, dist meters away; grade: + uphill, - downhill.
+    Returns the target or None."""
     prev, known = self.prev_limit, limit > 1.0
     if known:
       self.prev_limit = limit
@@ -173,7 +188,8 @@ class LimitDrop:
     # (off-ramps often have no limit listed: compare with the last road's, and look at the road the ramp leads to)
     new, came_from = None, limit if known else prev
     if ahead is not None and ahead >= TARGET_MIN and ahead < came_from - DROP_MIN and v_ego > ahead:
-      if dist <= (v_ego ** 2 - ahead ** 2) / (2 * SLOW_MS2) + v_ego * LEAD_S:
+      downhill = grade <= -DOWNHILL_GRADE
+      if dist <= (v_ego ** 2 - ahead ** 2) / (2 * SLOW_MS2) + v_ego * LEAD_S or (downhill and dist <= DOWNHILL_LOOK_M):
         new = ahead
     elif known and prev > 1.0 and TARGET_MIN <= limit < prev - DROP_MIN:
       new = limit

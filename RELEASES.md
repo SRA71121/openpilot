@@ -1,5 +1,7 @@
 Smart Eco Cruise (Jan 1, 2027)
 ========================
+* Brake Clean (car does it): the pads work in pulses, about 2 s on and 1.5 s of regen between, so every pulse counts as a press. Downhill toward a lower limit on the map, it starts slowing right away instead of holding your set speed, then holds the new limit
+* Offline maps: fixed the map selection getting wiped after updates. Opening Select Offline Maps and going back used to save an empty list, which hid Download and skipped the scheduled updates
 * Move Over: steer over and the pull back to center goes away after half a second. Let go and it holds right there, no countdown to wait out and no snap back. After about a second the strip says "let go to hold"
 * Move Over: the strip is in the day or night color (lime by day, electric blue at night) and says "Move over, holding" with the seconds left. It still eases back gently when time's up
 * Regen: livelier electricity along the top and bottom of the bar, from the Regen words into the battery. It crackles, surges run into the battery, and the battery's outline glows blue and flashes as each one arrives

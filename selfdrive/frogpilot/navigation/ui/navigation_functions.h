@@ -158,6 +158,14 @@ public:
       if (mapsSelected.contains(key)) {
         QJsonArray selectedItems = mapsSelected.value(key).toArray();
         button->setChecked(selectedItems.contains(stateCode));
+        // Smart Eco fork (Jan 1 2027): the saved selection also has to go into the list that gets saved back. It didn't, so
+        // after every update (a reboot) opening Select Offline Maps and pressing back saved an empty list and the maps were
+        // "gone": the selection erased, the Download button hidden and the scheduled map updates skipped.
+        QString &selectedList = country ? selectedCountries : selectedStates;
+        if (button->isChecked() && !selectedList.split(',', QString::SkipEmptyParts).contains(stateCode)) {
+          if (!selectedList.isEmpty()) selectedList += ",";
+          selectedList += stateCode;
+        }
       }
 
       count++;

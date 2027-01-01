@@ -1,5 +1,7 @@
 Smart Eco Cruise (Jan 1, 2027)
 ========================
+* Move Over: steer over and the pull back to center goes away after half a second. Let go and it holds right there, no countdown to wait out and no snap back. After about a second the strip says "let go to hold"
+* Move Over: the strip is in the day or night color (lime by day, electric blue at night) and says "Move over, holding" with the seconds left. It still eases back gently when time's up
 * Regen: livelier electricity along the top and bottom of the bar, from the Regen words into the battery. It crackles, surges run into the battery, and the battery's outline glows blue and flashes as each one arrives
 * Battery: at 100% it stays solid. Full only flashes while regen is being held back
 * Outside temperature: bigger, the size of the battery percentage, with a thin outline

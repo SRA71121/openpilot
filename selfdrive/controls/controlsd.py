@@ -1394,7 +1394,8 @@ class Controls:
     elif self.ghost_lane.active:
       self.set_lane_hold_state(4, self.ghost_lane.pos0, self.ghost_lane.left, 0, self.ghost_lane.width, self.ghost_lane.lines[0])
     elif self.lane_hold.state == ARMING:
-      self.set_lane_hold_state(1, self.lane_hold.anchor, self.lane_hold.arm_left)
+      # steady_line = 1 here: letting go now holds the spot (the screen says "let go to hold")
+      self.set_lane_hold_state(1, self.lane_hold.anchor, self.lane_hold.arm_left, 1 if self.lane_hold.ready else 0)
     else:
       self.set_lane_hold_state()
     self.lane_offset_dk = self.lane_offset.update(dt, enabled, self.lane_offset_in, CS.vEgo, CC.latActive, CS.steeringPressed,

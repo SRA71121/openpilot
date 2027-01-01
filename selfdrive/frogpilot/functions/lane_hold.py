@@ -17,6 +17,9 @@ that spot for the Hold For time (default 8 s), counting down on screen, then eas
   - Dec 25: just steering around something never counts: braking or slowing hard blocks it (and 2 s after), and pushing
     back toward center cancels the count and firms the wheel right up.
   - How far is your call, up to about 3 ft either way from center (past the line is allowed).
+  - Jan 1 2027 (Stephen): the wheel was still fighting him and a let-go during the countdown snapped the car back (Dec 31).
+    Now the pull back to center goes away completely after half a second of steering over, and once it has, letting go
+    means "hold here": it takes over right there. The screen says "let go to hold" after about a second. Still wheel only.
 
 The steering itself is done by lane_offset.py (the same capped, slow nudge the Lane Position Buttons use), so this
 file only decides WHEN to hold and WHERE. Model frame: position + = car LEFT of lane center.
@@ -34,12 +37,13 @@ DEFAULT_ARM_S = 4.0
 DEFAULT_HOLD_S = 8.0
 TURN_DEG = 45.0            # steering past this = a real turn
 TURN_WAIT_S = 4.0          # after a turn or the signal going off, wait at least this long
-EASE_AFTER_S = 2.0         # a steady push this long = you mean it; steering over and back quicker than this changes nothing
+EASE_AFTER_S = 0.5         # a steady push this long = you mean it (was 2.0); steering over and back quicker changes nothing
+READY_S = 1.0              # held about this long: the screen says let go to hold
 BACK_S = 0.2               # pushing back toward center this long = you're done: start over
 SLOW_ACCEL = -1.0          # m/s^2: slowing harder than this = getting around something, not a Move Over
 SLOW_WAIT_S = 2.0          # and not for this long after
 EASE_MIN_M = 0.15          # already ~6 in off center, on the side you're pushing toward: near center the wheel feels as always
-EASE_FRACTION = 0.7        # take away this much of the pull, not all of it, so the wheel stays planted instead of loose
+EASE_FRACTION = 1.0        # take away all of the pull back to center while you steer over (was 0.7: it still fought him)
 ROAD_LOOK_M = (20.0, 40.0)  # where the lane center is measured to tell how much the road itself bends
 
 IDLE, ARMING, HOLDING = "idle", "arming", "holding"
@@ -67,9 +71,20 @@ class LaneHold:
     self.slow_wait = 0.0
     self.easing = False     # the driver is steering over on purpose: ease off the pull to center
     self.arm_left = 0.0     # while arming: seconds until it takes over (for the screen and the log)
+    self.ready = False      # while arming: letting go now holds this spot (the screen says so)
+
+  def _take_over(self, hold_s: float) -> Tuple[Optional[float], str, float]:
+    self.state = HOLDING
+    self.ready = False
+    self.target = clip(self.anchor, -MAX_HOLD_M, MAX_HOLD_M)
+    self.remaining = hold_s
+    self.released = False
+    self.released_s = 0.0
+    return self.target, ("L" if self.target > 0 else "R"), self.remaining
 
   def _end(self):
     self.state = IDLE
+    self.ready = False
     self.gap_s = 0.0
     self.t = 0.0
     self.remaining = 0.0
@@ -123,6 +138,9 @@ class LaneHold:
         return None, "", 0.0
       return self.target, ("L" if self.target > 0 else "R"), max(self.remaining, 0.0)
 
+    # you steered over, the pull back is already gone, and you let go: hold right here (no countdown, no snap back)
+    if self.state == ARMING and self.easing and usable and not steering_pressed and abs(pos) >= MIN_OFFSET_M:
+      return self._take_over(hold_s)
     if self.state == ARMING and usable and not steering_pressed and abs(pos) >= MIN_OFFSET_M:
       self.gap_s += dt
       if self.gap_s < PRESS_GAP_S:
@@ -141,13 +159,9 @@ class LaneHold:
     self.t += dt
     self.anchor += (pos - self.anchor) * min(dt / 1.0, 1.0)   # follow small settling while you hold it
     self.arm_left = max(arm_s - self.t, 0.0)
+    self.ready = self.easing and self.t >= READY_S
     if self.t >= arm_s:
-      self.state = HOLDING
-      self.target = clip(self.anchor, -MAX_HOLD_M, MAX_HOLD_M)
-      self.remaining = hold_s
-      self.released = False
-      self.released_s = 0.0
-      return self.target, ("L" if self.target > 0 else "R"), self.remaining
+      return self._take_over(hold_s)
     return None, "", 0.0
 
 

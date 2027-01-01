@@ -3293,20 +3293,26 @@ void AnnotatedCameraWidget::drawLaneHold(QPainter &p) {
   const QRect r((width() - bw) / 2, top, bw, 120);
   const QString arrow = left ? "\u25C0" : "\u25B6";
   QString text;
-  if (state == 1) {
+  const bool ready = state == 1 && scene.lane_hold_steady_line == 1;   // letting go now holds the spot
+  if (ready) {
+    text = QString("%1  %2").arg(arrow).arg(tr("Move over: let go to hold"));
+  } else if (state == 1) {
     text = QString("%1  %2 %3\u2026").arg(arrow).arg(tr("Move over in")).arg(std::max(secs, 1));
   } else if (state == 2) {
-    text = QString("%1  %2 \u00B7 %3 s").arg(arrow).arg(tr("Move over")).arg(secs);
+    text = QString("%1  %2 \u00B7 %3 s").arg(arrow).arg(tr("Move over, holding")).arg(secs);
   } else {
     text = QString("%1 \u00B7 %2 s").arg(tr("Ghost lane")).arg(std::max(secs, 1));
   }
-  if (state == 1) {   // counting down: faded strip with a dashed edge
-    QPen dash(QColor(0x9F, 0xB3, 0xC8), 4, Qt::DashLine);
+  // Move Over takes the day or night theme color: lime by day, electric blue at night (Stephen, Jan 1 2027)
+  const QColor themed = scene.night_mode ? QColor(ELECTRIC_BLUE.red(), ELECTRIC_BLUE.green(), ELECTRIC_BLUE.blue()) : QColor(0x4F, 0x86, 0x17);
+  const QColor fill = state <= 2 ? themed : QColor(0x4A, 0x5A, 0x6E);
+  if (state == 1) {   // not holding yet: faded strip with a dashed edge
+    QPen dash(QColor(0xE6, 0xF2, 0xFF, 200), 4, Qt::DashLine);
     p.setPen(dash);
-    p.setBrush(QColor(0x4A, 0x5A, 0x6E, 140));
-  } else {
+    p.setBrush(QColor(fill.red(), fill.green(), fill.blue(), 140));
+  } else {            // holding: solid
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor(0x4A, 0x5A, 0x6E, 225));
+    p.setBrush(QColor(fill.red(), fill.green(), fill.blue(), 235));
   }
   p.drawRoundedRect(r, 28, 28);
   p.setPen(Qt::white);

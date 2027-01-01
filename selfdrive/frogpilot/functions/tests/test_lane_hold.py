@@ -49,6 +49,34 @@ class TestLaneHold(unittest.TestCase):
     self.assertIsNone(run(h, 3.0)[0])        # starts over from zero
     self.assertIsNotNone(run(h, 1.1)[0])
 
+  def test_let_go_after_the_pull_is_gone_holds_right_there(self):
+    # Jan 1 2027: steer over, the pull goes away after half a second, let go: it holds that spot (no countdown, no snap)
+    h = lh.LaneHold()
+    self.assertIsNone(run(h, 0.7, pos=0.5, torque=2.0)[0])
+    self.assertTrue(h.easing)
+    self.assertFalse(h.ready)                                    # the screen says let go to hold after about a second
+    run(h, 0.4, pos=0.5, torque=2.0)
+    self.assertTrue(h.ready)
+    target, side, left = run(h, DT, pos=0.5, steering_pressed=False)
+    self.assertAlmostEqual(target, 0.5, places=2)
+    self.assertEqual(side, "L")
+    self.assertEqual(h.state, lh.HOLDING)
+    self.assertFalse(h.ready)
+
+  def test_let_go_before_the_pull_is_gone_does_not_hold(self):
+    h = lh.LaneHold()
+    run(h, 0.3, pos=0.5, torque=2.0)
+    self.assertFalse(h.easing)
+    run(h, 0.6, pos=0.5, steering_pressed=False)
+    self.assertEqual(h.state, lh.IDLE)
+
+  def test_let_go_after_steering_back_does_not_hold(self):
+    h = lh.LaneHold()
+    run(h, 1.2, pos=0.5, torque=2.0)
+    run(h, 0.3, pos=0.4, torque=-2.0)                            # steering back toward center: done
+    self.assertIsNone(run(h, 0.3, pos=0.3, steering_pressed=False)[0])
+    self.assertNotEqual(h.state, lh.HOLDING)
+
   def test_right_side(self):
     h = lh.LaneHold()
     self.assertEqual(run(h, 4.2, pos=-0.4)[1], "R")
@@ -114,9 +142,9 @@ class TestLaneHold(unittest.TestCase):
 
   def test_easing_only_when_pushing_away_from_center(self):
     h = lh.LaneHold()
-    run(h, 1.9, pos=0.3, torque=2.0)
-    self.assertFalse(h.easing)                                   # under 2 s: wheel stays as firm as always
-    run(h, 0.3, pos=0.3, torque=2.0)
+    run(h, 0.4, pos=0.3, torque=2.0)
+    self.assertFalse(h.easing)                                   # under half a second: wheel stays as firm as always
+    run(h, 0.2, pos=0.3, torque=2.0)
     self.assertTrue(h.easing)
     run(h, 0.05, pos=0.3, torque=-2.0)
     self.assertFalse(h.easing)                                   # steering back: firm again right away
@@ -135,7 +163,8 @@ class TestLaneHold(unittest.TestCase):
         tq = 2.5 if t < 1.8 else (-2.5 if t < 2.6 else 0.0)
         out = h.update(DT, True, 40 * MPH, 2.0, abs(tq) > 1.0, True, pos, False, arm, 8.0, False, tq)
         self.assertIsNone(out[0])
-        self.assertFalse(h.easing)
+        if t >= 1.9:
+          self.assertFalse(h.easing)   # Jan 1 2027: the pull may ease while pushing over, but steering back firms it right up
 
   def test_slowing_down_blocks_it_but_does_not_drop_a_hold(self):
     h = lh.LaneHold()

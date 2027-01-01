@@ -1,5 +1,8 @@
-Smart Eco Cruise (Dec 31, 2026)
+Smart Eco Cruise (Jan 1, 2027)
 ========================
+* Regen: livelier electricity along the top and bottom of the bar, from the Regen words into the battery. It crackles, surges run into the battery, and the battery's outline glows blue and flashes as each one arrives
+* Battery: at 100% it stays solid. Full only flashes while regen is being held back
+* Outside temperature: bigger, the size of the battery percentage, with a thin outline
 * Battery: paper-thin edge, and the percentage fills it top to bottom in white with a thin dark outline
 * Battery: while regen is held back it flashes and says just Cold or Full, and Regen limited shows where Heater on goes
 * Regen: white arrows run toward the miles, faster with more regen; current runs along the top and bottom edges into the battery and around its edge

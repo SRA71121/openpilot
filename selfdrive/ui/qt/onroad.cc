@@ -13,6 +13,7 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QMouseEvent>
+#include <QRandomGenerator>
 
 #include "common/swaglog.h"
 #include "common/timing.h"
@@ -2082,12 +2083,12 @@ void AnnotatedCameraWidget::drawOutsideTemp(QPainter &p) {
   p.save();
   p.setRenderHint(QPainter::Antialiasing);
   const QString text = QString::number(qRound(s.is_metric ? s.outside_temp_c : s.outside_temp_c * 1.8f + 32.0f)) + QChar(0x00B0);
-  const QFont font = InterFont(46, QFont::Bold);
+  const QFont font = InterFont(53, QFont::Bold);   // the size of the battery percentage, thin outline (Stephen, Jan 1 2027)
   QPainterPath path;
   path.setFillRule(Qt::WindingFill);
-  path.addText(QPointF(rect().right() - 24 - QFontMetrics(font).horizontalAdvance(text), rect().bottom() - 7.5), font, text);
+  path.addText(QPointF(rect().right() - 24 - QFontMetrics(font).horizontalAdvance(text), rect().bottom() - 5), font, text);
   p.setBrush(Qt::NoBrush);
-  p.setPen(QPen(QColor(0x0B, 0x1A, 0x10), 9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+  p.setPen(QPen(QColor(0x0B, 0x1A, 0x10), 3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
   p.drawPath(path);
   p.setPen(Qt::NoPen);
   p.setBrush(Qt::white);
@@ -2231,21 +2232,7 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p, bool slowing) {
     p.drawPath(path);
   };
 
-  // the current: a jagged line drawn three times, dark to bright
-  const double feeding = slowing ? std::clamp(regen / 0.15, 0.0, 1.0) : 0.0;   // fades in and out with regen
-  auto jag = [](double n) {   // steady random -0.5 to 0.5 for each point, so the shape travels instead of flickering
-    const double v = std::sin(n * 127.1 + 311.7) * 43758.5453;
-    return v - std::floor(v) - 0.5;
-  };
-  auto drawCurrent = [&](const QPolygonF &line) {
-    const std::pair<double, QColor> layers[] = {{8.0, QColor(0, 30, 140, int(140 * feeding))}, {4.0, QColor(25, 95, 255, int(255 * feeding))},
-                                                {1.2, QColor(170, 210, 255, int(230 * feeding))}};
-    p.setBrush(Qt::NoBrush);
-    for (const auto &[w, c] : layers) {
-      p.setPen(QPen(c, w, Qt::SolidLine, Qt::FlatCap, Qt::RoundJoin));
-      p.drawPolyline(line);
-    }
-  };
+  const double feeding = slowing ? std::clamp(regen / 0.15, 0.0, 1.0) : 0.0;   // the regen animation fades in and out with regen
 
   // The car didn't give its charge level (eco_soc < 0): the battery shows a bolt instead of a level, and no miles
   const double soc = s.eco_soc;
@@ -2304,6 +2291,10 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p, bool slowing) {
   const QString labelWord = limitShown ? tr("Regen limited") : (climateMode != 2 ? tr("Heater on") : tr("A/C on"));
   const double arrowEnd = labelOn ? milesEnd + 24 + 58 + QFontMetrics(InterFont(42, QFont::Bold)).horizontalAdvance(labelWord) + 22 : milesEnd + 22;
 
+  static double regenFlash = 0.0;   // each surge that reaches the battery flashes its outline
+  static std::vector<std::array<double, 3>> surges;   // regen surges on their way to the battery: x, which edge, length
+  static double surgeAcc = 0.0;
+  regenFlash = std::max(0.0, regenFlash - dt * 3.5);
   if (feeding > 0.0) {
     // white arrows from the center toward the miles, faster with stronger regen; they stop before the miles
     const double gapA = 58, off = std::fmod(t * (90 + 380 * regen), gapA);
@@ -2317,18 +2308,84 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p, bool slowing) {
       p.setPen(QPen(QColor(255, 255, 255, int(255 * fadeA)), 6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
       p.drawPolyline(chev);
     }
-    // current along the top and bottom edges, from the center into the battery, whatever the green's length
-    const double edgeFlow = t * (10 + 30 * regen), amp = 1 + 1.6 * regen;
+    // Lively electricity along the top and bottom edges, from the center into the battery, whatever the green's length
+    // (Stephen, Jan 1 2027): it crackles and flickers, bright surges run along it into the battery, small sparks fork off.
+    // More regen: more surges, faster, more sparks. Each surge that reaches the battery flashes its outline.
+    auto rnd = []() { return QRandomGenerator::global()->generateDouble(); };
+    auto layered = [&](const QPolygonF &line, double w0, double w1, double w2, double alpha, double alphaCore) {
+      p.setBrush(Qt::NoBrush);
+      p.setPen(QPen(QColor(0x0A, 0x2A, 0x9E, int(255 * std::clamp(0.55 * alpha, 0.0, 1.0))), w0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      p.drawPolyline(line);
+      p.setPen(QPen(QColor(0x2F, 0x7D, 0xFF, int(255 * std::clamp(alpha, 0.0, 1.0))), w1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      p.drawPolyline(line);
+      p.setPen(QPen(QColor(0xE6, 0xF2, 0xFF, int(255 * std::clamp(alphaCore, 0.0, 1.0))), w2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      p.drawPolyline(line);
+    };
+    const double eStart = greenRight, eEnd = body.right() + 2;
+    static QPolygonF edgeRows[2];
+    static int edgeFrame = 0;
+    edgeFrame++;
+    const double amp = 2 + 4 * regen;
     for (int row = 0; row < 2; row++) {
-      const double ey = row == 0 ? top + 1 : top + 49;
-      QPolygonF line;
-      int n = 0;
-      for (double x = greenRight; x >= body.right() - 4; x -= 6, n++) {
-        const double j = x < body.right() + 4 ? 0.0 : jag(std::floor(n + edgeFlow) + row * 500) * 2 * amp;
-        line << QPointF(x, ey + j);
+      if (edgeRows[row].isEmpty() || edgeFrame % 2 == 0) {   // reshaped every other frame, so it flickers
+        const double ey = row == 0 ? top + 1.5 : top + 48.5;
+        QPolygonF line;
+        for (double x = eStart; x >= eEnd; x -= 7) {
+          const bool still = x < eEnd + 10 || x > eStart - 6;
+          line << QPointF(x, ey + (still ? 0.0 : (rnd() * 2 - 1) * amp * (0.6 + 0.4 * rnd())));
+        }
+        edgeRows[row] = line;
       }
-      drawCurrent(line);
     }
+    const double flick = 0.75 + 0.25 * rnd();
+    for (int row = 0; row < 2; row++) layered(edgeRows[row], 7, 3.5, 1.4, feeding * flick, feeding);
+    surgeAcc += dt * (1.2 + 5 * regen);
+    while (surgeAcc >= 1.0) {
+      surgeAcc -= 1.0;
+      surges.push_back({eStart, rnd() < 0.5 ? 0.0 : 1.0, 26 + 20 * rnd()});
+    }
+    const double surgeV = 320 + 900 * regen;
+    for (auto it = surges.begin(); it != surges.end();) {
+      (*it)[0] -= surgeV * dt;
+      if ((*it)[0] < eEnd + 4) {
+        regenFlash = std::min(1.6, regenFlash + 0.9);
+        it = surges.erase(it);
+        continue;
+      }
+      QPolygonF seg;
+      for (const QPointF &q : edgeRows[int((*it)[1])]) {
+        if (q.x() <= (*it)[0] + (*it)[2] && q.x() >= (*it)[0]) seg << q;
+      }
+      if (seg.size() > 1) {
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(QColor(0x5F, 0xA8, 0xFF, int(153 * feeding)), 8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPolyline(seg);
+        p.setPen(QPen(QColor(255, 255, 255, int(255 * feeding)), 3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPolyline(seg);
+      }
+      ++it;
+    }
+    const int forks = rnd() < 0.25 + 0.6 * regen ? 1 + int(rnd() * (1 + 3 * regen)) : 0;
+    for (int f = 0; f < forks; f++) {
+      const bool upper = rnd() < 0.5;
+      const double fy = upper ? top + 1.5 : top + 48.5, dir = upper ? 1.0 : -1.0;
+      double fx = eEnd + 30 + rnd() * std::max(0.0, eStart - eEnd - 60), fyy = fy;
+      QPolygonF fork;
+      fork << QPointF(fx, fy);
+      for (int k = 0; k < 3; k++) {
+        fx -= 4 + rnd() * 6;
+        fyy += dir * (2 + rnd() * 3);
+        fork << QPointF(fx, fyy);
+      }
+      p.setPen(QPen(QColor(0x2F, 0x7D, 0xFF, int(204 * feeding)), 2.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      p.drawPolyline(fork);
+      p.setPen(QPen(QColor(255, 255, 255, int(230 * feeding)), 1.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      p.drawPolyline(fork);
+    }
+  } else {
+    regenFlash = 0.0;
+    surges.clear();
+    surgeAcc = 0.0;
   }
 
   if (milesKnown) {
@@ -2435,8 +2492,8 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p, bool slowing) {
   if (!blink.isValid()) blink.start();
   const bool lit = (blink.elapsed() / 500) % 2 == 0;
   QColor charge(0x1F, 0xAE, 0x3C), empty(0xC9, 0xCE, 0xD4);
-  if (isFull) {
-    charge = lit ? QColor(0x2F, 0xD8, 0x4F) : QColor(0x13, 0x7A, 0x2A);
+  if (isFull) {   // flashes only while regen is held back; at 100% otherwise it stays solid (Stephen, Dec 31 2026)
+    if (limitedNow) charge = lit ? QColor(0x2F, 0xD8, 0x4F) : QColor(0x13, 0x7A, 0x2A);
   } else if (isCold) {
     charge = limitedNow && !lit ? QColor(0x1A, 0x4F, 0xB0) : QColor(0x2F, 0x7D, 0xFF);   // flashes while regen is held back
   } else if (low) {
@@ -2486,14 +2543,22 @@ void AnnotatedCameraWidget::drawRegenCoach(QPainter &p, bool slowing) {
     ring.push_back({x0 + 4, y1 - 4, -0.7, 0.7});
     for (double y = y1 - 8; y >= y0 + 8; y -= 4) ring.push_back({x0, y, -1, 0});
     ring.push_back({x0 + 4, y0 + 4, -0.7, -0.7});
-    const double ringFlow = t * (8 + 20 * regen), ringAmp = 1.2 + 2.3 * regen;
+    // a steady blue glow that crackles (reshaped every frame), brighter and wider for a moment when a surge arrives
+    const double ringAmp = 0.8 + 1.6 * regen + 1.5 * regenFlash;
     QPolygonF loop;
     for (size_t i = 0; i < ring.size(); i++) {
-      const double j = jag(std::floor(double(i) - ringFlow)) * 2 * ringAmp;
+      const double j = (QRandomGenerator::global()->generateDouble() * 2 - 1) * ringAmp;
       loop << QPointF(ring[i][0] + ring[i][2] * j, ring[i][1] + ring[i][3] * j);
     }
     loop << loop.first();
-    drawCurrent(loop);
+    const double ringA = feeding;
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(QColor(0x0A, 0x2A, 0x9E, int(153 * ringA)), 6 + 3 * regenFlash, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPolyline(loop);
+    p.setPen(QPen(QColor(0x2F, 0x7D, 0xFF, int(255 * ringA)), 3 + 1.5 * regenFlash, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPolyline(loop);
+    p.setPen(QPen(QColor(0xE6, 0xF2, 0xFF, int(255 * std::min(1.0, 0.7 + 0.4 * regenFlash) * ringA)), 1.2 + 0.8 * regenFlash, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPolyline(loop);
   }
   if (known || !word.isEmpty()) {
     // white with a thin dark outline, filling the battery; Cold or Full alone while regen is held back (Stephen, Dec 31 2026)
